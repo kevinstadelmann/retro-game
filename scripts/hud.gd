@@ -8,8 +8,8 @@ signal minimap_clicked(world_pos: Vector2)
 signal start_pressed
 signal setting_changed(key: String, value)
 
-const GOLD := Color("#ffcf6a")
-const INK := Color("#e8d9b5")
+const GOLD := Color("#c9a868")
+const INK := Color("#d6cbb4")
 
 var sim: Sim
 var main
@@ -44,9 +44,9 @@ func _ready() -> void:
 	theme.set_font("bold_font", "RichTextLabel", bold_font)
 	theme.set_color("font_color", "Label", INK)
 	theme.set_color("default_color", "RichTextLabel", INK)
-	theme.set_stylebox("normal", "Button", _box(Color("#2b2233"), Color("#7a5a2e"), Color("#1c1622")))
-	theme.set_stylebox("hover", "Button", _box(Color("#3d3048"), Color("#c99a45"), Color("#241b2c")))
-	theme.set_stylebox("pressed", "Button", _box(Color("#5a4126"), GOLD, Color("#3a2a18")))
+	theme.set_stylebox("normal", "Button", _box(Color("#26221e"), Color("#5a4a36"), Color("#16130f")))
+	theme.set_stylebox("hover", "Button", _box(Color("#34302a"), Color("#9a8058"), Color("#1c1915")))
+	theme.set_stylebox("pressed", "Button", _box(Color("#4a3a26"), GOLD, Color("#2a2016")))
 	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	theme.set_stylebox("disabled", "Button", _box(Color("#221c2a"), Color("#3a3028"), Color("#1a1520")))
 	theme.set_color("font_color", "Button", INK)
@@ -127,9 +127,9 @@ func _ready() -> void:
 	ov.alignment = BoxContainer.ALIGNMENT_CENTER
 	ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(ov)
-	overlay_title = _label(ov, 84, Color("#ffb347"))
+	overlay_title = _label(ov, 84, Color("#c9a868"))
 	overlay_title.add_theme_font_override("font", title_font)
-	overlay_title.add_theme_color_override("font_shadow_color", Color("#6a1f10"))
+	overlay_title.add_theme_color_override("font_shadow_color", Color("#1a0e0a"))
 	overlay_title.add_theme_constant_override("shadow_offset_x", 4)
 	overlay_title.add_theme_constant_override("shadow_offset_y", 4)
 	overlay_body = _label(ov, 18, Color("#e6d6b4"))
@@ -189,7 +189,7 @@ func _box(bg: Color, border: Color, bottom = null) -> StyleBoxFlat:
 
 func _panel(parent: Control, key: String) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _box(Color(0.075, 0.058, 0.1, 0.9), Color("#9a7436")))
+	p.add_theme_stylebox_override("panel", _box(Color(0.07, 0.065, 0.06, 0.92), Color("#5a4a36")))
 	parent.add_child(p)
 	panels[key] = p
 	return p
@@ -241,7 +241,7 @@ func show_title() -> void:
 func show_end(win: bool) -> void:
 	overlay.visible = true
 	overlay_title.text = "Dawn" if win else "The Ember Dies"
-	overlay_title.add_theme_color_override("font_color", Color("#ff9a3c") if win else Color("#c4472e"))
+	overlay_title.add_theme_color_override("font_color", Color("#c9a868") if win else Color("#8e2a22"))
 	overlay_body.text = ("The Gloamtide broke against your walls and drained back into the marsh. The Ember-Hearth still burns. Survived %s with %d colonists." % [_fmt(sim.game_time), sim.stats().pop]) if win \
 		else "The Gloam smothered the Hearth after %s." % _fmt(sim.game_time)
 	overlay_go.text = "[ click to found a new colony ]" if win else "[ click to try again ]"

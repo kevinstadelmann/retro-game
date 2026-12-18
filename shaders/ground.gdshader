@@ -29,16 +29,16 @@ void fragment() {
 
 	float n = fbm(tile * 0.35);
 	float fine = fbm(tile * 3.1);
-	vec3 meadow = mix(vec3(0.30, 0.47, 0.22), vec3(0.44, 0.58, 0.26), n);
-	meadow = mix(meadow, vec3(0.55, 0.60, 0.30), smoothstep(0.62, 0.8, fbm(tile * 0.18 + 5.0)) * 0.6);
+	vec3 meadow = mix(vec3(0.26, 0.31, 0.19), vec3(0.37, 0.39, 0.24), n);
+	meadow = mix(meadow, vec3(0.36, 0.30, 0.21), smoothstep(0.55, 0.8, fbm(tile * 0.18 + 5.0)) * 0.7);
 	meadow *= 0.88 + fine * 0.24;
-	vec3 forest = mix(vec3(0.13, 0.24, 0.13), vec3(0.20, 0.30, 0.15), n) * (0.85 + fine * 0.3);
-	vec3 rock = mix(vec3(0.36, 0.35, 0.38), vec3(0.50, 0.48, 0.50), fine);
-	vec3 dirt = mix(vec3(0.47, 0.36, 0.22), vec3(0.58, 0.46, 0.30), fine);
+	vec3 forest = mix(vec3(0.12, 0.15, 0.10), vec3(0.18, 0.20, 0.13), n) * (0.85 + fine * 0.3);
+	vec3 rock = mix(vec3(0.30, 0.29, 0.28), vec3(0.42, 0.40, 0.38), fine);
+	vec3 dirt = mix(vec3(0.30, 0.24, 0.17), vec3(0.40, 0.33, 0.24), fine);
 
 	// water: deep blue with drifting ripples and a pale shoreline
 	float ripple = fbm(tile * 1.4 + vec2(TIME * 0.25, TIME * 0.12)) * fbm(tile * 2.2 - vec2(TIME * 0.18, 0.0));
-	vec3 water = mix(vec3(0.10, 0.22, 0.38), vec3(0.17, 0.36, 0.55), ripple * 1.6);
+	vec3 water = mix(vec3(0.08, 0.13, 0.17), vec3(0.15, 0.22, 0.27), ripple * 1.6);
 	water += vec3(0.5, 0.6, 0.7) * smoothstep(0.42, 0.5, ripple) * 0.25;
 
 	float sum = max(t.r + t.g + t.b + t.a, 0.001);
@@ -46,7 +46,7 @@ void fragment() {
 	vec3 col = meadow * t.r + forest * t.g + rock * t.b + water * t.a;
 	// sandy shore where water meets land
 	float shore = smoothstep(0.15, 0.5, t.a) * (1.0 - smoothstep(0.5, 0.85, t.a));
-	col = mix(col, vec3(0.62, 0.56, 0.40), shore * 0.7);
+	col = mix(col, vec3(0.30, 0.27, 0.21), shore * 0.7);
 	col = mix(col, dirt, trail * (1.0 - t.a));
 	// tile grid, kept about one screen pixel wide at any zoom
 	vec2 f = fract(tile);

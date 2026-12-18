@@ -16,6 +16,7 @@ var entities := Node2D.new()
 var glow := Node2D.new()
 var overlay := Node2D.new()
 var tint := CanvasModulate.new()
+var grade_rect: ColorRect
 var lights := {}            # building id -> PointLight2D
 var night := 0.0            # 0 = golden day, 1 = horde night
 var settings := {"always_grid": false}
@@ -57,6 +58,17 @@ func _ready() -> void:
 	add_child(glow_layer)
 	glow_layer.add_child(glow)
 	world.add_child(tint)
+	var grade_layer := CanvasLayer.new()   # cinematic colour grade over the world, under the HUD
+	grade_layer.layer = 3
+	add_child(grade_layer)
+	var grade := ColorRect.new()
+	grade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	grade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gm := ShaderMaterial.new()
+	gm.shader = load("res://shaders/grade.gdshader")
+	grade.material = gm
+	grade_layer.add_child(grade)
+	grade_rect = grade
 	fog_sprite.centered = false
 	fog_sprite.scale = Vector2(T, T)
 	fog_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -182,6 +194,7 @@ func _process(dt: float) -> void:
 	_update_fog_texture()
 	_update_atmosphere(dt)
 	_update_grid()
+	grade_rect.size = get_viewport().get_visible_rect().size
 
 
 ## Tile grid on the ground: always on if the player chose that, otherwise only while placing buildings.
@@ -214,7 +227,7 @@ func _update_atmosphere(dt: float) -> void:
 	if sim.marching_count() > 6:
 		dark = 1.0
 	night = move_toward(night, dark, dt * 0.25)
-	tint.color = Color(1.0, 0.95, 0.86).lerp(Color(0.26, 0.30, 0.52), night)
+	tint.color = Color(0.93, 0.92, 0.88).lerp(Color(0.27, 0.29, 0.40), night)
 	# a warm light for every lit building
 	var alive := {}
 	for b in sim.buildings:
