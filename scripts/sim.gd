@@ -1,0 +1,822 @@
+class_name Sim
+extends RefCounted
+## The game simulation: economy, buildings, units, combat, waves and infection.
+## Pure logic, no drawing, so it can be stepped headless in tests.
+
+signal message(text: String, color: Color)
+signal sound(name: String)
+signal game_over(win: bool)
+
+const T := Defs.T
+const MW := Defs.MW
+const MH := Defs.MH
+const PLAYER := Defs.Team.PLAYER
+const GLOAM := Defs.Team.GLOAM
+const STATE_IDLE := 0
+const STATE_HUNT := 1
+const STATE_MARCH := 2
+
+const RED := Color("#ff6a5a")
+const AMBER := Color("#ff9a3c")
+
+
+class Unit:
+	var id: int
+	var type: String
+	var d: Dictionary
+	var team: int
+	var pos: Vector2
+	var hp: float
+	var max_hp: float
+	var alive := true
+	var cd := 0.0
+	var target = null          # Unit or Building
+	var path := PackedVector2Array()
+	var has_order := false
+	var order_pos := Vector2.ZERO
+	var amove := false
+	var repath := false
+	var state := 2
+	var home := Vector2.ZERO
+	var wander := Vector2.ZERO
+	var has_wander := false
+	var hunt := Vector2.ZERO
+	var scan := 0.0
+	var face := 1
+	var anim := 0.0
+	var hit := 0.0
+
+
+class Building:
+	var id: int
+	var type: String
+	var d: Dictionary
+	var tx: int
+	var ty: int
+	var pos: Vector2
+	var hp: float
+	var max_hp: float
+	var alive := true
+	var cd := 0.0
+	var queue: Array[String] = []
+	var qt := 0.0
+	var yield_amt := 0
+	var hit := 0.0
+	var rally := Vector2.ZERO
+	var has_rally := false
+
+	func rect() -> Rect2:
+		return Rect2(tx * Defs.T, ty * Defs.T, d.w * Defs.T, d.h * Defs.T)
+
+
+var map := GameMap.new()
+var res := {}
+var units: Array[Unit] = []
+var buildings: Array[Building] = []
+var shots: Array[Dictionary] = []
+var bursts: Array[Dictionary] = []
+var next_id := 1
+var game_time := 0.0
+var wave_idx := 0
+var wave_warned: Array[bool] = []
+var wave_side: Array[String] = []
+var alarm := 0.0
+var over := false
+var won := false
+var flow_dirty := true
+var econ_timer := 0.0
+var sfx_budget := 0
+var rng := RandomNumberGenerator.new()
+var hearth: Building
+var by_id := {}
+
+# spatial hash for units, rebuilt every tick
+const CELL := 32
+const GW := MW * T / CELL
+const GH := MH * T / CELL
+var grid: Array = []
+
+
+func new_game(seed_value: int) -> void:
+	rng.seed = seed_value
+	map.generate(seed_value)
+	res = Defs.START_RES.duplicate()
+	units.clear(); buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
+	next_id = 1; game_time = 0.0; wave_idx = 0; alarm = 0.0; over = false; won = false
+	flow_dirty = true; econ_timer = 0.0
+	wave_warned.clear(); wave_side.clear()
+	for w in Defs.WAVES:
+		wave_warned.append(false)
+		wave_side.append("")
+	grid.resize(GW * GH)
+	var c := map.center
+	hearth = place_building("hearth", c.x - 1, c.y - 1, true)
+	for a in Defs.START_ARMY:
+		spawn_unit(a[0], Vector2((c.x + a[1]) * T, (c.y + a[2]) * T))
+	# wandering Gloam packs in the wilds
+	var packs := 0
+	var tries := 0
+	while packs < 48 and tries < 4000:
+		tries += 1
+		var x := rng.randi_range(2, MW - 3)
+		var y := rng.randi_range(2, MH - 3)
+		var dist := Vector2(x - c.x, y - c.y).length()
+		if dist < 17 or map.blocked_t(x, y):
+			continue
+		var n := rng.randi_range(2, 4) + (rng.randi_range(1, 5) if dist > 28 else 0)
+		for k in n:
+			var e := spawn_unit("skitter" if rng.randf() < 0.18 else "husk",
+				Vector2(x * T + 8 + rng.randi_range(-12, 12), y * T + 8 + rng.randi_range(-12, 12)))
+			e.state = STATE_IDLE
+			e.home = e.pos
+		if dist > 30 and rng.randf() < 0.25:
+			var b := spawn_unit("brute", Vector2(x * T + 8, y * T + 8))
+			b.state = STATE_IDLE
+			b.home = b.pos
+		packs += 1
+	fog_vis.clear()
+	update_fog()
+
+
+# ---------------------------------------------------------------- entities
+
+func spawn_unit(type: String, p: Vector2) -> Unit:
+	var u := Unit.new()
+	u.id = next_id; next_id += 1
+	u.type = type
+	u.d = Defs.UNITS[type]
+	u.team = u.d.team
+	u.pos = p
+	u.hp = u.d.hp; u.max_hp = u.d.hp
+	u.cd = rng.randf() * u.d.rate
+	u.anim = rng.randf() * 10.0
+	u.state = STATE_MARCH
+	units.append(u)
+	return u
+
+
+func place_building(type: String, tx: int, ty: int, free := false) -> Building:
+	var d: Dictionary = Defs.BUILDINGS[type]
+	if not free:
+		for k in d.cost:
+			res[k] -= d.cost[k]
+	var b := Building.new()
+	b.id = next_id; next_id += 1
+	b.type = type; b.d = d; b.tx = tx; b.ty = ty
+	b.pos = Vector2((tx + d.w / 2.0) * T, (ty + d.h / 2.0) * T)
+	b.hp = d.hp; b.max_hp = d.hp
+	if d.has("gather"):
+		b.yield_amt = gather_yield(type, tx, ty)
+	buildings.append(b)
+	by_id[b.id] = b
+	map.set_occupied(tx, ty, d.w, d.h, b.id)
+	flow_dirty = true
+	return b
+
+
+func gather_yield(type: String, tx: int, ty: int) -> int:
+	var d: Dictionary = Defs.BUILDINGS[type]
+	return mini(6, int(map.count_near(tx, ty, d.gather) / 2.5))
+
+
+func remove_building(b: Building) -> void:
+	b.alive = false
+	map.set_occupied(b.tx, b.ty, b.d.w, b.d.h, 0)
+	buildings.erase(b)
+	by_id.erase(b.id)
+	flow_dirty = true
+
+
+func demolish(b: Building) -> void:
+	if b == null or not b.alive or b.type == "hearth":
+		return
+	for k in b.d.cost:
+		res[k] += int(b.d.cost[k] / 2)
+	remove_building(b)
+	sound.emit("crash")
+
+
+func stats() -> Dictionary:
+	var s := {"workers": 0, "used": 0, "food": 0, "eat": 0, "pop": 0}
+	for b in buildings:
+		s.workers += b.d.get("workers", 0)
+		s.used += b.d.get("need_workers", 0)
+		s.food += b.d.get("food", 0)
+		s.eat += b.d.get("need_food", 0)
+		s.pop += b.d.get("pop", 0)
+	for u in units:
+		if u.team == PLAYER:
+			s.eat += u.d.get("food", 0)
+	for b in buildings:  # units in training already count against food
+		for q in b.queue:
+			s.eat += Defs.UNITS[q].get("food", 0)
+	return s
+
+
+func affordable(cost: Dictionary) -> bool:
+	for k in cost:
+		if res[k] < cost[k]:
+			return false
+	return true
+
+
+## Why the player can't build/train this right now, or "" if they can.
+func why_not(type: String) -> String:
+	var is_unit := Defs.UNITS.has(type)
+	var d: Dictionary = Defs.UNITS[type] if is_unit else Defs.BUILDINGS[type]
+	if not affordable(d.cost):
+		var missing := []
+		for k in d.cost:
+			if res[k] < d.cost[k]:
+				missing.append(k)
+		return "Not enough " + " & ".join(missing)
+	var s := stats()
+	if d.get("need_workers", 0) > s.workers - s.used:
+		return "Not enough free workers. Build Cottages."
+	var food_need: int = d.get("food", 0) if is_unit else d.get("need_food", 0)
+	if food_need > s.food - s.eat:
+		return "Not enough food. Build Farms."
+	return ""
+
+
+func can_place(type: String, tx: int, ty: int) -> bool:
+	var d: Dictionary = Defs.BUILDINGS[type]
+	for y in range(ty, ty + d.h):
+		for x in range(tx, tx + d.w):
+			if not map.in_map(x, y) or map.t_at(x, y) != Defs.Terrain.GRASS or map.occ_at(x, y) != 0:
+				return false
+	var r := Rect2(tx * T - 4, ty * T - 4, d.w * T + 8, d.h * T + 8)
+	for u in units:
+		if r.has_point(u.pos):
+			return false
+	var c := Vector2(tx + d.w / 2.0, ty + d.h / 2.0)
+	for b in buildings:
+		if b.d.has("warm") and Vector2(b.tx + b.d.w / 2.0, b.ty + b.d.h / 2.0).distance_to(c) <= b.d.warm:
+			return true
+	return false
+
+
+func try_build(type: String, tx: int, ty: int) -> bool:
+	var why := why_not(type)
+	if why != "":
+		message.emit(why, AMBER); sound.emit("no")
+		return false
+	if not can_place(type, tx, ty):
+		return false
+	place_building(type, tx, ty)
+	sound.emit("build")
+	return true
+
+
+func train(b: Building, type: String) -> bool:
+	if b == null or not b.alive or not type in b.d.get("trains", []):
+		return false
+	var why := why_not(type)
+	if why != "":
+		message.emit(why, AMBER); sound.emit("no")
+		return false
+	if b.queue.size() >= 5:
+		return false
+	for k in Defs.UNITS[type].cost:
+		res[k] -= Defs.UNITS[type].cost[k]
+	b.queue.append(type)
+	sound.emit("click")
+	return true
+
+
+func order_move(troops: Array, p: Vector2) -> void:
+	var n := troops.size()
+	if n == 0:
+		return
+	var cols := int(ceil(sqrt(n)))
+	for i in n:
+		var u: Unit = troops[i]
+		var g := p + Vector2((i % cols - (cols - 1) / 2.0) * 12, (i / cols - (cols - 1) / 2.0) * 12)
+		u.has_order = true; u.order_pos = g; u.amove = true; u.target = null
+		u.path = map.find_path(u.pos, g)
+	bursts.append({"p": p, "v": Vector2.ZERO, "t": 0.3, "c": Color("#6fd34a")})
+	sound.emit("click")
+
+
+# ---------------------------------------------------------------- helpers
+
+func building_at_px(p: Vector2) -> Building:
+	var id := map.occ_at(int(p.x / T), int(p.y / T))
+	return by_id.get(id, null)
+
+
+func solid_at(p: Vector2):
+	var x := int(floor(p.x / T))
+	var y := int(floor(p.y / T))
+	if not map.in_map(x, y) or map.blocked_t(x, y):
+		return true
+	var id := map.occ[y * MW + x]
+	return by_id.get(id, false) if id != 0 else false
+
+
+func edge_dist(p: Vector2, b: Building) -> float:
+	var r := b.rect()
+	var c := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y))
+	return p.distance_to(c)
+
+
+func target_dist(u: Unit, t) -> float:
+	return edge_dist(u.pos, t) if t is Building else u.pos.distance_to(t.pos)
+
+
+func visible_at(p: Vector2) -> bool:
+	return fog_vis[int(p.y / T) * MW + int(p.x / T)] > 0 if map.in_map(int(p.x / T), int(p.y / T)) else false
+
+
+func burst(p: Vector2, c: Color, n: int) -> void:
+	if bursts.size() > 600:
+		return
+	for i in n:
+		bursts.append({"p": p, "v": Vector2(rng.randf_range(-45, 45), rng.randf_range(-75, 15)), "t": 0.5 + rng.randf() * 0.4, "c": c})
+
+
+func step_toward(u: Unit, to: Vector2, spd: float, dt: float) -> Dictionary:
+	var delta := to - u.pos
+	var dl := delta.length()
+	if dl < 1.0:
+		return {"arrived": true, "blocker": null}
+	var s := minf(dl, spd * dt)
+	var v := delta / dl * s
+	u.face = -1 if delta.x < 0 else 1
+	u.anim += dt * spd * 0.15
+	var r: float = u.d.r
+	var blocker = null
+	var tx = solid_at(Vector2(u.pos.x + v.x + signf(v.x) * r, u.pos.y))
+	if tx is bool and not tx:
+		u.pos.x += v.x
+	elif tx is Building:
+		blocker = tx
+	var ty = solid_at(Vector2(u.pos.x, u.pos.y + v.y + signf(v.y) * r))
+	if ty is bool and not ty:
+		u.pos.y += v.y
+	elif ty is Building and blocker == null:
+		blocker = ty
+	return {"arrived": dl < 3.0, "blocker": blocker}
+
+
+func _rebuild_grid() -> void:
+	for i in grid.size():
+		grid[i] = []
+	for u in units:
+		var cx := clampi(int(u.pos.x / CELL), 0, GW - 1)
+		var cy := clampi(int(u.pos.y / CELL), 0, GH - 1)
+		grid[cy * GW + cx].append(u)
+
+
+func units_near(p: Vector2, radius: float) -> Array:
+	var out := []
+	var x0 := clampi(int((p.x - radius) / CELL), 0, GW - 1)
+	var x1 := clampi(int((p.x + radius) / CELL), 0, GW - 1)
+	var y0 := clampi(int((p.y - radius) / CELL), 0, GH - 1)
+	var y1 := clampi(int((p.y + radius) / CELL), 0, GH - 1)
+	for cy in range(y0, y1 + 1):
+		for cx in range(x0, x1 + 1):
+			out.append_array(grid[cy * GW + cx])
+	return out
+
+
+func nearest_foe(u: Unit, range_px: float):
+	var best = null
+	var bd := range_px
+	if u.team == PLAYER:
+		for e in units_near(u.pos, range_px):
+			if e.team == GLOAM and e.alive and visible_at(e.pos):
+				var dd: float = u.pos.distance_to(e.pos)
+				if dd < bd:
+					bd = dd; best = e
+	else:
+		for p in units_near(u.pos, range_px + 4 * T):
+			if p.team == PLAYER and p.alive:
+				var dd: float = u.pos.distance_to(p.pos)
+				if p.d.has("taunt") and dd < p.d.taunt:
+					dd -= 4 * T  # paladins draw the Gloam onto themselves
+				if dd < bd:
+					bd = dd; best = p
+		for b in buildings:
+			if absf(b.pos.x - u.pos.x) > range_px + 3 * T or absf(b.pos.y - u.pos.y) > range_px + 3 * T:
+				continue
+			var dd := edge_dist(u.pos, b)
+			if dd < bd:
+				bd = dd; best = b
+	return best
+
+
+# ---------------------------------------------------------------- combat
+
+func damage(t, amt: float) -> void:
+	if t == null or not t.alive:
+		return
+	if t is Unit and t.d.has("armor"):
+		amt *= 1.0 - t.d.armor
+	t.hp -= amt
+	t.hit = 0.12
+	if t.hp > 0:
+		return
+	if t is Building:
+		burst(t.pos, AMBER, 18)
+		sound.emit("crash")
+		remove_building(t)
+		if t.type == "hearth":
+			_end(false)
+			return
+		if t.type == "cottage":  # infection: the colonists rise
+			for k in t.d.pop:
+				spawn_unit("husk", t.pos + Vector2(rng.randi_range(-10, 10), rng.randi_range(-10, 10)))
+			message.emit("A Cottage fell. Its people rise as Gloam!", RED)
+			alarm = 3.0
+		else:
+			message.emit(t.d.name + " destroyed.", AMBER)
+	else:
+		t.alive = false
+		burst(t.pos, Color("#a8bd7a") if t.team == GLOAM else Color("#c4472e"), 8)
+		if t.team == PLAYER:
+			sound.emit("die")
+			if rng.randf() < 0.5:
+				spawn_unit("husk", t.pos)
+
+
+func shoot(from: Vector2, to, dmg: float, col: Color, splash := 0.0) -> void:
+	var tp: Vector2 = to.pos
+	shots.append({"from": from + Vector2(0, -6), "to_pos": tp + Vector2(0, -4), "t": 0.0,
+		"dur": maxf(0.08, from.distance_to(tp) / (220.0 if splash > 0 else 420.0)),
+		"col": col, "target": to, "dmg": dmg, "splash": splash})
+	_sfx("fire" if splash > 0 else "shot")
+	wake_gloam(from)
+
+
+## Fighting is loud: idle Gloam nearby come to investigate.
+func wake_gloam(p: Vector2) -> void:
+	for e in units_near(p, 9 * T):
+		if e.team == GLOAM and e.state == STATE_IDLE and e.pos.distance_to(p) < 9 * T:
+			e.state = STATE_HUNT
+			e.hunt = p
+
+
+func _sfx(n: String) -> void:
+	if sfx_budget < 6:
+		sfx_budget += 1
+		sound.emit(n)
+
+
+# ---------------------------------------------------------------- update
+
+func update(dt: float) -> void:
+	if over:
+		return
+	game_time += dt
+	sfx_budget = 0
+	if flow_dirty:
+		map.build_flow(Rect2i(hearth.tx, hearth.ty, 3, 3), _wall_cost)
+		flow_dirty = false
+	_update_waves(dt)
+	if alarm > 0:
+		alarm -= dt
+	_update_economy(dt)
+	_update_training(dt)
+	_rebuild_grid()
+	_update_towers(dt)
+	for u in units.duplicate():
+		if not u.alive:
+			continue
+		u.cd -= dt
+		if u.hit > 0:
+			u.hit -= dt
+		if u.team == PLAYER:
+			_update_player(u, dt)
+		else:
+			_update_gloam(u, dt)
+	_separate()
+	_update_shots(dt)
+	units = units.filter(func(u): return u.alive)
+	for b in buildings:
+		if b.hit > 0:
+			b.hit -= dt
+	update_fog_if_due(dt)
+	if wave_idx >= Defs.WAVES.size() and not over:
+		var marching := false
+		for u in units:
+			if u.team == GLOAM and u.state != STATE_IDLE:
+				marching = true
+				break
+		if not marching:
+			_end(true)
+
+
+func _wall_cost(id: int) -> int:
+	var b: Building = by_id.get(id)
+	return 140 if b != null and b.d.get("wall", false) else 100
+
+
+func _update_waves(_dt: float) -> void:
+	if wave_idx >= Defs.WAVES.size():
+		return
+	var w: Dictionary = Defs.WAVES[wave_idx]
+	if w.t - game_time < 25 and not wave_warned[wave_idx]:
+		wave_warned[wave_idx] = true
+		wave_side[wave_idx] = "all" if w.get("final", false) else ["north", "south", "east", "west"][rng.randi_range(0, 3)]
+		message.emit("THE GLOAMTIDE IS COMING. From every side." if w.get("final", false)
+			else "A Gloam horde gathers to the %s!" % wave_side[wave_idx], RED)
+		sound.emit("horn")
+		alarm = 4.0
+	if game_time >= w.t:
+		_spawn_wave(w, wave_side[wave_idx] if wave_side[wave_idx] != "" else "north")
+		wave_idx += 1
+
+
+func _spawn_wave(w: Dictionary, side: String) -> void:
+	var sides := ["north", "south", "east", "west"] if side == "all" else [side]
+	var k := 0
+	for type in w.n:
+		for i in w.n[type]:
+			var s: String = sides[k % sides.size()]
+			k += 1
+			var x := 0
+			var y := 0
+			for tries in 40:
+				var a := rng.randi_range(4, MW - 5)
+				match s:
+					"north": x = a; y = 1
+					"south": x = a; y = MH - 2
+					"east": x = MW - 2; y = a
+					_: x = 1; y = a
+				if not map.blocked_t(x, y):
+					break
+			var e := spawn_unit(type, Vector2(x * T + 8 + rng.randi_range(-6, 6), y * T + 8 + rng.randi_range(-6, 6)))
+			e.state = STATE_MARCH
+	message.emit("THE GLOAMTIDE!" if w.get("final", false) else "The horde is marching!", RED)
+	sound.emit("horn")
+	alarm = 5.0
+
+
+func _update_economy(dt: float) -> void:
+	econ_timer += dt
+	if econ_timer < Defs.ECON_TICK:
+		return
+	econ_timer -= Defs.ECON_TICK
+	for b in buildings:
+		res.gold += b.d.get("gold", 0)
+		res.mana += b.d.get("mana", 0)
+		if b.d.has("gather"):
+			res[b.d.res] += b.yield_amt
+	res.wood += 1  # the hearth crew always scavenges a little
+
+
+func _update_training(dt: float) -> void:
+	for b in buildings:
+		if b.queue.is_empty():
+			continue
+		b.qt += dt
+		if b.qt >= Defs.TRAIN_TIME:
+			b.qt = 0.0
+			var t: String = b.queue.pop_front()
+			var u := spawn_unit(t, Vector2(b.pos.x, (b.ty + b.d.h) * T + 8))
+			if b.has_rally:
+				u.has_order = true; u.order_pos = b.rally; u.amove = true
+				u.path = map.find_path(u.pos, b.rally)
+			message.emit(u.d.name + " ready.", Color("#a8d0ff"))
+
+
+func _update_towers(dt: float) -> void:
+	for b in buildings:
+		if not b.d.has("range"):
+			continue
+		b.cd -= dt
+		if b.cd > 0:
+			continue
+		var best = null
+		var bd: float = b.d.range
+		for e in units_near(b.pos, bd):
+			if e.team == GLOAM and e.alive:
+				var dd: float = b.pos.distance_to(e.pos)
+				if dd < bd:
+					bd = dd; best = e
+		if best != null:
+			b.cd = b.d.rate
+			shoot(b.pos + Vector2(0, -10), best, b.d.dmg, Color("#ffcf6a"))
+
+
+func _update_player(u: Unit, dt: float) -> void:
+	var d := u.d
+	if d.has("regen") and u.hp < u.max_hp:
+		u.hp = minf(u.max_hp, u.hp + d.regen * dt)
+	if d.has("heal"):  # clerics heal the most wounded ally in range, paid from the mana pool
+		if u.cd <= 0:
+			var best: Unit = null
+			var bw := 8.0
+			for a in units_near(u.pos, d.range):
+				if a.team == PLAYER and a.alive and a.max_hp - a.hp > bw and u.pos.distance_to(a.pos) <= d.range:
+					bw = a.max_hp - a.hp; best = a
+			if best != null and res.mana >= d.heal_cost:
+				res.mana -= d.heal_cost
+				best.hp = minf(best.max_hp, best.hp + d.heal)
+				u.cd = d.rate
+				u.face = -1 if best.pos.x < u.pos.x else 1
+				for i in 6:
+					bursts.append({"p": best.pos + Vector2(rng.randi_range(-5, 5), -rng.randi_range(2, 12)), "v": Vector2(0, -25), "t": 0.5, "c": Color("#9dff9a")})
+				_sfx("heal")
+		_move_along(u, dt)
+		return
+	var acq: float = maxf(d.range, d.get("acq", 0.0))
+	var valid: bool = u.target != null and u.target.alive
+	if not valid or u.pos.distance_to(u.target.pos) > acq * 1.6:
+		u.target = nearest_foe(u, acq + (0.0 if u.has_order else 2.0 * T)) if (not u.has_order or u.amove) else null
+	if u.target != null:
+		var reach: float = d.range + u.target.d.r
+		if u.pos.distance_to(u.target.pos) <= reach:
+			u.face = -1 if u.target.pos.x < u.pos.x else 1
+			if u.cd <= 0:
+				u.cd = d.rate
+				if d.get("melee", false):
+					damage(u.target, d.dmg)
+					burst(u.target.pos + Vector2(0, -5), Color.WHITE, 3)
+					_sfx("slash")
+					wake_gloam(u.pos)
+				else:
+					var splash: float = d.get("splash", 0.0)
+					shoot(u.pos, u.target, d.dmg, Color("#ff9a3c") if splash > 0 else Color.WHITE, splash)
+			return
+		if not u.has_order or d.get("melee", false):
+			step_toward(u, u.target.pos, d.speed, dt)
+			u.repath = true
+			return
+	_move_along(u, dt)
+
+
+func _move_along(u: Unit, dt: float) -> void:
+	if u.has_order and u.repath:
+		u.repath = false
+		u.path = map.find_path(u.pos, u.order_pos)
+	if u.path.size() > 0:
+		if step_toward(u, u.path[0], u.d.speed, dt).arrived:
+			u.path.remove_at(0)
+	elif u.has_order:
+		if step_toward(u, u.order_pos, u.d.speed, dt).arrived or u.pos.distance_to(u.order_pos) < 6:
+			u.has_order = false
+
+
+func _update_gloam(u: Unit, dt: float) -> void:
+	var d := u.d
+	u.scan -= dt
+	if u.scan <= 0:
+		u.scan = 0.3 + rng.randf() * 0.2
+		var range_px: float = d.aggro * (1.0 if u.state == STATE_IDLE else 1.4)
+		var t = nearest_foe(u, range_px)
+		if t != null:
+			u.target = t
+			if u.state == STATE_IDLE:
+				u.state = STATE_HUNT
+				u.hunt = t.pos
+		elif u.target != null and not u.target.alive:
+			u.target = null
+	var spd: float = d.speed * (0.5 if u.state == STATE_IDLE else (1.15 if u.type == "husk" else 1.0))
+	if u.target != null and u.target.alive:
+		if target_dist(u, u.target) <= d.range:
+			if u.cd <= 0:
+				u.cd = d.rate
+				damage(u.target, d.dmg)
+				_sfx("bite")
+			return
+		var r := step_toward(u, u.target.pos, spd, dt)
+		if r.blocker != null:
+			u.target = r.blocker
+		return
+	u.target = null
+	if u.state == STATE_IDLE:  # shuffle around home
+		if not u.has_wander or u.pos.distance_to(u.wander) < 3:
+			u.wander = u.home + Vector2(rng.randi_range(-30, 30), rng.randi_range(-30, 30))
+			u.has_wander = true
+		if rng.randf() < 0.3 * dt:
+			return
+		step_toward(u, u.wander, spd, dt)
+		return
+	if u.state == STATE_HUNT:  # walk toward the noise, then join the march
+		if u.pos.distance_to(u.hunt) < 2 * T:
+			u.state = STATE_MARCH
+		else:
+			var r := step_toward(u, u.hunt, spd, dt)
+			if r.blocker != null:
+				u.target = r.blocker
+			elif rng.randf() < dt * 0.3:
+				u.state = STATE_MARCH
+			return
+	# march down the flow field toward the hearth
+	var tx := int(u.pos.x / T)
+	var ty := int(u.pos.y / T)
+	var nxt := map.flow_step(tx, ty)
+	if nxt.x >= 0:
+		var bid := map.occ_at(nxt.x, nxt.y)
+		if bid != 0:
+			u.target = by_id.get(bid)
+			return
+		var r := step_toward(u, Vector2(nxt.x * T + 8, nxt.y * T + 8), spd, dt)
+		if r.blocker != null:
+			u.target = r.blocker
+	elif hearth.alive:
+		u.target = hearth
+
+
+func _separate() -> void:
+	for cell in grid:
+		var n: int = cell.size()
+		for i in n:
+			var a: Unit = cell[i]
+			for j in range(i + 1, n):
+				var b: Unit = cell[j]
+				var dv := b.pos - a.pos
+				var dd := dv.length()
+				if dd < 0.1:
+					dv = Vector2(rng.randf() - 0.5, rng.randf() - 0.5)
+					dd = dv.length()
+				var mn: float = a.d.r + b.d.r - 2
+				if dd < mn:
+					var push := dv / dd * (mn - dd) / 2.0
+					if solid_at(a.pos - push) is bool and not solid_at(a.pos - push):
+						a.pos -= push
+					if solid_at(b.pos + push) is bool and not solid_at(b.pos + push):
+						b.pos += push
+
+
+func _update_shots(dt: float) -> void:
+	for s in shots:
+		s.t += dt
+		if s.t >= s.dur and not s.has("done"):
+			s["done"] = true
+			if s.splash > 0:
+				for e in units_near(s.to_pos, s.splash):
+					if e.team == GLOAM and e.alive and e.pos.distance_to(s.to_pos + Vector2(0, 4)) <= s.splash:
+						damage(e, s.dmg)
+				burst(s.to_pos, AMBER, 14)
+				burst(s.to_pos, Color("#ffcf6a"), 8)
+			else:
+				damage(s.target, s.dmg)
+	shots = shots.filter(func(s): return not s.has("done"))
+	for p in bursts:
+		p.t -= dt
+		p.p += p.v * dt
+		p.v.y += 160 * dt
+	bursts = bursts.filter(func(p): return p.t > 0)
+
+
+func _end(win: bool) -> void:
+	if over:
+		return
+	over = true
+	won = win
+	sound.emit("horn" if win else "crash")
+	game_over.emit(win)
+
+
+# ---------------------------------------------------------------- fog of war
+
+var fog_vis := PackedByteArray()
+var fog_seen := PackedByteArray()
+var fog_timer := 0.0
+var fog_version := 0
+
+
+func update_fog_if_due(dt: float) -> void:
+	fog_timer += dt
+	if fog_timer >= 0.25 or fog_vis.is_empty():
+		fog_timer = 0.0
+		update_fog()
+
+
+func update_fog() -> void:
+	if fog_vis.size() != MW * MH:
+		fog_vis.resize(MW * MH)
+		fog_seen.resize(MW * MH)
+		fog_seen.fill(0)
+	fog_vis.fill(0)
+	for b in buildings:
+		_reveal(b.pos, b.d.vision + b.d.w / 2.0)
+	for u in units:
+		if u.team == PLAYER:
+			_reveal(u.pos, u.d.vision)
+	fog_version += 1
+
+
+func _reveal(p: Vector2, r: float) -> void:
+	var cx := p.x / T
+	var cy := p.y / T
+	for y in range(int(floor(cy - r)), int(cy + r) + 1):
+		for x in range(int(floor(cx - r)), int(cx + r) + 1):
+			if not map.in_map(x, y):
+				continue
+			var dx := x + 0.5 - cx
+			var dy := y + 0.5 - cy
+			if dx * dx + dy * dy <= r * r:
+				fog_vis[y * MW + x] = 1
+				fog_seen[y * MW + x] = 1
+
+
+func marching_count() -> int:
+	var n := 0
+	for u in units:
+		if u.team == GLOAM and u.state != STATE_IDLE:
+			n += 1
+	return n
