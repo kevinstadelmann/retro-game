@@ -6,6 +6,7 @@ shader_type canvas_item;
 uniform sampler2D terrain_map : filter_linear;
 uniform sampler2D trail_map : filter_linear;
 uniform vec2 map_tiles = vec2(96.0, 96.0);
+uniform float grid_alpha = 0.0;   // tile grid lines: 0 = hidden
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -47,5 +48,11 @@ void fragment() {
 	float shore = smoothstep(0.15, 0.5, t.a) * (1.0 - smoothstep(0.5, 0.85, t.a));
 	col = mix(col, vec3(0.62, 0.56, 0.40), shore * 0.7);
 	col = mix(col, dirt, trail * (1.0 - t.a));
+	// tile grid, kept about one screen pixel wide at any zoom
+	vec2 f = fract(tile);
+	vec2 px = fwidth(tile);
+	vec2 edge = min(f, 1.0 - f) / max(px, vec2(0.0001));
+	float line = 1.0 - smoothstep(0.0, 1.2, min(edge.x, edge.y));
+	col = mix(col, col * 0.45, line * grid_alpha);
 	COLOR = vec4(col, 1.0);
 }

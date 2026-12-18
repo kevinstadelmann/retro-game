@@ -18,6 +18,8 @@ var overlay := Node2D.new()
 var tint := CanvasModulate.new()
 var lights := {}            # building id -> PointLight2D
 var night := 0.0            # 0 = golden day, 1 = horde night
+var settings := {"always_grid": false}
+const SETTINGS_PATH := "user://settings.cfg"
 
 var started := false
 var paused := false
@@ -78,6 +80,9 @@ func _ready() -> void:
 	hud.demolish_pressed.connect(_demolish)
 	hud.minimap_clicked.connect(func(p): camera.position = p)
 	hud.start_pressed.connect(_on_start)
+	_load_settings()
+	hud.set_settings(settings)
+	hud.setting_changed.connect(_on_setting_changed)
 
 	sim.message.connect(func(t, c): hud.say(t, c))
 	sim.sound.connect(func(n): audio.play(n))
@@ -104,9 +109,11 @@ func _screenshots(dir: String) -> void:
 	for t in ["mage", "cleric", "paladin"]:
 		sim.spawn_unit(t, Vector2((c.x + randi_range(-3, 3)) * T, (c.y + 4) * T))
 	selected = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER)
+	settings.always_grid = true
 	for i in 30:
 		await get_tree().process_frame
 	await _shot(dir + "/1_colony.png")
+	settings.always_grid = false
 	for i in int(152 * 30):
 		sim.update(1.0 / 30.0)
 	for i in 60:
@@ -174,6 +181,28 @@ func _process(dt: float) -> void:
 	selected = selected.filter(func(s): return s.alive)
 	_update_fog_texture()
 	_update_atmosphere(dt)
+	_update_grid()
+
+
+## Tile grid on the ground: always on if the player chose that, otherwise only while placing buildings.
+func _update_grid() -> void:
+	var a := 0.55 if settings.always_grid else (0.45 if placing != "" else 0.0)
+	terrain_sprite.material.set_shader_parameter("grid_alpha", a)
+
+
+func _on_setting_changed(key: String, value) -> void:
+	settings[key] = value
+	var cfg := ConfigFile.new()
+	for k in settings:
+		cfg.set_value("game", k, settings[k])
+	cfg.save(SETTINGS_PATH)
+
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		for k in settings:
+			settings[k] = cfg.get_value("game", k, settings[k])
 
 
 ## Golden afternoon by default; dusk falls as a horde approaches and night holds while it attacks.
@@ -304,6 +333,10 @@ func _on_key(e: InputEventKey) -> void:
 		KEY_ESCAPE: placing = ""; selected.clear()
 		KEY_F: speed = 1 if speed >= 3 else speed + 1
 		KEY_M: hud.say("Music on" if audio.toggle_music() else "Music off")
+		KEY_G:
+			_on_setting_changed("always_grid", not settings.always_grid)
+			hud.set_settings(settings)
+			hud.say("Tile grid: always shown" if settings.always_grid else "Tile grid: only when building")
 		KEY_Q: selected = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER)
 		KEY_DELETE, KEY_BACKSPACE: _demolish()
 		_:

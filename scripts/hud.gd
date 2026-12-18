@@ -6,6 +6,7 @@ signal train_pressed(type: String)
 signal demolish_pressed
 signal minimap_clicked(world_pos: Vector2)
 signal start_pressed
+signal setting_changed(key: String, value)
 
 const GOLD := Color("#ffcf6a")
 const INK := Color("#e8d9b5")
@@ -68,7 +69,7 @@ func _ready() -> void:
 	clock = _rich(root, "clock", 230)
 	var help := _rich(root, "help", 300)
 	help.add_theme_font_size_override("normal_font_size", 12)
-	help.text = "[color=#b9a888]WASD/arrows/edges: pan · wheel: zoom\nL-drag: select · R-click: move / attack\nCtrl+R-click: attack-move\n1-0, T: build · shift: keep building\nQ: all troops · Del: demolish · Esc: cancel\nSpace: pause · F: speed · M: music[/color]"
+	help.text = "[color=#b9a888]WASD/arrows/edges: pan · wheel: zoom\nL-drag: select · R-click: move / attack\nCtrl+R-click: attack-move\n1-0, T: build · shift: keep building\nQ: all troops · Del: demolish · Esc: cancel\nSpace: pause · F: speed · M: music · G: grid[/color]"
 
 	log_box = VBoxContainer.new()
 	log_box.custom_minimum_size = Vector2(600, 0)
@@ -136,6 +137,7 @@ func _ready() -> void:
 	overlay_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	overlay_go = _label(ov, 22, GOLD)
 	overlay_go.add_theme_font_override("font", title_font)
+	_build_settings(root)
 	show_title()
 	_layout()
 	get_viewport().size_changed.connect(_layout)
@@ -165,6 +167,8 @@ func _layout() -> void:
 			"info": p.position = Vector2(6, vs.y - sz.y - 6)
 			"mini": p.position = Vector2(vs.x - sz.x - 6, vs.y - sz.y - 6)
 			"overlay_box": p.position = (vs - sz) / 2
+			"settings_btn": p.position = Vector2(vs.x - sz.x - 6, 6 + panels.clock.get_combined_minimum_size().y + 6)
+			"settings": p.position = Vector2(vs.x - sz.x - 6, 6 + panels.clock.get_combined_minimum_size().y + 50)
 	log_box.position = Vector2((vs.x - 600) / 2, 56)
 
 
@@ -410,3 +414,46 @@ func _on_mini_input(e: InputEvent) -> void:
 			(e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT):
 		var f: Vector2 = e.position / mini_rect.size
 		minimap_clicked.emit(Vector2(f.x * Defs.MW * Defs.T, f.y * Defs.MH * Defs.T))
+
+
+# ---------------------------------------------------------------- settings
+
+var grid_check: CheckBox
+var settings_panel: PanelContainer
+
+
+func _build_settings(parent: Control) -> void:
+	var holder := Control.new()  # sized wrapper so the button sits in the layout like a panel
+	var btn := Button.new()
+	btn.text = "Settings"
+	btn.focus_mode = Control.FOCUS_NONE
+	holder.add_child(btn)
+	holder.custom_minimum_size = btn.get_combined_minimum_size()
+	parent.add_child(holder)
+	panels["settings_btn"] = holder
+	settings_panel = _panel(parent, "settings")
+	var v := VBoxContainer.new()
+	settings_panel.add_child(v)
+	var title := Label.new()
+	title.text = "Settings"
+	title.add_theme_font_override("font", title_font)
+	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_color_override("font_color", GOLD)
+	v.add_child(title)
+	grid_check = CheckBox.new()
+	grid_check.text = "Always show the tile grid (G)"
+	grid_check.tooltip_text = "When off, the grid shows only while you place a building."
+	grid_check.focus_mode = Control.FOCUS_NONE
+	grid_check.toggled.connect(func(on): setting_changed.emit("always_grid", on))
+	v.add_child(grid_check)
+	var close := Button.new()
+	close.text = "Close"
+	close.focus_mode = Control.FOCUS_NONE
+	close.pressed.connect(func(): settings_panel.visible = false)
+	v.add_child(close)
+	settings_panel.visible = false
+	btn.pressed.connect(func(): settings_panel.visible = not settings_panel.visible)
+
+
+func set_settings(s: Dictionary) -> void:
+	grid_check.set_pressed_no_signal(s.get("always_grid", false))

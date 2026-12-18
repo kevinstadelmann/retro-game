@@ -28,6 +28,7 @@ All art is painted in code (smooth, ink-outlined, shaded illustrations, a shader
 | All troops | Q |
 | Demolish | Del (refunds half) |
 | Pause / speed / music | Space / F (1x, 2x, 3x) / M |
+| Tile grid | G, or Settings (top right): always show it, or only while building |
 
 ## How it plays
 
