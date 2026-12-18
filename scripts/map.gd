@@ -1,0 +1,235 @@
+class_name GameMap
+extends RefCounted
+## Terrain, building occupancy, the Gloam flow field and player pathfinding.
+
+const T := Defs.T
+const MW := Defs.MW
+const MH := Defs.MH
+const GRASS := Defs.Terrain.GRASS
+const TREE := Defs.Terrain.TREE
+const ROCK := Defs.Terrain.ROCK
+const WATER := Defs.Terrain.WATER
+
+const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
+
+var terr := PackedByteArray()
+var occ := PackedInt32Array()     # building id per tile, 0 = empty
+var flow := PackedInt32Array()    # Gloam distance-to-hearth (integer costs, 10 per straight step)
+var rng := RandomNumberGenerator.new()
+var astar := AStarGrid2D.new()
+var center := Vector2i(MW / 2, MH / 2)
+
+
+func generate(seed_value: int) -> void:
+	rng.seed = seed_value
+	terr.resize(MW * MH)
+	occ.resize(MW * MH)
+	occ.fill(0)
+	flow.resize(MW * MH)
+	var forest := FastNoiseLite.new()
+	forest.seed = seed_value
+	forest.frequency = 0.09
+	var rock := FastNoiseLite.new()
+	rock.seed = seed_value + 1
+	rock.frequency = 0.12
+	var water := FastNoiseLite.new()
+	water.seed = seed_value + 2
+	water.frequency = 0.05
+	for y in MH:
+		for x in MW:
+			var d := Vector2(x - center.x, y - center.y).length()
+			var t := GRASS
+			if water.get_noise_2d(x, y) > 0.38:
+				t = WATER
+			elif rock.get_noise_2d(x, y) > 0.42:
+				t = ROCK
+			elif forest.get_noise_2d(x, y) + rng.randf() * 0.15 > 0.22:
+				t = TREE
+			if d < 6:
+				t = GRASS
+			elif d < 11 and t == WATER:
+				t = GRASS
+			terr[y * MW + x] = t
+	# guarantee wood and stone near the start
+	for k in 4:
+		var a := rng.randf() * TAU
+		var r := 8.0 + rng.randf() * 3.0
+		_clump(center.x + int(cos(a) * r), center.y + int(sin(a) * r), TREE, 2)
+	for k in 2:
+		var a := rng.randf() * TAU
+		var r := 9.0 + rng.randf() * 3.0
+		_clump(center.x + int(cos(a) * r), center.y + int(sin(a) * r), ROCK, 1)
+	_setup_astar()
+
+
+func _clump(cx: int, cy: int, t: int, r: int) -> void:
+	for y in range(-r, r + 1):
+		for x in range(-r, r + 1):
+			if x * x + y * y <= r * r + 1 and in_map(cx + x, cy + y):
+				terr[(cy + y) * MW + cx + x] = t
+
+
+func _setup_astar() -> void:
+	astar.region = Rect2i(0, 0, MW, MH)
+	astar.cell_size = Vector2(T, T)
+	astar.offset = Vector2(T / 2.0, T / 2.0)
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.update()
+	for y in MH:
+		for x in MW:
+			if blocked_t(x, y):
+				astar.set_point_solid(Vector2i(x, y), true)
+
+
+func in_map(x: int, y: int) -> bool:
+	return x >= 0 and y >= 0 and x < MW and y < MH
+
+
+func t_at(x: int, y: int) -> int:
+	return terr[y * MW + x] if in_map(x, y) else ROCK
+
+
+func blocked_t(x: int, y: int) -> bool:
+	var t := t_at(x, y)
+	return t == WATER or t == ROCK
+
+
+func occ_at(x: int, y: int) -> int:
+	return occ[y * MW + x] if in_map(x, y) else 0
+
+
+func set_occupied(tx: int, ty: int, w: int, h: int, id: int) -> void:
+	for y in range(ty, ty + h):
+		for x in range(tx, tx + w):
+			occ[y * MW + x] = id
+			astar.set_point_solid(Vector2i(x, y), id != 0 or blocked_t(x, y))
+
+
+func count_near(tx: int, ty: int, t: int) -> int:
+	var n := 0
+	for y in range(-3, 4):
+		for x in range(-3, 4):
+			if x * x + y * y <= 10 and t_at(tx + x, ty + y) == t:
+				n += 1
+	return n
+
+
+## Dijkstra from the hearth. Buildings are passable at a high cost: the Gloam chews through them.
+## wall_cost(id) returns the extra cost of stepping onto a building tile.
+func build_flow(hearth_rect: Rect2i, wall_cost: Callable) -> void:
+	flow.fill(1 << 30)
+	var heap: Array[int] = []
+	for y in range(hearth_rect.position.y, hearth_rect.end.y):
+		for x in range(hearth_rect.position.x, hearth_rect.end.x):
+			flow[y * MW + x] = 0
+			_heap_push(heap, y * MW + x)  # dist 0
+	while not heap.is_empty():
+		var top := _heap_pop(heap)
+		var dist := top >> 14
+		var i := top & 16383
+		if dist > flow[i]:
+			continue
+		var x := i % MW
+		var y := i / MW
+		for k in 8:
+			var dv: Vector2i = DIRS[k]
+			var nx := x + dv.x
+			var ny := y + dv.y
+			if not in_map(nx, ny) or blocked_t(nx, ny):
+				continue
+			if k >= 4 and (blocked_t(x + dv.x, y) or blocked_t(x, y + dv.y)):
+				continue
+			var ni := ny * MW + nx
+			var nd := dist + (14 if k >= 4 else 10)
+			if occ[ni] != 0:
+				nd += wall_cost.call(occ[ni])
+			if nd < flow[ni]:
+				flow[ni] = nd
+				_heap_push(heap, (nd << 14) | ni)
+
+
+func _heap_push(h: Array[int], v: int) -> void:
+	h.append(v)
+	var i := h.size() - 1
+	while i > 0:
+		var p := (i - 1) >> 1
+		if h[p] <= h[i]:
+			break
+		var tmp := h[p]
+		h[p] = h[i]
+		h[i] = tmp
+		i = p
+
+
+func _heap_pop(h: Array[int]) -> int:
+	var top := h[0]
+	var last: int = h.pop_back()
+	if not h.is_empty():
+		h[0] = last
+		var i := 0
+		var n := h.size()
+		while true:
+			var l := 2 * i + 1
+			var r := l + 1
+			var m := i
+			if l < n and h[l] < h[m]:
+				m = l
+			if r < n and h[r] < h[m]:
+				m = r
+			if m == i:
+				break
+			var tmp := h[m]
+			h[m] = h[i]
+			h[i] = tmp
+			i = m
+	return top
+
+
+## Next tile downhill on the flow field, or (-1,-1) if none.
+func flow_step(tx: int, ty: int) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var bv := flow[ty * MW + tx] if in_map(tx, ty) else (1 << 30)
+	for dv in DIRS:
+		var nx: int = tx + dv.x
+		var ny: int = ty + dv.y
+		if not in_map(nx, ny):
+			continue
+		var v := flow[ny * MW + nx]
+		if v < bv:
+			bv = v
+			best = Vector2i(nx, ny)
+	return best
+
+
+func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
+	var a := Vector2i(clampi(int(from.x / T), 0, MW - 1), clampi(int(from.y / T), 0, MH - 1))
+	var b := Vector2i(clampi(int(to.x / T), 0, MW - 1), clampi(int(to.y / T), 0, MH - 1))
+	if astar.is_point_solid(b):
+		b = _nearest_open(b)
+		if b.x < 0:
+			return PackedVector2Array()
+	var was_solid := astar.is_point_solid(a)
+	if was_solid:
+		astar.set_point_solid(a, false)  # unit standing on an edge: let it walk off
+	var p := astar.get_point_path(a, b, true)
+	if was_solid:
+		astar.set_point_solid(a, true)
+	if p.size() > 0:
+		p.remove_at(0)
+	return p
+
+
+func _nearest_open(g: Vector2i) -> Vector2i:
+	for r in range(1, 6):
+		var best := Vector2i(-1, -1)
+		var bd := 1 << 30
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				var c := g + Vector2i(x, y)
+				if in_map(c.x, c.y) and not astar.is_point_solid(c) and x * x + y * y < bd:
+					bd = x * x + y * y
+					best = c
+		if best.x >= 0:
+			return best
+	return Vector2i(-1, -1)

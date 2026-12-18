@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Emberhold — prototype</title>
+<meta name="claude:search" content="A retro pixel-art real-time colony survival and defense game. Build cottages, farms, walls and watchtowers around a glowing hearth, train swordsmen, paladins, archers, mages and clerics, and hold off waves of shambling Gloam creatures until the final horde. A playable browser prototype of a base-building horde-defense strategy game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html,body{margin:0;height:100%;background:#0b0a10;overflow:hidden;font-family:"Courier New",monospace;color:#e8d9b5;user-select:none}
+  #game{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;cursor:crosshair}
+  .panel{position:absolute;background:#1a1622ee;border:2px solid #5a4630;box-shadow:0 0 0 2px #0b0a10;padding:6px}
+  #top{top:6px;left:50%;transform:translateX(-50%);display:flex;gap:14px;font-size:14px;white-space:nowrap}
+  #top b{color:#ffcf6a}
+  #top .bad{color:#ff6a5a}
+  #clock{top:6px;right:6px;font-size:14px;text-align:right;min-width:190px}
+  #clock .warn{color:#ff6a5a;animation:blink .6s steps(2) infinite}
+  @keyframes blink{50%{opacity:.3}}
+  #build{bottom:6px;left:50%;transform:translateX(-50%);display:flex;gap:4px}
+  .btn{width:68px;height:62px;background:#2a2234;border:2px solid #6b5538;color:#e8d9b5;font:11px "Courier New",monospace;cursor:pointer;padding:2px;text-align:center;position:relative}
+  .btn:hover{background:#3b3048}
+  .btn.on{border-color:#ffcf6a;background:#4a3a28}
+  .btn.no{opacity:.45}
+  .btn .k{position:absolute;top:1px;left:3px;color:#ffcf6a;text-transform:uppercase}
+  .btn .n{display:block;margin-top:10px;font-weight:bold}
+  .btn .c{display:block;font-size:10px;color:#b9a888;margin-top:3px}
+  #info{bottom:6px;left:6px;width:230px;min-height:62px;font-size:12px}
+  #info .t{color:#ffcf6a;font-weight:bold;margin-bottom:4px}
+  #info button{font:11px "Courier New",monospace;background:#2a2234;color:#e8d9b5;border:2px solid #6b5538;margin:3px 3px 0 0;cursor:pointer;padding:3px 5px}
+  #info button:hover{background:#3b3048}
+  #mini{bottom:6px;right:6px;padding:3px}
+  #mini canvas{display:block;width:180px;height:180px;image-rendering:pixelated;cursor:pointer}
+  #log{position:absolute;top:44px;left:50%;transform:translateX(-50%);text-align:center;font-size:14px;pointer-events:none;text-shadow:2px 2px 0 #000}
+  #log div{transition:opacity 1s}
+  #overlay{position:absolute;inset:0;background:#0b0a10e8;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;z-index:5}
+  #overlay h1{font-size:56px;letter-spacing:8px;color:#ff9a3c;text-shadow:4px 4px 0 #6a1f10;margin:0 0 6px}
+  #overlay p{max-width:620px;line-height:1.5;font-size:14px;color:#cdbb95}
+  #overlay .go{margin-top:14px;font-size:18px;color:#ffcf6a;animation:blink 1.2s steps(2) infinite}
+  #help{top:6px;left:6px;font-size:11px;line-height:1.45;color:#b9a888}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="top" class="panel"></div>
+<div id="clock" class="panel"></div>
+<div id="help" class="panel">
+  WASD/arrows/edges: pan · wheel: zoom<br>
+  L-drag: select · R-click: move &amp; fight<br>
+  1-0, T: build · shift: keep building<br>
+  Q: all troops · Del: demolish · Esc: cancel<br>
+  Space: pause · F: speed · M: music
+</div>
+<div id="log"></div>
+<div id="info" class="panel"></div>
+<div id="build" class="panel"></div>
+<div id="mini" class="panel"><canvas id="minimap" width="80" height="80"></canvas></div>
+<div id="overlay">
+  <h1>EMBERHOLD</h1>
+  <p>The Gloam came up out of the salt marshes and swallowed the river towns. Your caravan carries the last Ember-Hearth.
+  Light it, raise a stockade, and gather an order of swordsmen, paladins, archers, mages and clerics. Every few minutes the Gloam marches on the light.
+  When the <b>Gloamtide</b> rolls in, everything left out there comes at once.</p>
+  <p>Build only inside the hearth's warm glow (Lanterns spread it). Cottages house colonists who pay taxes and staff your work-sheds. Mana Wells feed your Paladins, Mages and Clerics.
+  Farms feed them. If the Gloam breaks into a Cottage, the people inside rise as more of it.</p>
+  <div class="go">[ click to light the hearth ]</div>
+</div>
+<script>
+"use strict";
+// ================================================================
+//  EMBERHOLD — real-time colony defence prototype (original work)
+// ================================================================
+const T = 16, MW = 80, MH = 80;
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+const mini = document.getElementById('minimap'), mctx = mini.getContext('2d');
+let VW = 0, VH = 0;
+function resize(){ VW = cv.width = innerWidth; VH = cv.height = innerHeight; ctx.imageSmoothingEnabled = false; }
+addEventListener('resize', resize); resize();
+
+// ---------- seeded rng + noise ----------
+let seed = (Math.random()*1e9)|0;
+function rnd(){ seed = (seed*1664525 + 1013904223) >>> 0; return seed/4294967296; }
+function ri(a,b){ return a + Math.floor(rnd()*(b-a+1)); }
+function makeNoise(scale){
+  const g = []; const gw = Math.ceil(MW/scale)+2;
+  for(let i=0;i<gw*gw;i++) g.push(rnd());
+  return (x,y)=>{ const fx=x/scale, fy=y/scale, ix=Math.floor(fx), iy=Math.floor(fy), tx=fx-ix, ty=fy-iy;
+    const s=t=>t*t*(3-2*t), a=g[iy*gw+ix], b=g[iy*gw+ix+1], c=g[(iy+1)*gw+ix], d=g[(iy+1)*gw+ix+1];
+    return (a+(b-a)*s(tx))*(1-s(ty)) + (c+(d-c)*s(tx))*s(ty); };
+}
+
+// ---------- terrain ----------
+const GRASS=0, TREE=1, ROCK=2, WATER=3;
+const terr = new Uint8Array(MW*MH);
+const occ = new Int32Array(MW*MH);      // building id per tile (0 = none)
+const CX = MW>>1, CY = MH>>1;
+function genMap(){
+  const n1 = makeNoise(9), n2 = makeNoise(6), n3 = makeNoise(12);
+  for(let y=0;y<MH;y++) for(let x=0;x<MW;x++){
+    const i=y*MW+x, d=Math.hypot(x-CX,y-CY);
+    let t = GRASS;
+    const w = n3(x,y), f = n1(x,y)+rnd()*0.12, r = n2(x,y);
+    if(w > 0.74) t = WATER;
+    else if(r > 0.72) t = ROCK;
+    else if(f > 0.6) t = TREE;
+    if(d < 6) t = GRASS;
+    else if(d < 11 && t===WATER) t = GRASS;
+    if(x===0||y===0||x===MW-1||y===MH-1) t = (t===WATER?GRASS:t);
+    terr[i] = t;
+  }
+  // guarantee some trees and rocks near the start
+  for(let k=0;k<4;k++){ const a=rnd()*6.28, rr=8+rnd()*3; clump(CX+Math.cos(a)*rr|0, CY+Math.sin(a)*rr|0, TREE, 2); }
+  for(let k=0;k<2;k++){ const a=rnd()*6.28, rr=9+rnd()*3; clump(CX+Math.cos(a)*rr|0, CY+Math.sin(a)*rr|0, ROCK, 1); }
+}
+function clump(cx,cy,t,r){ for(let y=-r;y<=r;y++) for(let x=-r;x<=r;x++) if(x*x+y*y<=r*r+1 && inMap(cx+x,cy+y)) terr[(cy+y)*MW+cx+x]=t; }
+const inMap = (x,y)=> x>=0&&y>=0&&x<MW&&y<MH;
+const tAt = (x,y)=> inMap(x,y) ? terr[y*MW+x] : ROCK;
+
+// ---------- palette + pixel sprites ----------
+const PAL = {'.':null,k:'#0b0a10',d:'#2b2230',w:'#e8d9b5',s:'#c9a27a',b:'#3d5a8a',B:'#6c8fc4',r:'#8a2b1f',R:'#c4472e',
+  g:'#3f6b34',G:'#5f9446',y:'#ffcf6a',o:'#ff9a3c',n:'#5a4630',N:'#8a6a44',p:'#6b3f7a',P:'#a463b8',h:'#2f4a2a',
+  v:'#7a8f5a',V:'#a8bd7a',e:'#d63a6a',x:'#4a4a52',X:'#b4b4c4'};
+function sprite(rows, scale=1){
+  const h=rows.length, w=rows[0].length, c=document.createElement('canvas'); c.width=w*scale; c.height=h*scale;
+  const g=c.getContext('2d');
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const col=PAL[rows[y][x]]; if(col){ g.fillStyle=col; g.fillRect(x*scale,y*scale,scale,scale);} }
+  return c;
+}
+const SPR = {
+  warden: sprite([
+    "...kkkk...",
+    "..kNNNNk..",
+    "..ksssk...",
+    "..kssskk..",
+    ".kbbbbbbk.",
+    "kBbbbbbBkn",
+    "kskbbbbksn",
+    ".kbbbbbbkn",
+    "..kbkkbk..",
+    "..kkk.kkk."]),
+  swordsman: sprite([
+    "...kkkk...",
+    "..kXXXXk..",
+    "..ksssk..k",
+    "..kssskkXk",
+    ".kbbbbbkXk",
+    "kBbbbbbBk.",
+    "ksbyybbsk.",
+    ".kbbbbbbk.",
+    "..kbkkbk..",
+    "..kkk.kkk."]),
+  paladin: sprite([
+    "....kkkk....",
+    "...kXXXXk...",
+    "...kXyyXk...",
+    "...kssssk...",
+    "kkkXXXXXXk..",
+    "kyykXXyXXXkk",
+    "kyRykXyyyXsk",
+    "kyykXXyXXXk.",
+    "kkkXXXXXXk..",
+    "...kXkkXk...",
+    "...kXk.kXk..",
+    "..kkkk.kkkk."]),
+  archer: sprite([
+    "...kkkk.k.",
+    "..kggggkNk",
+    "..ksssk.kN",
+    "..kssskkkN",
+    ".kgggggkkN",
+    "kGgggggGkN",
+    "ksgggggk.N",
+    ".kgggggkNk",
+    "..kgkkgkk.",
+    "..kkk.kkk."]),
+  mage: sprite([
+    "......kok.",
+    "...kk.kyk.",
+    "..kPPk.N..",
+    ".kPPPPkN..",
+    "..ksssk.N.",
+    ".kpPPPpkN.",
+    "kpPPPPPsN.",
+    "kpPPyPPpN.",
+    "kpPPyPPpk.",
+    ".kpppppk..",
+    ".kkkkkkk.."]),
+  cleric: sprite([
+    "...kkkk...",
+    "..kwwwwk..",
+    "..ksssk...",
+    "..kssskk..",
+    ".kwwwwwwk.",
+    "kwwwyywwk.",
+    "kswyyyywsk",
+    ".kwwyywwk.",
+    ".kwwwwwwk.",
+    "..kkkkkk.."]),
+  marksman: sprite([
+    "...kkkk...",
+    "..kggggk..",
+    "..ksssk...",
+    "..kssskk..",
+    ".kgggggk..",
+    "kGgggggGkk",
+    "ksgggggkNN",
+    ".kgggggk.k",
+    "..kgkkgk..",
+    "..kkk.kkk."]),
+  husk: sprite([
+    "..kkkk...",
+    ".kvVvvk..",
+    ".kVekek..",
+    ".kvvvvk..",
+    "kpvpvvpk.",
+    "kvkpvpkvk",
+    "kv.pvp.vk",
+    "..kpkpk..",
+    ".kvk.kvk."]),
+  skitter: sprite([
+    "..kkk...",
+    ".kPePk..",
+    "kpPPPpk.",
+    "kpkpkpkk",
+    "k.k.k.k."]),
+  brute: sprite([
+    "....kkkkk....",
+    "...kvVVVvk...",
+    "...kVekeVk...",
+    "..kkvvvvvkk..",
+    ".kpvpPPPpvpk.",
+    "kvvppPPPppvvk",
+    "kvkpPPPPPpkvk",
+    "kvkpPPPPPpkvk",
+    "kVkppPPPppkVk",
+    ".k.kpppppk.k.",
+    "...kpk.kpk...",
+    "..kvvk.kvvk..",
+    "..kkkk.kkkk.."]),
+};
+
+// terrain + buildings pre-render
+const terrCv = document.createElement('canvas'); terrCv.width=MW*T; terrCv.height=MH*T;
+const miniBase = document.createElement('canvas'); miniBase.width=MW; miniBase.height=MH;
+function shade(hex, amt){ const n=parseInt(hex.slice(1),16); let r=(n>>16)+amt,g=((n>>8)&255)+amt,b=(n&255)+amt;
+  const c=v=>Math.max(0,Math.min(255,v)); return `rgb(${c(r)},${c(g)},${c(b)})`; }
+function renderTerrain(){
+  const g = terrCv.getContext('2d'), m = miniBase.getContext('2d');
+  for(let y=0;y<MH;y++) for(let x=0;x<MW;x++){
+    const t = terr[y*MW+x], px=x*T, py=y*T;
+    // ground
+    g.fillStyle = t===WATER ? '#1d3150' : ((x+y)%2 ? '#33502c' : '#36552e'); g.fillRect(px,py,T,T);
+    for(let k=0;k<6;k++){ g.fillStyle = t===WATER ? '#2a4570' : (rnd()<.5?'#3f6336':'#2c4626'); g.fillRect(px+ri(0,15),py+ri(0,15),ri(1,2),1); }
+    if(t===WATER){ if(rnd()<.4){ g.fillStyle='#4f74a8'; g.fillRect(px+ri(2,10),py+ri(3,12),4,1);} }
+    if(t===TREE){
+      g.fillStyle='#1a2a16'; g.fillRect(px+3,py+12,10,3);
+      g.fillStyle='#4a3020'; g.fillRect(px+7,py+10,2,5);
+      g.fillStyle='#1f3b1d'; g.fillRect(px+2,py+3,12,8); g.fillRect(px+4,py+1,8,11);
+      g.fillStyle='#2f5a2a'; g.fillRect(px+4,py+2,6,6); g.fillRect(px+3,py+5,4,4);
+      g.fillStyle='#48803a'; g.fillRect(px+5,py+3,2,2);
+    }
+    if(t===ROCK){
+      g.fillStyle='#24222a'; g.fillRect(px+1,py+4,14,11);
+      g.fillStyle='#55525e'; g.fillRect(px+2,py+3,12,10);
+      g.fillStyle='#7c7a88'; g.fillRect(px+3,py+4,6,4); g.fillRect(px+10,py+8,3,3);
+      g.fillStyle='#9e9cab'; g.fillRect(px+4,py+4,2,1);
+    }
+    m.fillStyle = ['#36552e','#1f3b1d','#6a6774','#1d3150'][t]; m.fillRect(x,y,1,1);
+  }
+}
+
+// ---------- building definitions ----------
+const BDEF = {
+  hearth:  {name:'Ember-Hearth', w:3,h:3, hp:1600, cost:{}, warm:8, gold:5, mana:1, workers:6, food:8, pop:6, vision:10, desc:'The heart of the colony. If it falls, all is lost.'},
+  cottage: {name:'Cottage', key:'1', w:2,h:2, hp:260, cost:{wood:20,gold:30}, needFood:3, workers:4, pop:5, gold:3, vision:4, desc:'+5 colonists, +4 workers, +3 gold. Eats 3 food.'},
+  farm:    {name:'Farm', key:'2', w:2,h:2, hp:180, cost:{wood:15,gold:25}, needWorkers:1, food:8, vision:3, desc:'+8 food. Needs 1 worker.'},
+  woodcut: {name:'Woodcutter', key:'3', w:1,h:1, hp:150, cost:{wood:8,gold:20}, needWorkers:1, gather:TREE, res:'wood', vision:4, desc:'Cuts nearby trees (radius 3) for wood.'},
+  quarry:  {name:'Quarry', key:'4', w:1,h:1, hp:150, cost:{wood:20,gold:30}, needWorkers:2, gather:ROCK, res:'stone', vision:4, desc:'Breaks nearby rock (radius 3) for stone.'},
+  manawell:{name:'Mana Well', key:'5', w:2,h:2, hp:220, cost:{wood:20,stone:5,gold:40}, needWorkers:1, mana:3, vision:4, desc:'Draws +3 mana from the ley lines. Needs 1 worker.'},
+  lantern: {name:'Lantern Post', key:'6', w:1,h:1, hp:120, cost:{wood:10,gold:15}, warm:5, vision:6, desc:'Spreads the warm glow so you can build further out.'},
+  palisade:{name:'Palisade', key:'7', w:1,h:1, hp:320, cost:{wood:4}, wall:true, vision:1, desc:'Cheap timber wall. The Gloam has to chew through it.'},
+  stonewall:{name:'Stone Wall', key:'8', w:1,h:1, hp:900, cost:{stone:6}, wall:true, vision:1, desc:'Heavy wall. Holds a long time.'},
+  tower:   {name:'Watchtower', key:'9', w:1,h:1, hp:400, cost:{wood:20,stone:10,gold:40}, needWorkers:1, range:6.5*T, dmg:13, rate:0.75, vision:8, desc:'A crossbowman on a post. Range 6.5. Needs 1 worker.'},
+  barracks:{name:'Barracks', key:'0', w:2,h:2, hp:500, cost:{wood:40,gold:60}, needWorkers:2, vision:5, trains:['swordsman','archer','paladin'], desc:'Trains Swordsmen, Archers and Paladins. Needs 2 workers.'},
+  sanctum: {name:'Arcane Sanctum', key:'t', w:2,h:2, hp:420, cost:{wood:30,stone:20,gold:80,mana:20}, needWorkers:2, vision:5, trains:['mage','cleric'], desc:'Trains Mages and Clerics. Needs 2 workers.'},
+};
+const BUILD_ORDER = ['cottage','farm','woodcut','quarry','manawell','lantern','palisade','stonewall','tower','barracks','sanctum'];
+const UDEF = {
+  swordsman:{name:'Swordsman', hp:170, speed:46, range:13, acq:4*T, melee:true, dmg:12, rate:0.8, cost:{gold:25,wood:5}, food:1, vision:6, team:'p', r:5, desc:'Sturdy melee fighter.'},
+  paladin: {name:'Paladin', hp:460, speed:40, range:14, acq:4*T, melee:true, dmg:15, rate:1.0, armor:0.5, regen:4, taunt:3.5*T, cost:{gold:80,stone:10,mana:20}, food:2, vision:6, team:'p', r:6, desc:'Tank. Takes half damage, regenerates, and draws nearby Gloam onto himself.'},
+  archer:  {name:'Archer', hp:70, speed:42, range:6*T, dmg:17, rate:1.0, cost:{gold:35,wood:10}, food:1, vision:8, team:'p', r:5, desc:'Long-range single-target damage.'},
+  mage:    {name:'Mage', hp:60, speed:36, range:5*T, dmg:20, splash:1.6*T, rate:2.2, cost:{gold:60,mana:30}, food:1, vision:7, team:'p', r:5, desc:'Fireballs that hit everything in an area.'},
+  cleric:  {name:'Cleric', hp:75, speed:40, range:4.5*T, dmg:0, heal:22, healCost:2, rate:1.3, cost:{gold:50,mana:25}, food:1, vision:6, team:'p', r:5, desc:'Heals the most wounded ally nearby. Each heal costs 2 mana.'},
+  husk:    {name:'Husk', hp:42, speed:20, range:11, dmg:9, rate:1.0, team:'e', r:5, aggro:5*T},
+  skitter: {name:'Skitter', hp:22, speed:58, range:10, dmg:5, rate:0.55, team:'e', r:4, aggro:7*T},
+  brute:   {name:'Brute', hp:360, speed:15, range:15, dmg:45, rate:1.7, team:'e', r:8, aggro:5*T},
+};
+
+// ---------- state ----------
+let res, buildings, units, shots, bursts, nextId, gameTime, speed, paused, started, over, selected, placing, camX, camY, zoom;
+let econTimer, fogTimer, flowDirty, waveIdx, alarm;
+const flow = new Float64Array(MW*MH);
+const vis = new Uint8Array(MW*MH), seen = new Uint8Array(MW*MH);
+const WAVES = [
+  {t:150, n:{husk:10}},
+  {t:300, n:{husk:16, skitter:6}},
+  {t:450, n:{husk:22, skitter:10, brute:1}},
+  {t:600, n:{husk:30, skitter:16, brute:2}},
+  {t:750, n:{husk:40, skitter:20, brute:4}},
+  {t:960, n:{husk:150, skitter:70, brute:12}, final:true},
+];
+
+function newGame(){
+  seed = (Math.random()*1e9)|0;
+  for(const w of WAVES){ w.warned=false; w.side=null; }
+  genMap(); renderTerrain();
+  occ.fill(0); vis.fill(0); seen.fill(0);
+  res = {gold:120, wood:60, stone:10, mana:20};
+  buildings = []; units = []; shots = []; bursts = []; nextId = 1;
+  gameTime = 0; speed = 1; paused = false; over = false; selected = []; placing = null;
+  econTimer = 0; fogTimer = 0; flowDirty = true; waveIdx = 0; alarm = 0;
+  placeBuilding('hearth', CX-1, CY-1, true);
+  spawnUnit('swordsman', (CX-2)*T, (CY+3)*T); spawnUnit('swordsman', (CX+3)*T, (CY+3)*T);
+  spawnUnit('paladin', (CX+0.5)*T, (CY+4)*T);
+  spawnUnit('archer', (CX-2)*T, (CY-2)*T); spawnUnit('archer', (CX+3)*T, (CY-2)*T);
+  spawnUnit('cleric', (CX-2.5)*T, (CY+1)*T);
+  // wandering Gloam packs in the wilds
+  let packs = 0, tries = 0;
+  while(packs < 34 && tries++ < 3000){
+    const x = ri(2,MW-3), y = ri(2,MH-3);
+    if(Math.hypot(x-CX,y-CY) < 17 || tAt(x,y)===WATER || tAt(x,y)===ROCK) continue;
+    const d = Math.hypot(x-CX,y-CY), n = ri(2,4) + (d>28?ri(1,4):0);
+    for(let k=0;k<n;k++){ const e = spawnUnit(rnd()<.18?'skitter':'husk', x*T+ri(-12,12)+8, y*T+ri(-12,12)+8); e.state='idle'; e.home={x:e.x,y:e.y}; }
+    if(d>30 && rnd()<.25){ const e=spawnUnit('brute', x*T+8, y*T+8); e.state='idle'; e.home={x:e.x,y:e.y}; }
+    packs++;
+  }
+  camX = (CX+1.5)*T; camY = (CY+1.5)*T; zoom = 2.5;
+  updateFog(true); buildUI(); updateUI();
+}
+
+// ---------- entities ----------
+function spawnUnit(type, x, y){
+  const d = UDEF[type];
+  const u = {id:nextId++, type, x, y, hp:d.hp, max:d.hp, team:d.team, cd:Math.random()*d.rate, target:null, path:null, order:null, state:'march', face:1, anim:Math.random()*10, wTimer:0, hit:0};
+  units.push(u); return u;
+}
+function canPlace(type, tx, ty){
+  const d = BDEF[type];
+  for(let y=ty;y<ty+d.h;y++) for(let x=tx;x<tx+d.w;x++){
+    if(!inMap(x,y) || terr[y*MW+x]!==GRASS || occ[y*MW+x]) return false;
+  }
+  // no units standing on it
+  for(const u of units) if(u.x>tx*T-4 && u.x<(tx+d.w)*T+4 && u.y>ty*T-4 && u.y<(ty+d.h)*T+4) return false;
+  // must be inside the warm glow
+  const cx = tx+d.w/2, cy = ty+d.h/2;
+  return buildings.some(b=>{ const bd=BDEF[b.type]; return bd.warm && Math.hypot(b.tx+bd.w/2-cx, b.ty+bd.h/2-cy) <= bd.warm; });
+}
+function stats(){
+  let workers=0, used=0, food=0, eat=0, pop=0;
+  for(const b of buildings){ const d=BDEF[b.type]; workers+=d.workers||0; used+=d.needWorkers||0; food+=d.food||0; eat+=d.needFood||0; pop+=d.pop||0; }
+  for(const u of units) if(u.team==='p') eat += UDEF[u.type].food||0;
+  return {workers, used, food, eat, pop};
+}
+function affordable(cost){ return Object.entries(cost).every(([k,v])=>res[k]>=v); }
+function whyNot(type){
+  const d = BDEF[type] || UDEF[type], s = stats();
+  if(!affordable(d.cost)) return 'Not enough '+Object.entries(d.cost).filter(([k,v])=>res[k]<v).map(([k])=>k).join(' & ');
+  if((d.needWorkers||0) > s.workers - s.used) return 'Not enough free workers. Build Cottages.';
+  if(((d.needFood||0) + (d.food && UDEF[type] ? d.food : 0)) > s.food - s.eat) return 'Not enough food. Build Farms.';
+  return null;
+}
+function placeBuilding(type, tx, ty, free){
+  const d = BDEF[type];
+  if(!free) for(const [k,v] of Object.entries(d.cost)) res[k]-=v;
+  const b = {id:nextId++, type, tx, ty, hp:d.hp, max:d.hp, cd:0, queue:[], qt:0, hit:0, x:(tx+d.w/2)*T, y:(ty+d.h/2)*T};
+  if(d.gather){ let n=0; for(let y=-3;y<=3;y++) for(let x=-3;x<=3;x++) if(x*x+y*y<=10 && tAt(tx+x,ty+y)===d.gather) n++; b.yield = Math.min(6, Math.floor(n/2.5)); }
+  buildings.push(b);
+  for(let y=ty;y<ty+d.h;y++) for(let x=tx;x<tx+d.w;x++) occ[y*MW+x]=b.id;
+  flowDirty = true;
+  return b;
+}
+function removeBuilding(b){
+  const d = BDEF[b.type];
+  for(let y=b.ty;y<b.ty+d.h;y++) for(let x=b.tx;x<b.tx+d.w;x++) occ[y*MW+x]=0;
+  buildings.splice(buildings.indexOf(b),1);
+  selected = selected.filter(s=>s!==b);
+  flowDirty = true;
+}
+const byId = id => buildings.find(b=>b.id===id);
+
+// ---------- pathing ----------
+// enemies: one Dijkstra field toward the hearth; buildings are passable at a high cost (they get chewed through)
+function buildFlow(){
+  flow.fill(1e9);
+  const h = buildings.find(b=>b.type==='hearth'); if(!h) return;
+  const q = []; // simple bucketed queue
+  for(let y=h.ty;y<h.ty+3;y++) for(let x=h.tx;x<h.tx+3;x++){ flow[y*MW+x]=0; q.push(y*MW+x); }
+  // Dijkstra with small integer costs using a binary heap
+  const heap=[...q.map(i=>[0,i])];
+  const push=(e)=>{heap.push(e);let i=heap.length-1;while(i>0){const p=(i-1)>>1;if(heap[p][0]<=heap[i][0])break;[heap[p],heap[i]]=[heap[i],heap[p]];i=p;}};
+  const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<heap.length&&heap[l][0]<heap[m][0])m=l;if(r<heap.length&&heap[r][0]<heap[m][0])m=r;if(m===i)break;[heap[m],heap[i]]=[heap[i],heap[m]];i=m;}}return top;};
+  while(heap.length){
+    const [dist,i] = pop(); if(dist>flow[i]) continue;
+    const x=i%MW, y=(i/MW)|0;
+    for(const [dx,dy,c] of DIRS){
+      const nx=x+dx, ny=y+dy; if(!inMap(nx,ny)) continue;
+      const t=terr[ny*MW+nx]; if(t===WATER||t===ROCK) continue;
+      if(dx&&dy && (blockedT(x+dx,y)||blockedT(x,y+dy))) continue;
+      const ni=ny*MW+nx, bc = occ[ni] ? (BDEF[byId(occ[ni]).type].wall ? 14 : 10) : 0;
+      const nd = dist + c + bc;
+      if(nd < flow[ni]){ flow[ni]=nd; push([nd,ni]); }
+    }
+  }
+  flowDirty = false;
+}
+const DIRS = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.41],[1,-1,1.41],[-1,1,1.41],[-1,-1,1.41]];
+const blockedT = (x,y)=>{ const t=tAt(x,y); return t===WATER||t===ROCK; };
+// player units: A* that avoids buildings
+function findPath(sx,sy,gx,gy){
+  sx=Math.floor(sx/T); sy=Math.floor(sy/T); gx=Math.floor(gx/T); gy=Math.floor(gy/T);
+  const solid=(x,y)=>!inMap(x,y)||blockedT(x,y)||occ[y*MW+x];
+  if(solid(gx,gy)){ // nearest open tile to goal
+    let best=null,bd=1e9; for(let r=1;r<6&&!best;r++) for(let y=-r;y<=r;y++) for(let x=-r;x<=r;x++){ if(!solid(gx+x,gy+y)){const d=x*x+y*y; if(d<bd){bd=d;best=[gx+x,gy+y];}} }
+    if(!best) return null; [gx,gy]=best;
+  }
+  const g=new Map(), came=new Map(), open=[[0,sy*MW+sx]]; g.set(sy*MW+sx,0);
+  const H=(i)=>Math.hypot(i%MW-gx,((i/MW)|0)-gy);
+  let n=0;
+  while(open.length && n++<4000){
+    let bi=0; for(let k=1;k<open.length;k++) if(open[k][0]<open[bi][0]) bi=k;
+    const [,i]=open.splice(bi,1)[0]; const x=i%MW,y=(i/MW)|0;
+    if(x===gx&&y===gy){ const p=[]; let c=i; while(c!==undefined){ p.push({x:(c%MW)*T+8,y:((c/MW)|0)*T+8}); c=came.get(c);} p.reverse(); p.shift(); return p; }
+    for(const [dx,dy,c] of DIRS){ const nx=x+dx,ny=y+dy; if(solid(nx,ny)) continue; if(dx&&dy&&(solid(x+dx,y)||solid(x,y+dy))) continue;
+      const ni=ny*MW+nx, ng=g.get(i)+c; if(ng<(g.has(ni)?g.get(ni):1e9)){ g.set(ni,ng); came.set(ni,i); open.push([ng+H(ni),ni]); } }
+  }
+  return null;
+}
+
+// ---------- movement ----------
+function solidFor(u, px, py){
+  const x=Math.floor(px/T), y=Math.floor(py/T); if(!inMap(x,y)) return true;
+  const t=terr[y*MW+x]; if(t===WATER||t===ROCK) return true;
+  return occ[y*MW+x] ? byId(occ[y*MW+x]) : false;
+}
+function stepToward(u, tx, ty, spd, dt){
+  const dx=tx-u.x, dy=ty-u.y, d=Math.hypot(dx,dy); if(d<1) return {arrived:true};
+  const s=Math.min(d, spd*dt), vx=dx/d*s, vy=dy/d*s; u.face = dx<0?-1:1; u.anim += dt*spd*0.15;
+  let blocker=null;
+  const r=UDEF[u.type].r;
+  const tryX = solidFor(u, u.x+vx+Math.sign(vx)*r, u.y); if(!tryX) u.x+=vx; else if(tryX!==true) blocker=tryX;
+  const tryY = solidFor(u, u.x, u.y+vy+Math.sign(vy)*r); if(!tryY) u.y+=vy; else if(tryY!==true) blocker=blocker||tryY;
+  return {arrived:d<3, blocker};
+}
+
+// ---------- combat ----------
+function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+function edgeDist(u,b){ // distance from a unit to a building's rectangle
+  const d=BDEF[b.type], x0=b.tx*T, y0=b.ty*T, x1=x0+d.w*T, y1=y0+d.h*T;
+  const cx=Math.max(x0,Math.min(u.x,x1)), cy=Math.max(y0,Math.min(u.y,y1)); return Math.hypot(u.x-cx,u.y-cy);
+}
+function damage(target, amt, from){
+  if(target.tx===undefined && UDEF[target.type].armor) amt *= 1-UDEF[target.type].armor;
+  target.hp -= amt; target.hit = 0.12;
+  if(target.hp > 0) return;
+  if(target.tx !== undefined){ // building
+    if(!buildings.includes(target)) return;
+    const d=BDEF[target.type];
+    burst(target.x,target.y,'#ff9a3c',18); sfx('crash');
+    removeBuilding(target);
+    if(target.type==='hearth'){ endGame(false); return; }
+    if(target.type==='cottage'){ // infection: the colonists rise
+      for(let k=0;k<d.pop;k++){ const e=spawnUnit('husk', target.x+ri(-10,10), target.y+ri(-10,10)); e.state='march'; }
+      say('A Cottage fell. Its people rise as Gloam!', '#ff6a5a'); alarm = 3;
+    } else say(d.name+' destroyed.', '#ff9a3c');
+  } else {
+    if(!units.includes(target)) return;
+    units.splice(units.indexOf(target),1);
+    selected = selected.filter(s=>s!==target);
+    burst(target.x,target.y, target.team==='e'?'#a8bd7a':'#c4472e', 8);
+    if(target.team==='p'){ sfx('die'); if(rnd()<.5){ const e=spawnUnit('husk',target.x,target.y); e.state='march'; } }
+  }
+}
+function burst(x,y,col,n){ for(let i=0;i<n;i++) bursts.push({x,y,vx:(rnd()-.5)*90,vy:(rnd()-.5)*90-30,t:.5+rnd()*.4,col}); }
+function shoot(from, to, dmg, col, splash){
+  shots.push({x:from.x,y:from.y-6,tx:to.x,ty:to.y-4,t:0,dur:Math.max(.08,dist(from,to)/(splash?220:420)),col,to,dmg,splash});
+  sfx(splash?'fire':'shot');
+  wakeGloam(from);
+}
+function wakeGloam(from){
+  // the noise wakes nearby idle Gloam
+  for(const e of units) if(e.team==='e' && e.state==='idle' && dist(e,from)<9*T) { e.state='hunt'; e.huntX=from.x; e.huntY=from.y; }
+}
+function nearestEnemyOf(u, range){
+  let best=null, bd=range;
+  if(u.team==='p'){
+    for(const e of units) if(e.team==='e'){ const d=dist(u,e); if(d<bd && seenAt(e.x,e.y)){bd=d;best=e;} }
+  } else {
+    for(const p of units) if(p.team==='p'){ const pd=UDEF[p.type], dd=dist(u,p); const d=dd - (pd.taunt && dd<pd.taunt ? 4*T : 0); if(d<bd){bd=d;best=p;} }
+    for(const b of buildings){ const d=edgeDist(u,b); if(d<bd){bd=d;best=b;} }
+  }
+  return best;
+}
+const seenAt=(x,y)=>vis[Math.floor(y/T)*MW+Math.floor(x/T)]>0;
+
+// ---------- update ----------
+function update(dt){
+  gameTime += dt;
+  if(flowDirty) buildFlow();
+  // waves
+  const w = WAVES[waveIdx];
+  if(w){
+    if(w.t - gameTime < 25 && !w.warned){ w.warned=true; w.side = w.final ? 'all' : ['north','south','east','west'][ri(0,3)];
+      say(w.final ? 'THE GLOAMTIDE IS COMING. From every side.' : `A Gloam horde gathers to the ${w.side}!`, '#ff6a5a'); sfx('horn'); alarm=4; }
+    if(gameTime >= w.t){ spawnWave(w); waveIdx++; }
+  }
+  if(alarm>0) alarm-=dt;
+  // economy, every 2 seconds
+  econTimer += dt;
+  if(econTimer >= 2){ econTimer -= 2;
+    for(const b of buildings){ const d=BDEF[b.type];
+      if(d.gold) res.gold += d.gold;
+      if(d.mana) res.mana += d.mana;
+      if(d.gather) res[d.res] += b.yield;
+    }
+    res.wood += 1; // the hearth crew always scavenges a little
+  }
+  // training
+  for(const b of buildings) if(b.queue.length){ b.qt += dt; if(b.qt >= 8){ b.qt=0; const t=b.queue.shift(); const d=BDEF[b.type];
+    const u=spawnUnit(t, b.x, (b.ty+d.h)*T+8); if(b.rally){ u.order={x:b.rally.x,y:b.rally.y}; u.path=findPath(u.x,u.y,b.rally.x,b.rally.y);} say(UDEF[t].name+' ready.','#a8d0ff'); } }
+  // towers
+  for(const b of buildings){ const d=BDEF[b.type]; if(!d.range) continue; b.cd-=dt;
+    if(b.cd<=0){ let best=null,bd=d.range; for(const e of units) if(e.team==='e'){ const dd=dist(b,e); if(dd<bd){bd=dd;best=e;} }
+      if(best){ b.cd=d.rate; shoot({x:b.x,y:b.y-10},best,d.dmg,'#ffcf6a'); } } }
+  // units
+  for(const u of units.slice()){
+    if(!units.includes(u)) continue;
+    const d=UDEF[u.type]; u.cd-=dt; if(u.hit>0) u.hit-=dt;
+    if(u.team==='p') updatePlayer(u,d,dt); else updateEnemy(u,d,dt);
+  }
+  // separation
+  for(let i=0;i<units.length;i++){ const a=units[i];
+    for(let j=i+1;j<units.length;j++){ const b=units[j]; const dx=b.x-a.x, dy=b.y-a.y; if(Math.abs(dx)>12||Math.abs(dy)>12) continue;
+      const dd=Math.hypot(dx,dy)||0.1, min=UDEF[a.type].r+UDEF[b.type].r-2; if(dd<min){ const p=(min-dd)/2, px=dx/dd*p, py=dy/dd*p;
+        if(!solidFor(a,a.x-px,a.y-py)){a.x-=px;a.y-=py;} if(!solidFor(b,b.x+px,b.y+py)){b.x+=px;b.y+=py;} } } }
+  // shots
+  for(const s of shots){ s.t+=dt; if(s.t>=s.dur && !s.done){ s.done=true;
+    if(s.splash){ for(const e of units.slice()) if(e.team==='e' && Math.hypot(e.x-s.tx,e.y-s.ty-4)<=s.splash) damage(e,s.dmg);
+      burst(s.tx,s.ty,'#ff9a3c',14); burst(s.tx,s.ty,'#ffcf6a',8); }
+    else if(units.includes(s.to)||buildings.includes(s.to)) damage(s.to,s.dmg); } }
+  shots = shots.filter(s=>!s.done);
+  for(const p of bursts){ p.t-=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=160*dt; }
+  bursts = bursts.filter(p=>p.t>0);
+  fogTimer += dt; if(fogTimer>.25){ fogTimer=0; updateFog(); }
+  // victory: final wave spawned and every marching Gloam is gone
+  if(waveIdx>=WAVES.length && !units.some(u=>u.team==='e' && u.state!=='idle')) endGame(true);
+}
+function updatePlayer(u,d,dt){
+  if(d.regen && u.hp<u.max) u.hp = Math.min(u.max, u.hp + d.regen*dt);
+  if(d.heal){ // clerics: heal the most wounded ally in range, paid from the mana pool
+    if(u.cd<=0){ let best=null, bw=8;
+      for(const a of units) if(a.team==='p' && a.max-a.hp>bw && dist(u,a)<=d.range){ bw=a.max-a.hp; best=a; }
+      if(best && res.mana>=d.healCost){ res.mana-=d.healCost; best.hp=Math.min(best.max,best.hp+d.heal); u.cd=d.rate; u.face=best.x<u.x?-1:1;
+        for(let i=0;i<6;i++) bursts.push({x:best.x+ri(-5,5),y:best.y-ri(2,12),vx:0,vy:-25,t:.5,col:'#9dff9a'}); sfx('heal'); } }
+    return moveAlong(u,d,dt);
+  }
+  const acq = Math.max(d.range, d.acq||0);
+  const valid = u.target && units.includes(u.target);
+  if(!valid || dist(u,u.target) > acq*1.6) u.target = (!u.order || u.order.amove) ? nearestEnemyOf(u, acq + (u.order?0:2*T)) : null;
+  if(u.target){
+    const reach = d.range + UDEF[u.target.type].r;
+    if(dist(u,u.target) <= reach){
+      u.face = u.target.x<u.x?-1:1;
+      if(u.cd<=0){ u.cd=d.rate;
+        if(d.melee){ damage(u.target,d.dmg); burst(u.target.x,u.target.y-5,'#ffffff',3); sfx('slash'); wakeGloam(u); }
+        else shoot(u,u.target,d.dmg, d.splash?'#ff9a3c':'#ffffff', d.splash); }
+      return;
+    }
+    if(!u.order || d.melee){ stepToward(u,u.target.x,u.target.y,d.speed,dt); u.repath=true; return; }
+  }
+  moveAlong(u,d,dt);
+}
+function moveAlong(u,d,dt){
+  if(u.order && u.repath){ u.repath=false; u.path=findPath(u.x,u.y,u.order.x,u.order.y); }
+  if(u.path && u.path.length){ const p=u.path[0]; if(stepToward(u,p.x,p.y,d.speed,dt).arrived) u.path.shift(); }
+  else if(u.order){ if(stepToward(u,u.order.x,u.order.y,d.speed,dt).arrived || !u.path) u.order=null; }
+}
+function updateEnemy(u,d,dt){
+  // look for prey
+  u.wTimer -= dt;
+  if(u.wTimer<=0){ u.wTimer = .3+rnd()*.2;
+    const range = u.state==='idle' ? d.aggro : d.aggro*1.4;
+    const t = nearestEnemyOf(u, range); if(t){ u.target=t; if(u.state==='idle') u.state='hunt'; }
+    else if(u.target && !(units.includes(u.target)||buildings.includes(u.target))) u.target=null;
+  }
+  const spd = u.state==='idle' ? d.speed*0.5 : d.speed*(u.type==='husk'?1.15:1);
+  if(u.target && (units.includes(u.target)||buildings.includes(u.target))){
+    const dd = u.target.tx!==undefined ? edgeDist(u,u.target) : dist(u,u.target);
+    if(dd <= d.range){ if(u.cd<=0){ u.cd=d.rate; damage(u.target,d.dmg); sfx('bite'); } return; }
+    const r = stepToward(u,u.target.x,u.target.y,spd,dt);
+    if(r.blocker){ u.target=r.blocker; }
+    return;
+  }
+  u.target=null;
+  if(u.state==='idle'){ // shuffle around home
+    if(!u.wander || dist(u,u.wander)<3) u.wander={x:u.home.x+ri(-30,30), y:u.home.y+ri(-30,30)};
+    if(rnd()<.3*dt) return;
+    stepToward(u,u.wander.x,u.wander.y,spd,dt); return;
+  }
+  if(u.state==='hunt'){ // walk toward the noise, then join the march
+    if(Math.hypot(u.x-u.huntX,u.y-u.huntY) < 2*T) u.state='march';
+    else { const r=stepToward(u,u.huntX,u.huntY,spd,dt); if(r.blocker) u.target=r.blocker; else if(!r.arrived && rnd()<dt*.3) u.state='march'; return; }
+  }
+  // march down the flow field toward the hearth
+  const tx=Math.floor(u.x/T), ty=Math.floor(u.y/T); let best=null, bv=flow[ty*MW+tx];
+  for(const [dx,dy] of DIRS){ const nx=tx+dx, ny=ty+dy; if(!inMap(nx,ny)) continue; const v=flow[ny*MW+nx]; if(v<bv){bv=v;best=[nx,ny];} }
+  if(best){
+    const bid = occ[best[1]*MW+best[0]];
+    if(bid){ u.target = byId(bid); return; }
+    const r = stepToward(u,best[0]*T+8,best[1]*T+8,spd,dt); if(r.blocker) u.target=r.blocker;
+  } else { const h=buildings.find(b=>b.type==='hearth'); if(h) u.target=h; }
+}
+function spawnWave(w){
+  const sides = w.side==='all' ? ['north','south','east','west'] : [w.side];
+  for(const [type,n] of Object.entries(w.n)) for(let k=0;k<n;k++){
+    const side = sides[k%sides.length];
+    let x,y,tries=0;
+    do{ const a=ri(4,MW-5); [x,y] = side==='north'?[a,1]:side==='south'?[a,MH-2]:side==='east'?[MW-2,a]:[1,a]; }while(blockedT(x,y) && tries++<40);
+    const e=spawnUnit(type, x*T+8+ri(-6,6), y*T+8+ri(-6,6)); e.state='march';
+  }
+  say(w.final ? 'THE GLOAMTIDE!' : 'The horde is marching!', '#ff6a5a'); sfx('horn'); alarm=5;
+}
+
+// ---------- fog of war ----------
+const fogCv = document.createElement('canvas'); fogCv.width=MW; fogCv.height=MH; const fctx=fogCv.getContext('2d');
+const fogImg = fctx.createImageData(MW,MH);
+function reveal(px,py,r){ const cx=px/T, cy=py/T; for(let y=Math.floor(cy-r);y<=cy+r;y++) for(let x=Math.floor(cx-r);x<=cx+r;x++){ if(!inMap(x,y)) continue; if((x+.5-cx)**2+(y+.5-cy)**2<=r*r){ vis[y*MW+x]=1; seen[y*MW+x]=1; } } }
+function updateFog(){
+  vis.fill(0);
+  for(const b of buildings) reveal(b.x,b.y,BDEF[b.type].vision+BDEF[b.type].w/2);
+  for(const u of units) if(u.team==='p') reveal(u.x,u.y,UDEF[u.type].vision);
+  for(let i=0;i<MW*MH;i++){ fogImg.data[i*4+3] = vis[i] ? 0 : seen[i] ? 150 : 255; fogImg.data[i*4]=11; fogImg.data[i*4+1]=10; fogImg.data[i*4+2]=16; }
+  fctx.putImageData(fogImg,0,0);
+}
+
+// ---------- drawing ----------
+function drawBuilding(b){
+  const d=BDEF[b.type], x=b.tx*T, y=b.ty*T, w=d.w*T, h=d.h*T;
+  const R=(c,a,bb,cc,dd)=>{ctx.fillStyle=c;ctx.fillRect(x+a,y+bb,cc,dd);};
+  R('#0b0a10aa',1,h-3,w,4);
+  switch(b.type){
+    case 'hearth':
+      R('#3a2a20',2,10,w-4,h-12); R('#6b4a30',4,12,w-8,h-16); R('#8a2b1f',0,4,w,10); R('#c4472e',2,4,w-4,4);
+      R('#2b2230',w/2-6,h-16,12,12); { const f=Math.sin(gameTime*9)*1.5; R('#ff9a3c',w/2-4,h-14+f,8,8-f); R('#ffcf6a',w/2-2,h-11+f,4,5-f); }
+      R('#5a4630',w/2-3,0,6,6); break;
+    case 'cottage':
+      R('#6b4a30',2,12,w-4,h-14); R('#8a6a44',3,13,w-6,4); R('#8a2b1f',0,4,w,10); R('#c4472e',2,4,w-4,3); R('#2b2230',w/2-3,h-10,6,8);
+      R(Math.sin(gameTime*2+b.id)>-.6?'#ffcf6a':'#8a6a44',5,16,4,4); R('#ffcf6a',w-9,16,4,4); break;
+    case 'farm':
+      R('#5a4630',0,0,w,h); for(let i=0;i<4;i++){ R('#8a6a44',2,2+i*8,w-4,3); R('#a8bd7a',3+(i%2)*2,2+i*8,w-8,1); }
+      R('#c9a27a',w-8,h-10,6,8); R('#8a2b1f',w-9,h-12,8,3); break;
+    case 'woodcut':
+      R('#4a3020',2,6,12,9); R('#8a6a44',2,4,12,3); R('#c9a27a',4,9,8,2); R('#7c7c86',11,1,2,6); break;
+    case 'quarry':
+      R('#4a4a52',1,5,14,10); R('#7c7c86',2,6,6,4); R('#9e9cab',9,9,4,3); R('#8a6a44',3,2,10,3); break;
+    case 'lantern':
+      R('#4a3020',7,4,2,11); R('#2b2230',5,1,6,6); { const a=.7+Math.sin(gameTime*5+b.id)*.3; ctx.globalAlpha=a; R('#ffcf6a',6,2,4,4); ctx.globalAlpha=1; } break;
+    case 'palisade':
+      for(let i=0;i<4;i++){ R('#6b4a30',i*4,2,3,13); R('#8a6a44',i*4,1,3,2); } R('#4a3020',0,8,16,2); break;
+    case 'stonewall':
+      R('#4a4a52',0,2,16,13); R('#7c7c86',1,3,6,4); R('#7c7c86',8,3,7,4); R('#7c7c86',4,8,7,4); R('#9e9cab',1,2,14,1); break;
+    case 'tower':
+      R('#4a3020',3,6,10,9); R('#6b4a30',1,-6,14,8); R('#8a6a44',1,-7,14,2); R('#2b2230',6,-4,4,4); R('#3d5a8a',6,-3,4,3); break;
+    case 'manawell':
+      R('#4a4a52',2,10,w-4,h-11); R('#7c7c86',3,11,w-6,3); R('#2b2230',6,14,w-12,h-18);
+      { const a=.6+Math.sin(gameTime*3+b.id)*.4; ctx.globalAlpha=a; R('#b98cff',8,13,w-16,4); R('#e3d0ff',w/2-1,2+Math.sin(gameTime*4)*2,2,8); ctx.globalAlpha=1; }
+      R('#6b4a30',3,4,2,8); R('#6b4a30',w-5,4,2,8); R('#8a6a44',2,3,w-4,2); break;
+    case 'sanctum':
+      R('#3a2a4a',2,10,w-4,h-11); R('#6b3f7a',4,12,w-8,h-15); R('#2b2230',w/2-3,h-10,6,9);
+      R('#6b3f7a',w/2-6,-2,12,12); R('#a463b8',w/2-4,-6,8,6); R('#a463b8',w/2-1,-10,2,4);
+      { const a=.6+Math.sin(gameTime*3+b.id)*.4; ctx.globalAlpha=a; R('#e3d0ff',w/2-1,2,2,4); R('#b98cff',5,15,3,3); R('#b98cff',w-8,15,3,3); ctx.globalAlpha=1; } break;
+    case 'barracks':
+      R('#4a4a52',0,8,w,h-9); R('#6b4a30',2,10,w-4,h-13); R('#3d5a8a',0,2,w,8); R('#6c8fc4',2,2,w-4,2); R('#2b2230',w/2-4,h-11,8,10);
+      R('#ffcf6a',w/2-1,-4,2,8); R('#c4472e',w/2+1,-4,6,4); break;
+  }
+  if(b.hit>0){ ctx.globalAlpha=.5; R('#ffffff',0,0,w,h); ctx.globalAlpha=1; b.hit-=1/60; }
+  if(b.hp<b.max || selected.includes(b)) hpBar(x+w/2, y-4, w-2, b.hp/b.max);
+  if(selected.includes(b)){ ctx.strokeStyle='#ffcf6a'; ctx.lineWidth=1/zoom*2; ctx.strokeRect(x-1,y-1,w+2,h+2); }
+}
+function hpBar(cx,y,w,f){ ctx.fillStyle='#0b0a10'; ctx.fillRect(cx-w/2-1,y-1,w+2,4); ctx.fillStyle=f>.5?'#6fd34a':f>.25?'#ffcf6a':'#ff4a3a'; ctx.fillRect(cx-w/2,y,w*f,2); }
+function drawUnit(u){
+  const s = SPR[u.type], bob = Math.sin(u.anim)>0?1:0;
+  ctx.save(); ctx.translate(Math.round(u.x), Math.round(u.y)); if(u.face<0) ctx.scale(-1,1);
+  ctx.fillStyle='#0b0a1088'; ctx.fillRect(-s.width/2+1, 0, s.width-2, 2);
+  ctx.drawImage(s, -Math.floor(s.width/2), -s.height+1-bob);
+  if(u.hit>0){ ctx.globalCompositeOperation='source-atop'; }
+  ctx.restore();
+  if(u.hit>0){ ctx.fillStyle='#ffffff88'; ctx.fillRect(u.x-s.width/2,u.y-s.height,s.width,s.height); }
+  if(selected.includes(u)){ ctx.strokeStyle='#ffcf6a'; ctx.lineWidth=1; ctx.beginPath(); ctx.ellipse(u.x,u.y+1,7,3,0,0,7); ctx.stroke(); }
+  if(u.hp<u.max || selected.includes(u)) hpBar(u.x, u.y-s.height-3, 10, u.hp/u.max);
+}
+function render(){
+  ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle='#0b0a10'; ctx.fillRect(0,0,VW,VH);
+  ctx.setTransform(zoom,0,0,zoom, Math.round(VW/2-camX*zoom), Math.round(VH/2-camY*zoom));
+  ctx.drawImage(terrCv,0,0);
+  // warm glow while placing
+  if(placing){
+    ctx.fillStyle='#ff9a3c18';
+    for(const b of buildings){ const d=BDEF[b.type]; if(!d.warm) continue; ctx.beginPath(); ctx.arc((b.tx+d.w/2)*T,(b.ty+d.h/2)*T,d.warm*T,0,7); ctx.fill(); }
+  }
+  for(const b of buildings) if(b.type==='farm'||b.type==='palisade'||b.type==='stonewall') drawBuilding(b);
+  const draw = [...buildings.filter(b=>!(b.type==='farm'||b.type==='palisade'||b.type==='stonewall')).map(b=>({y:(b.ty+BDEF[b.type].h)*T,b})),
+                ...units.filter(u=>u.team==='p'||seenAt(u.x,u.y)).map(u=>({y:u.y,u}))].sort((a,c)=>a.y-c.y);
+  for(const o of draw) o.b ? drawBuilding(o.b) : drawUnit(o.u);
+  for(const s of shots){ const f=s.t/s.dur, x=s.x+(s.tx-s.x)*f, y=s.y+(s.ty-s.y)*f - (s.splash?Math.sin(f*Math.PI)*14:0); ctx.fillStyle=s.col; if(s.splash){ ctx.fillRect(x-2,y-2,4,4); ctx.fillStyle='#ffcf6a'; ctx.fillRect(x-1,y-1,2,2); } else ctx.fillRect(x-1,y-1,2,2); ctx.globalAlpha=.4; ctx.fillRect(x-(s.tx-s.x)*.04-1,y-(s.ty-s.y)*.04-1,2,2); ctx.globalAlpha=1; }
+  for(const p of bursts){ ctx.fillStyle=p.col; ctx.fillRect(p.x,p.y,2,2); }
+  // tower range when selected
+  for(const b of selected) if(b.tx!==undefined && BDEF[b.type].range){ ctx.strokeStyle='#ffcf6a55'; ctx.lineWidth=1; ctx.beginPath(); ctx.arc(b.x,b.y,BDEF[b.type].range,0,7); ctx.stroke(); }
+  // fog
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(fogCv,0,0,MW*T,MH*T); ctx.imageSmoothingEnabled = false;
+  // placement ghost
+  if(placing){
+    const d=BDEF[placing], [tx,ty]=ghostTile(); const ok=canPlace(placing,tx,ty) && !whyNot(placing);
+    ctx.fillStyle= ok?'#6fd34a55':'#ff4a3a55'; ctx.fillRect(tx*T,ty*T,d.w*T,d.h*T);
+    ctx.strokeStyle= ok?'#6fd34a':'#ff4a3a'; ctx.lineWidth=1; ctx.strokeRect(tx*T+.5,ty*T+.5,d.w*T-1,d.h*T-1);
+    if(d.range){ ctx.strokeStyle='#ffcf6a55'; ctx.beginPath(); ctx.arc((tx+.5)*T,(ty+.5)*T,d.range,0,7); ctx.stroke(); }
+    if(d.gather){ let n=0; for(let y=-3;y<=3;y++) for(let x=-3;x<=3;x++) if(x*x+y*y<=10 && tAt(tx+x,ty+y)===d.gather){ n++; ctx.fillStyle='#ffcf6a44'; ctx.fillRect((tx+x)*T,(ty+y)*T,T,T); }
+      ctx.fillStyle='#ffcf6a'; ctx.font='8px monospace'; ctx.fillText('+'+Math.min(6,Math.floor(n/2.5)), tx*T, ty*T-2); }
+  }
+  ctx.setTransform(1,0,0,1,0,0);
+  if(drag && Math.hypot(drag.x1-drag.x0,drag.y1-drag.y0)>4){ ctx.strokeStyle='#ffcf6a'; ctx.lineWidth=1; ctx.strokeRect(drag.x0+.5,drag.y0+.5,drag.x1-drag.x0,drag.y1-drag.y0); }
+  if(alarm>0){ ctx.fillStyle=`rgba(180,20,20,${.12+.08*Math.sin(performance.now()/120)})`; ctx.fillRect(0,0,VW,6); ctx.fillRect(0,VH-6,VW,6); }
+  if(paused && started && !over){ ctx.fillStyle='#0b0a1088'; ctx.fillRect(0,0,VW,VH); ctx.fillStyle='#ffcf6a'; ctx.font='bold 32px Courier New'; ctx.textAlign='center'; ctx.fillText('PAUSED — plan your defence',VW/2,VH/2); ctx.textAlign='left'; }
+  drawMini();
+}
+function drawMini(){
+  mctx.drawImage(miniBase,0,0);
+  for(const b of buildings){ const d=BDEF[b.type]; mctx.fillStyle=b.type==='hearth'?'#ff9a3c':'#6c8fc4'; mctx.fillRect(b.tx,b.ty,d.w,d.h); }
+  for(const u of units){ if(u.team==='e' && !seenAt(u.x,u.y)) continue; mctx.fillStyle=u.team==='p'?'#e8ffd0':'#ff3a3a'; mctx.fillRect(Math.floor(u.x/T),Math.floor(u.y/T),1,1); }
+  mctx.globalAlpha=.85; mctx.imageSmoothingEnabled=false; mctx.drawImage(fogCv,0,0); mctx.globalAlpha=1;
+  const w = WAVES[waveIdx];
+  if(w && w.warned && Math.floor(performance.now()/300)%2){ mctx.fillStyle='#ff3a3a';
+    const sides = w.side==='all'?['north','south','east','west']:[w.side];
+    for(const s of sides){ if(s==='north') mctx.fillRect(0,0,MW,2); if(s==='south') mctx.fillRect(0,MH-2,MW,2); if(s==='west') mctx.fillRect(0,0,2,MH); if(s==='east') mctx.fillRect(MW-2,0,2,MH); } }
+  mctx.strokeStyle='#ffcf6a'; mctx.lineWidth=1; const vw=VW/zoom/T, vh=VH/zoom/T; mctx.strokeRect(camX/T-vw/2+.5, camY/T-vh/2+.5, vw, vh);
+}
+
+// ---------- UI ----------
+const $ = id=>document.getElementById(id);
+const costStr = c => Object.entries(c).map(([k,v])=>v+({gold:'g',wood:'w',stone:'s',mana:'m'}[k])).join(' ');
+function buildUI(){
+  $('build').innerHTML = BUILD_ORDER.map(t=>{ const d=BDEF[t]; return `<div class="btn" data-t="${t}" title="${d.desc}"><span class="k">${d.key}</span><span class="n">${d.name}</span><span class="c">${costStr(d.cost)}</span></div>`; }).join('');
+  for(const el of document.querySelectorAll('#build .btn')) el.onclick = ()=>startPlacing(el.dataset.t);
+}
+function startPlacing(t){ const why=whyNot(t); if(why){ say(why,'#ff9a3c'); sfx('no'); return; } placing = placing===t ? null : t; selected=[]; updateUI(); }
+let lastInfo='';
+function updateUI(){
+  const s = stats();
+  $('top').innerHTML = `<span>Gold <b>${res.gold}</b></span><span>Wood <b>${res.wood}</b></span><span>Stone <b>${res.stone}</b></span><span>Mana <b style="color:#b98cff">${Math.floor(res.mana)}</b></span>`+
+    `<span>Colonists <b>${s.pop}</b></span><span>Workers <b class="${s.workers-s.used<=0?'bad':''}">${s.workers-s.used}/${s.workers}</b></span><span>Food <b class="${s.food-s.eat<=0?'bad':''}">${s.food-s.eat}/${s.food}</b></span>`;
+  const w = WAVES[waveIdx]; let ct = `Day ${1+Math.floor(gameTime/120)} · ${fmt(gameTime)}${speed>1?' · x'+speed:''}`;
+  if(w){ const left=w.t-gameTime; ct += `<br><span class="${left<25?'warn':''}">${w.final?'Gloamtide':'Horde '+(waveIdx+1)} in ${fmt(left)}</span>`; }
+  else ct += `<br><span class="warn">Hold the line! ${units.filter(u=>u.team==='e'&&u.state!=='idle').length} Gloam left</span>`;
+  $('clock').innerHTML = ct;
+  for(const el of document.querySelectorAll('#build .btn')){ el.classList.toggle('on', placing===el.dataset.t); el.classList.toggle('no', !!whyNot(el.dataset.t)); }
+  // info panel
+  let html = '';
+  if(placing){ const d=BDEF[placing]; html=`<div class="t">${d.name}</div>${d.desc}<br><i>${whyNot(placing)||'Click inside the warm glow.'}</i>`; }
+  else if(selected.length===1 && selected[0].tx!==undefined){ const b=selected[0], d=BDEF[b.type];
+    html=`<div class="t">${d.name}</div>HP ${Math.ceil(b.hp)}/${b.max}<br>${d.desc}`;
+    if(d.gather) html+=`<br>Yield +${b.yield} ${d.res} / 2s`;
+    if(d.trains){ html+=`<br>Queue: ${b.queue.map(q=>UDEF[q].name).join(', ')||'empty'}${b.queue.length?` (${Math.floor(b.qt/8*100)}%)`:''}<br>`+
+      d.trains.map(t=>`<button title="${UDEF[t].desc}" onclick="train('${t}')">${UDEF[t].name} ${costStr(UDEF[t].cost)}</button>`).join(''); }
+    if(b.type!=='hearth') html+=`<br><button onclick="demolish()">Demolish (Del)</button>`;
+  } else if(selected.length){ const c={}; for(const u of selected) c[UDEF[u.type].name]=(c[UDEF[u.type].name]||0)+1;
+    html=`<div class="t">${selected.length} selected</div>${Object.entries(c).map(([k,v])=>v+'× '+k).join('<br>')}<br><i>Right-click to move and fight on the way.</i>`; }
+  else html = `<div class="t">Emberhold</div>Select troops with a drag, or pick a building below.`;
+  if(html!==lastInfo){ $('info').innerHTML=html; lastInfo=html; }
+}
+const fmt = t=>{ t=Math.max(0,Math.floor(t)); return Math.floor(t/60)+':'+String(t%60).padStart(2,'0'); };
+function train(t){ const b=selected[0]; if(!b||!(BDEF[b.type].trains||[]).includes(t)) return; const why=whyNot(t); if(why){ say(why,'#ff9a3c'); sfx('no'); return; }
+  if(b.queue.length>=5) return; for(const [k,v] of Object.entries(UDEF[t].cost)) res[k]-=v; b.queue.push(t); sfx('click'); lastInfo=''; }
+window.train = train;
+function demolish(){ const b=selected[0]; if(!b||b.tx===undefined||b.type==='hearth') return; for(const [k,v] of Object.entries(BDEF[b.type].cost)) res[k]+=Math.floor(v/2); removeBuilding(b); sfx('crash'); lastInfo=''; }
+window.demolish = demolish;
+function say(msg,col){ const d=document.createElement('div'); d.textContent=msg; d.style.color=col||'#e8d9b5'; $('log').prepend(d);
+  setTimeout(()=>d.style.opacity=0,3500); setTimeout(()=>d.remove(),4600); while($('log').children.length>4) $('log').lastChild.remove(); }
+function endGame(win){
+  if(over) return; over=true;
+  const o=$('overlay'); o.style.display='flex';
+  o.innerHTML = win ? `<h1>DAWN</h1><p>The Gloamtide broke against your walls and drained back into the marsh. The Ember-Hearth still burns.<br>Survived ${fmt(gameTime)} with ${stats().pop} colonists.</p><div class="go">[ click to found a new colony ]</div>`
+                    : `<h1 style="color:#c4472e">THE EMBER DIES</h1><p>The Gloam smothered the Hearth after ${fmt(gameTime)}.</p><div class="go">[ click to try again ]</div>`;
+  sfx(win?'horn':'crash');
+}
+
+// ---------- input ----------
+const keys = {}; let mouse={x:0,y:0,in:false}, drag=null;
+const toWorld = (sx,sy)=>({x:(sx-VW/2)/zoom+camX, y:(sy-VH/2)/zoom+camY});
+function ghostTile(){ const w=toWorld(mouse.x,mouse.y), d=BDEF[placing]; return [Math.floor(w.x/T - d.w/2 + .5), Math.floor(w.y/T - d.h/2 + .5)]; }
+addEventListener('keydown', e=>{
+  keys[e.key.toLowerCase()] = true;
+  if(!started) return;
+  const k=e.key.toLowerCase();
+  if(k===' '){ paused=!paused; e.preventDefault(); }
+  else if(k==='escape'){ placing=null; selected=[]; }
+  else if(k==='f'){ speed = speed===1?2:speed===2?3:1; }
+  else if(k==='m'){ music.toggle(); }
+  else if(k==='q'){ selected = units.filter(u=>u.team==='p'); }
+  else if(k==='delete'||k==='backspace'){ demolish(); }
+  else { const t = BUILD_ORDER.find(t=>BDEF[t].key===k); if(t) startPlacing(t); }
+  updateUI();
+});
+addEventListener('keyup', e=>{ keys[e.key.toLowerCase()] = false; if(e.key==='Shift' && placing && keepPlacing) { placing=null; keepPlacing=false; } });
+let keepPlacing=false;
+cv.addEventListener('mousemove', e=>{ mouse.x=e.clientX; mouse.y=e.clientY; mouse.in=true; if(drag){ drag.x1=e.clientX; drag.y1=e.clientY; if(placing && e.shiftKey && drag.paint) tryPlace(true); } });
+cv.addEventListener('mouseleave', ()=>mouse.in=false);
+cv.addEventListener('contextmenu', e=>e.preventDefault());
+cv.addEventListener('mousedown', e=>{
+  if(!started||over) return; music.start();
+  if(e.button===2){ if(placing){ placing=null; return; } order(e.clientX,e.clientY); return; }
+  if(placing){ tryPlace(e.shiftKey); drag={x0:e.clientX,y0:e.clientY,x1:e.clientX,y1:e.clientY,paint:true}; return; }
+  drag={x0:e.clientX,y0:e.clientY,x1:e.clientX,y1:e.clientY};
+});
+addEventListener('mouseup', e=>{
+  if(!drag) return; const d=drag; drag=null; if(d.paint) return;
+  const a=toWorld(Math.min(d.x0,d.x1),Math.min(d.y0,d.y1)), b=toWorld(Math.max(d.x0,d.x1),Math.max(d.y0,d.y1));
+  if(Math.hypot(d.x1-d.x0,d.y1-d.y0) > 4){ selected = units.filter(u=>u.team==='p' && u.x>=a.x&&u.x<=b.x&&u.y>=a.y-8&&u.y<=b.y+4); }
+  else {
+    const u = units.find(u=>u.team==='p' && Math.abs(u.x-a.x)<7 && a.y<u.y+3 && a.y>u.y-12);
+    if(u) selected=[u];
+    else { const tx=Math.floor(a.x/T), ty=Math.floor(a.y/T), id=inMap(tx,ty)?occ[ty*MW+tx]:0; selected = id ? [byId(id)] : []; }
+  }
+  if(selected.length) sfx('click'); updateUI();
+});
+cv.addEventListener('wheel', e=>{ zoom = Math.max(1.25, Math.min(4, zoom * (e.deltaY<0?1.15:1/1.15))); e.preventDefault(); }, {passive:false});
+function tryPlace(keep){
+  const [tx,ty]=ghostTile(), why=whyNot(placing);
+  if(why){ say(why,'#ff9a3c'); sfx('no'); placing=null; return; }
+  if(!canPlace(placing,tx,ty)) return;
+  placeBuilding(placing,tx,ty); sfx('build');
+  if(!keep){ placing=null; } else keepPlacing=true;
+  updateUI();
+}
+function order(sx,sy){
+  const w=toWorld(sx,sy);
+  const troops = selected.filter(s=>s.team==='p');
+  if(!troops.length){ const b=selected[0]; if(b && BDEF[b.type].trains){ b.rally={x:w.x,y:w.y}; say('Rally point set.'); } return; }
+  const n=troops.length, cols=Math.ceil(Math.sqrt(n));
+  troops.forEach((u,i)=>{ const gx=w.x+((i%cols)-(cols-1)/2)*12, gy=w.y+(Math.floor(i/cols)-(cols-1)/2)*12;
+    u.order={x:gx,y:gy,amove:true}; u.target=null; u.path=findPath(u.x,u.y,gx,gy); });
+  bursts.push({x:w.x,y:w.y,vx:0,vy:0,t:.3,col:'#6fd34a'}); sfx('click');
+}
+mini.addEventListener('mousedown', e=>{ const r=mini.getBoundingClientRect(); const go=ev=>{ camX=(ev.clientX-r.left)/r.width*MW*T; camY=(ev.clientY-r.top)/r.height*MH*T; };
+  go(e); const mv=ev=>go(ev), up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);}; addEventListener('mousemove',mv); addEventListener('mouseup',up); });
+$('overlay').addEventListener('click', ()=>{ $('overlay').style.display='none'; if(!started||over){ newGame(); started=true; } music.start(); });
+
+// ---------- audio: original chiptune + sfx ----------
+let AC=null, master=null;
+function ac(){ if(!AC){ AC=new (window.AudioContext||window.webkitAudioContext)(); master=AC.createGain(); master.gain.value=.5; master.connect(AC.destination);} return AC; }
+function tone(freq, t, dur, type='square', vol=.1, slide=0){
+  const a=ac(), o=a.createOscillator(), g=a.createGain(); o.type=type; o.frequency.setValueAtTime(freq,t); if(slide) o.frequency.exponentialRampToValueAtTime(Math.max(20,freq*slide),t+dur);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0001,t+dur); o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+.02);
+}
+function noise(t,dur,vol=.15,hp=800){ const a=ac(), b=a.createBuffer(1,a.sampleRate*dur,a.sampleRate), d=b.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  const s=a.createBufferSource(), f=a.createBiquadFilter(), g=a.createGain(); s.buffer=b; f.type='highpass'; f.frequency.value=hp; g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  s.connect(f); f.connect(g); g.connect(master); s.start(t); }
+let sfxBudget=0;
+function sfx(name){
+  if(!AC || !started) return; const t=AC.currentTime;
+  if(name==='shot'){ if(sfxBudget>4) return; sfxBudget++; noise(t,.05,.04,2500); return; }
+  if(name==='bite'){ if(sfxBudget>4) return; sfxBudget++; tone(140,t,.08,'sawtooth',.04,.5); return; }
+  ({click:()=>tone(880,t,.05,'square',.05),
+    build:()=>{tone(330,t,.08,'square',.08);tone(495,t+.08,.12,'square',.08);},
+    no:()=>tone(160,t,.15,'square',.07,.7),
+    fire:()=>{tone(220,t,.25,'sawtooth',.05,.4);noise(t,.2,.06,600);},
+    heal:()=>{tone(660,t,.12,'triangle',.05,1.5);tone(990,t+.08,.15,'triangle',.04);},
+    slash:()=>{ if(sfxBudget>4) return; sfxBudget++; noise(t,.06,.05,1500); },
+    die:()=>tone(300,t,.4,'triangle',.12,.3),
+    crash:()=>{noise(t,.4,.2,200);tone(90,t,.4,'sawtooth',.1,.5);},
+    horn:()=>{tone(110,t,1.2,'sawtooth',.09,1.02);tone(164.8,t+.05,1.2,'sawtooth',.06,1.02);}})[name]?.();
+}
+const music = (()=>{
+  // An original 8-bar loop in D minor: pulsing bass, arpeggiated pads and a sparse lead.
+  const N = n=>440*Math.pow(2,(n-69)/12);
+  const prog = [[50,53,57],[46,50,53],[48,52,55],[45,49,52],[50,53,57],[43,46,50],[45,48,52],[45,49,52]]; // Dm Bb C A | Dm Gm Am A
+  const lead = [74,null,72,74,77,null,76,null, 70,null,69,70,72,null,null,null, 72,null,74,72,71,null,67,null, 69,null,null,null,73,null,76,null,
+                74,null,77,null,81,null,79,77, 79,null,77,74,70,null,null,null, 72,null,69,72,76,null,74,72, 73,null,null,null,null,null,null,null];
+  let on=true, running=false, step=0, next=0, timer=null; const bpm=112, st=60/bpm/2;
+  function tick(){ const a=ac(); while(next < a.currentTime+.15){ const bar=Math.floor(step/8)%8, s=step%8, ch=prog[bar];
+      if(on){ tone(N(ch[0]-12), next, st*.9, 'triangle', .14);
+        tone(N(ch[s%3]+12), next, st*.6, 'square', .025);
+        const l=lead[step%64]; if(l && step>=64) tone(N(l), next, st*1.6, 'square', .045);
+        if(s===0||s===4) noise(next,.04,.05,4000); if(s===4 && alarm>0) tone(N(ch[0]+24),next,st,'sawtooth',.03); }
+      next += st; step++; } sfxBudget=0; }
+  return { start(){ ac(); if(AC.state==='suspended') AC.resume(); if(running) return; running=true; next=AC.currentTime+.1; timer=setInterval(tick,40); },
+           toggle(){ on=!on; say(on?'Music on':'Music off'); } };
+})();
+
+// ---------- main loop ----------
+let last = performance.now(), uiT=0;
+function frame(now){
+  const dt = Math.min(.05,(now-last)/1000); last=now;
+  if(started){
+    // camera
+    const pan = 420/zoom*dt; let mx=0,my=0;
+    if(keys['a']||keys['arrowleft']) mx--; if(keys['d']||keys['arrowright']) mx++; if(keys['w']||keys['arrowup']) my--; if(keys['s']||keys['arrowdown']) my++;
+    if(mouse.in && !drag){ if(mouse.x<8) mx--; if(mouse.x>VW-8) mx++; if(mouse.y<8) my--; if(mouse.y>VH-8) my++; }
+    camX = Math.max(0,Math.min(MW*T, camX+mx*pan)); camY = Math.max(0,Math.min(MH*T, camY+my*pan));
+    if(!paused && !over) for(let i=0;i<speed;i++) update(dt);
+    render();
+    uiT+=dt; if(uiT>.2){ uiT=0; updateUI(); }
+  }
+  requestAnimationFrame(frame);
+}
+// draw a still title map behind the overlay
+newGame(); started=false; render();
+requestAnimationFrame(frame);
+window.__game = { get state(){ return {res, buildings, units, gameTime, waveIdx, over}; }, update, newGame, start(){ $('overlay').click(); } };
+</script>
+</body>
+</html>

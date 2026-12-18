@@ -1,0 +1,389 @@
+extends CanvasLayer
+## The whole HUD, built in code: resource bar, clock, build bar, info panel, minimap, messages, title screen.
+
+signal build_pressed(type: String)
+signal train_pressed(type: String)
+signal demolish_pressed
+signal minimap_clicked(world_pos: Vector2)
+signal start_pressed
+
+const GOLD := Color("#ffcf6a")
+const INK := Color("#e8d9b5")
+
+var sim: Sim
+var main
+var font := SystemFont.new()
+var top: RichTextLabel
+var clock: RichTextLabel
+var info_text: RichTextLabel
+var info_buttons: HBoxContainer
+var build_buttons := {}
+var log_box: VBoxContainer
+var mini_rect: TextureRect
+var mini_tex: ImageTexture
+var mini_base: Image
+var overlay: Control
+var overlay_title: Label
+var overlay_body: Label
+var overlay_go: Label
+var _ui_timer := 0.0
+var root: Control
+var panels := {}
+var _last_info := ""
+
+
+func _ready() -> void:
+	font.font_names = PackedStringArray(["Courier New", "DejaVu Sans Mono", "Liberation Mono", "monospace"])
+	var theme := Theme.new()
+	theme.default_font = font
+	theme.default_font_size = 13
+	theme.set_color("font_color", "Label", INK)
+	theme.set_color("default_color", "RichTextLabel", INK)
+	theme.set_stylebox("normal", "Button", _box(Color("#2a2234"), Color("#6b5538")))
+	theme.set_stylebox("hover", "Button", _box(Color("#3b3048"), Color("#6b5538")))
+	theme.set_stylebox("pressed", "Button", _box(Color("#4a3a28"), GOLD))
+	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	theme.set_stylebox("disabled", "Button", _box(Color("#221c2a"), Color("#3a3028")))
+	theme.set_color("font_color", "Button", INK)
+	theme.set_color("font_disabled_color", "Button", Color("#7a6e5a"))
+	theme.set_font_size("font_size", "Button", 10)
+	root = Control.new()
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = theme
+	add_child(root)
+
+	top = _rich(root, "top", 660)
+	clock = _rich(root, "clock", 230)
+	var help := _rich(root, "help", 300)
+	help.add_theme_font_size_override("normal_font_size", 11)
+	help.text = "[color=#b9a888]WASD/arrows/edges: pan · wheel: zoom\nL-drag: select · R-click: move & fight\n1-0, T: build · shift: keep building\nQ: all troops · Del: demolish · Esc: cancel\nSpace: pause · F: speed · M: music[/color]"
+
+	log_box = VBoxContainer.new()
+	log_box.custom_minimum_size = Vector2(600, 0)
+	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(log_box)
+
+	# build bar
+	var bar_panel := _panel(root, "bar")
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 2)
+	bar_panel.add_child(bar)
+	for t in Defs.BUILD_ORDER:
+		var d: Dictionary = Defs.BUILDINGS[t]
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(60, 58)
+		b.text = "%s %s\n%s" % [d.key, d.name, _cost_str(d.cost)]
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.custom_minimum_size = Vector2(68, 62)
+		b.tooltip_text = d.desc
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func(): build_pressed.emit(t))
+		bar.add_child(b)
+		build_buttons[t] = b
+
+	# info panel
+	var info_panel := _panel(root, "info")
+	info_panel.custom_minimum_size = Vector2(230, 70)
+	var iv := VBoxContainer.new()
+	info_panel.add_child(iv)
+	info_text = RichTextLabel.new()
+	info_text.bbcode_enabled = true
+	info_text.fit_content = true
+	info_text.custom_minimum_size = Vector2(220, 0)
+	info_text.add_theme_font_size_override("normal_font_size", 12)
+	iv.add_child(info_text)
+	info_buttons = HBoxContainer.new()
+	iv.add_child(info_buttons)
+
+	# minimap
+	var mp := _panel(root, "mini")
+	mini_rect = TextureRect.new()
+	mini_rect.custom_minimum_size = Vector2(176, 176)
+	mini_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mini_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	mini_rect.gui_input.connect(_on_mini_input)
+	mp.add_child(mini_rect)
+
+	# title / end overlay
+	overlay = ColorRect.new()
+	overlay.color = Color(0.04, 0.04, 0.06, 0.92)
+	overlay.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: start_pressed.emit())
+	root.add_child(overlay)
+	var ov := VBoxContainer.new()
+	panels["overlay_box"] = ov
+	ov.alignment = BoxContainer.ALIGNMENT_CENTER
+	ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(ov)
+	overlay_title = _label(ov, 56, Color("#ff9a3c"))
+	overlay_title.add_theme_color_override("font_shadow_color", Color("#6a1f10"))
+	overlay_title.add_theme_constant_override("shadow_offset_x", 4)
+	overlay_title.add_theme_constant_override("shadow_offset_y", 4)
+	overlay_body = _label(ov, 14, Color("#cdbb95"))
+	overlay_body.custom_minimum_size = Vector2(640, 0)
+	overlay_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	overlay_go = _label(ov, 18, GOLD)
+	show_title()
+	_layout()
+	get_viewport().size_changed.connect(_layout)
+
+
+## Places every panel by hand from the viewport size (robust at any window size).
+func _layout() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	root.position = Vector2.ZERO
+	root.size = vs
+	overlay.position = Vector2.ZERO
+	overlay.size = vs
+	for k in panels:
+		var p: Control = panels[k]
+		p.reset_size()
+		var sz := p.get_combined_minimum_size()
+		match k:
+			"top": p.position = Vector2((vs.x - sz.x) / 2, 6)
+			"clock": p.position = Vector2(vs.x - sz.x - 6, 6)
+			"help": p.position = Vector2(6, 44)
+			"bar":
+				var left: float = 6 + panels.info.get_combined_minimum_size().x + 6
+				var right: float = vs.x - 6 - panels.mini.get_combined_minimum_size().x - 6
+				p.position = Vector2(maxf(left, left + (right - left - sz.x) / 2), vs.y - sz.y - 6)
+			"info": p.position = Vector2(6, vs.y - sz.y - 6)
+			"mini": p.position = Vector2(vs.x - sz.x - 6, vs.y - sz.y - 6)
+			"overlay_box": p.position = (vs - sz) / 2
+	log_box.position = Vector2((vs.x - 600) / 2, 56)
+
+
+func _box(bg: Color, border: Color) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(2)
+	s.set_content_margin_all(4)
+	return s
+
+
+func _panel(parent: Control, key: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _box(Color(0.1, 0.086, 0.13, 0.93), Color("#5a4630")))
+	parent.add_child(p)
+	panels[key] = p
+	return p
+
+
+func _rich(parent: Control, key: String, width: float) -> RichTextLabel:
+	var p := _panel(parent, key)
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.autowrap_mode = TextServer.AUTOWRAP_OFF
+	r.custom_minimum_size = Vector2(width, 0)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(r)
+	return r
+
+
+func _label(parent: Control, size: int, col: Color) -> Label:
+	var l := Label.new()
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	parent.add_child(l)
+	return l
+
+
+static func _cost_str(c: Dictionary) -> String:
+	var parts := []
+	for k in c:
+		parts.append("%d%s" % [c[k], Defs.RES_SHORT[k]])
+	return " ".join(parts)
+
+
+static func _fmt(t: float) -> String:
+	var s := maxi(0, int(t))
+	return "%d:%02d" % [s / 60, s % 60]
+
+
+# ---------------------------------------------------------------- overlay
+
+func show_title() -> void:
+	overlay.visible = true
+	overlay_title.text = "EMBERHOLD"
+	overlay_body.text = "The Gloam came up out of the salt marshes and swallowed the river towns. Your caravan carries the last Ember-Hearth. Light it, raise a stockade, and gather an order of swordsmen, paladins, archers, mages and clerics. Every few minutes the Gloam marches on the light. When the Gloamtide rolls in, everything left out there comes at once.\n\nBuild only inside the hearth's warm glow (Lanterns spread it). Cottages house colonists who pay taxes and staff your work-sheds. Farms feed them, Mana Wells feed your magic. If the Gloam breaks into a Cottage, the people inside rise as more of it."
+	overlay_go.text = "[ click to light the hearth ]"
+
+
+func show_end(win: bool) -> void:
+	overlay.visible = true
+	overlay_title.text = "DAWN" if win else "THE EMBER DIES"
+	overlay_title.add_theme_color_override("font_color", Color("#ff9a3c") if win else Color("#c4472e"))
+	overlay_body.text = ("The Gloamtide broke against your walls and drained back into the marsh. The Ember-Hearth still burns. Survived %s with %d colonists." % [_fmt(sim.game_time), sim.stats().pop]) if win \
+		else "The Gloam smothered the Hearth after %s." % _fmt(sim.game_time)
+	overlay_go.text = "[ click to found a new colony ]" if win else "[ click to try again ]"
+
+
+func hide_overlay() -> void:
+	overlay.visible = false
+
+
+# ---------------------------------------------------------------- messages
+
+func say(text: String, col := INK) -> void:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_shadow_color", Color.BLACK)
+	l.add_theme_constant_override("shadow_offset_x", 2)
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_box.add_child(l)
+	log_box.move_child(l, 0)
+	while log_box.get_child_count() > 4:
+		log_box.get_child(log_box.get_child_count() - 1).free()
+	var tw := l.create_tween()
+	tw.tween_interval(3.5)
+	tw.tween_property(l, "modulate:a", 0.0, 1.0)
+	tw.tween_callback(l.queue_free)
+
+
+# ---------------------------------------------------------------- per-frame refresh
+
+func _process(dt: float) -> void:
+	if sim == null:
+		return
+	_ui_timer += dt
+	if _ui_timer < 0.2:
+		return
+	_ui_timer = 0.0
+	refresh()
+
+
+func refresh() -> void:
+	var s := sim.stats()
+	var r := sim.res
+	var free_w: int = s.workers - s.used
+	var free_f: int = s.food - s.eat
+	top.text = "Gold [color=#ffcf6a]%d[/color]   Wood [color=#ffcf6a]%d[/color]   Stone [color=#ffcf6a]%d[/color]   Mana [color=#b98cff]%d[/color]   Colonists [color=#ffcf6a]%d[/color]   Workers [color=%s]%d/%d[/color]   Food [color=%s]%d/%d[/color]" % [
+		r.gold, r.wood, r.stone, int(r.mana), s.pop, "#ff6a5a" if free_w <= 0 else "#ffcf6a", free_w, s.workers,
+		"#ff6a5a" if free_f <= 0 else "#ffcf6a", free_f, s.food]
+	var ct := "[right]Day %d · %s%s\n" % [1 + int(sim.game_time / 120), _fmt(sim.game_time), (" · x%d" % main.speed) if main.speed > 1 else ""]
+	if sim.wave_idx < Defs.WAVES.size():
+		var w: Dictionary = Defs.WAVES[sim.wave_idx]
+		var left: float = w.t - sim.game_time
+		var name := "Gloamtide" if w.get("final", false) else "Horde %d" % (sim.wave_idx + 1)
+		ct += ("[color=#ff6a5a]%s in %s[/color]" if left < 25 else "%s in %s") % [name, _fmt(left)]
+	else:
+		ct += "[color=#ff6a5a]Hold the line! %d Gloam left[/color]" % sim.marching_count()
+	clock.text = ct + "[/right]"
+	for t in build_buttons:
+		var b: Button = build_buttons[t]
+		b.modulate = Color(1, 1, 1, 0.45) if sim.why_not(t) != "" else Color.WHITE
+		b.button_pressed = main.placing == t
+	_refresh_info()
+	_refresh_minimap()
+	_layout()
+
+
+func _refresh_info() -> void:
+	var html := ""
+	var buttons := []
+	var sel: Array = main.selected
+	if main.placing != "":
+		var d: Dictionary = Defs.BUILDINGS[main.placing]
+		var why := sim.why_not(main.placing)
+		html = "[color=#ffcf6a][b]%s[/b][/color]\n%s\n[i]%s[/i]" % [d.name, d.desc, why if why != "" else "Click inside the warm glow."]
+	elif sel.size() == 1 and sel[0] is Sim.Building:
+		var b: Sim.Building = sel[0]
+		html = "[color=#ffcf6a][b]%s[/b][/color]\nHP %d/%d\n%s" % [b.d.name, ceili(b.hp), b.max_hp, b.d.desc]
+		if b.d.has("gather"):
+			html += "\nYield +%d %s / 2s" % [b.yield_amt, b.d.res]
+		if b.d.has("trains"):
+			var q := []
+			for x in b.queue:
+				q.append(Defs.UNITS[x].name)
+			html += "\nQueue: %s%s" % [", ".join(q) if q.size() else "empty", (" (%d%%)" % int(b.qt / Defs.TRAIN_TIME * 100)) if q.size() else ""]
+			for t in b.d.trains:
+				buttons.append(["%s %s" % [Defs.UNITS[t].name, _cost_str(Defs.UNITS[t].cost)], t, Defs.UNITS[t].desc])
+		if b.type != "hearth":
+			buttons.append(["Demolish", "__demolish", "Refunds half the cost."])
+	elif sel.size() > 0:
+		var c := {}
+		for u in sel:
+			c[u.d.name] = c.get(u.d.name, 0) + 1
+		var lines := []
+		for k in c:
+			lines.append("%d× %s" % [c[k], k])
+		html = "[color=#ffcf6a][b]%d selected[/b][/color]\n%s\n[i]Right-click to move and fight on the way.[/i]" % [sel.size(), "\n".join(lines)]
+	else:
+		html = "[color=#ffcf6a][b]Emberhold[/b][/color]\nSelect troops with a drag, or pick a building below."
+	var key := html + str(buttons)
+	if key == _last_info:
+		return
+	_last_info = key
+	info_text.text = html
+	for c in info_buttons.get_children():
+		c.queue_free()
+	for bt in buttons:
+		var btn := Button.new()
+		btn.text = bt[0]
+		btn.tooltip_text = bt[2]
+		btn.focus_mode = Control.FOCUS_NONE
+		var id: String = bt[1]
+		btn.pressed.connect(func(): demolish_pressed.emit() if id == "__demolish" else train_pressed.emit(id))
+		info_buttons.add_child(btn)
+
+
+func _refresh_minimap() -> void:
+	if mini_base == null:
+		return
+	var img := mini_base.duplicate()
+	for b in sim.buildings:
+		img.fill_rect(Rect2i(b.tx, b.ty, b.d.w, b.d.h), Color("#ff9a3c") if b.type == "hearth" else Color("#6c8fc4"))
+	for u in sim.units:
+		var x := int(u.pos.x / Defs.T)
+		var y := int(u.pos.y / Defs.T)
+		if u.team == Defs.Team.PLAYER:
+			img.set_pixel(x, y, Color("#e8ffd0"))
+		elif sim.visible_at(u.pos):
+			img.set_pixel(x, y, Color("#ff3a3a"))
+	# fog
+	for i in Defs.MW * Defs.MH:
+		if sim.fog_vis[i] == 0:
+			var x := i % Defs.MW
+			var y := i / Defs.MW
+			img.set_pixel(x, y, img.get_pixel(x, y).darkened(0.55 if sim.fog_seen[i] else 0.92))
+	# blinking horde warning on the coming side
+	if sim.wave_idx < Defs.WAVES.size() and sim.wave_warned[sim.wave_idx] and int(Time.get_ticks_msec() / 300) % 2 == 0:
+		var side: String = sim.wave_side[sim.wave_idx]
+		var red := Color("#ff3a3a")
+		if side in ["north", "all"]: img.fill_rect(Rect2i(0, 0, Defs.MW, 2), red)
+		if side in ["south", "all"]: img.fill_rect(Rect2i(0, Defs.MH - 2, Defs.MW, 2), red)
+		if side in ["west", "all"]: img.fill_rect(Rect2i(0, 0, 2, Defs.MH), red)
+		if side in ["east", "all"]: img.fill_rect(Rect2i(Defs.MW - 2, 0, 2, Defs.MH), red)
+	# camera frame
+	var cam: Camera2D = main.camera
+	var vs: Vector2 = main.get_viewport().get_visible_rect().size / cam.zoom / Defs.T
+	var cr := Rect2i(Vector2i((cam.position / Defs.T - vs / 2).floor()), Vector2i(vs.ceil()))
+	_frame(img, cr, Color("#ffcf6a"))
+	if mini_tex == null:
+		mini_tex = ImageTexture.create_from_image(img)
+		mini_rect.texture = mini_tex
+	else:
+		mini_tex.update(img)
+
+
+func _frame(img: Image, r: Rect2i, c: Color) -> void:
+	var b := Rect2i(0, 0, Defs.MW, Defs.MH)
+	for rr in [Rect2i(r.position.x, r.position.y, r.size.x, 1), Rect2i(r.position.x, r.end.y - 1, r.size.x, 1),
+			Rect2i(r.position.x, r.position.y, 1, r.size.y), Rect2i(r.end.x - 1, r.position.y, 1, r.size.y)]:
+		var clipped: Rect2i = rr.intersection(b)
+		if clipped.has_area():
+			img.fill_rect(clipped, c)
+
+
+func _on_mini_input(e: InputEvent) -> void:
+	if (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or \
+			(e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		var f: Vector2 = e.position / mini_rect.size
+		minimap_clicked.emit(Vector2(f.x * Defs.MW * Defs.T, f.y * Defs.MH * Defs.T))
