@@ -238,7 +238,7 @@ func _on_mouse_button(e: InputEventMouseButton) -> void:
 		if placing != "":
 			placing = ""
 		else:
-			_order(mouse_world())
+			_order(mouse_world(), e.ctrl_pressed or e.alt_pressed)
 	elif e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
 			_dragging = true
@@ -286,7 +286,7 @@ func _try_place(keep: bool) -> void:
 			placing = ""
 
 
-func _order(p: Vector2) -> void:
+func _order(p: Vector2, attack_move := false) -> void:
 	var troops := selected.filter(func(s): return s is Sim.Unit)
 	if troops.is_empty():
 		var b := _selected_building()
@@ -294,7 +294,11 @@ func _order(p: Vector2) -> void:
 			b.rally = p; b.has_rally = true
 			hud.say("Rally point set.")
 		return
-	sim.order_move(troops, p)
+	var enemy := sim.enemy_at(p)
+	if enemy != null:
+		sim.order_attack(troops, enemy)
+	else:
+		sim.order_move(troops, p, attack_move)
 
 
 func is_selected(x) -> bool:

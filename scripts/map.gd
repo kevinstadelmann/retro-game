@@ -15,6 +15,7 @@ const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 
 var terr := PackedByteArray()
 var occ := PackedInt32Array()     # building id per tile, 0 = empty
+var reach := PackedByteArray()   # 1 = can walk to the hearth from here
 var flow := PackedInt32Array()    # Gloam distance-to-hearth (integer costs, 10 per straight step)
 var rng := RandomNumberGenerator.new()
 var astar := AStarGrid2D.new()
@@ -60,7 +61,47 @@ func generate(seed_value: int) -> void:
 		var a := rng.randf() * TAU
 		var r := 9.0 + rng.randf() * 3.0
 		_clump(center.x + int(cos(a) * r), center.y + int(sin(a) * r), ROCK, 1)
+	# forests and rocks block movement, so cut a few winding trails from the hearth to the map edges
+	for target in [Vector2i(center.x, 1), Vector2i(center.x, MH - 2), Vector2i(1, center.y), Vector2i(MW - 2, center.y)]:
+		_trail(center, target + Vector2i(rng.randi_range(-20, 20) * int(target.x == center.x), rng.randi_range(-20, 20) * int(target.y == center.y)))
+	_compute_reach()
 	_setup_astar()
+
+
+func _trail(from: Vector2i, to: Vector2i) -> void:
+	var p := Vector2(from)
+	var guard := 0
+	while p.distance_to(Vector2(to)) > 1.5 and guard < 400:
+		guard += 1
+		var dir := (Vector2(to) - p).normalized().rotated(rng.randf_range(-0.9, 0.9))
+		p += dir
+		p = p.clamp(Vector2(1, 1), Vector2(MW - 2, MH - 2))
+		for oy in range(0, 2):
+			for ox in range(0, 2):
+				var x := int(p.x) + ox
+				var y := int(p.y) + oy
+				if in_map(x, y) and terr[y * MW + x] != GRASS:
+					terr[y * MW + x] = GRASS
+
+
+func _compute_reach() -> void:
+	reach.resize(MW * MH)
+	reach.fill(0)
+	var q: Array[int] = [center.y * MW + center.x]
+	reach[q[0]] = 1
+	var head := 0
+	while head < q.size():
+		var i: int = q[head]
+		head += 1
+		var x := i % MW
+		var y := i / MW
+		for k in 4:
+			var dv: Vector2i = DIRS[k]
+			var nx := x + dv.x
+			var ny := y + dv.y
+			if in_map(nx, ny) and not blocked_t(nx, ny) and not reach[ny * MW + nx]:
+				reach[ny * MW + nx] = 1
+				q.append(ny * MW + nx)
 
 
 func _clump(cx: int, cy: int, t: int, r: int) -> void:
@@ -90,9 +131,10 @@ func t_at(x: int, y: int) -> int:
 	return terr[y * MW + x] if in_map(x, y) else ROCK
 
 
+## Water, rock and forest all block movement (for your troops and for the Gloam).
 func blocked_t(x: int, y: int) -> bool:
 	var t := t_at(x, y)
-	return t == WATER or t == ROCK
+	return t != GRASS
 
 
 func occ_at(x: int, y: int) -> int:

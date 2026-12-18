@@ -35,6 +35,7 @@ class Unit:
 	var has_order := false
 	var order_pos := Vector2.ZERO
 	var amove := false
+	var focus = null           # enemy the player ordered this unit to attack
 	var repath := false
 	var state := 2
 	var home := Vector2.ZERO
@@ -121,7 +122,7 @@ func new_game(seed_value: int) -> void:
 		var x := rng.randi_range(2, MW - 3)
 		var y := rng.randi_range(2, MH - 3)
 		var dist := Vector2(x - c.x, y - c.y).length()
-		if dist < 17 or map.blocked_t(x, y):
+		if dist < 17 or map.blocked_t(x, y) or not map.reach[y * MW + x]:
 			continue
 		var n := rng.randi_range(2, 4) + (rng.randi_range(1, 5) if dist > 28 else 0)
 		for k in n:
@@ -284,7 +285,9 @@ func train(b: Building, type: String) -> bool:
 	return true
 
 
-func order_move(troops: Array, p: Vector2) -> void:
+## Plain move (attack=false): troops walk there and ignore enemies until they arrive (retreat, reposition).
+## Attack-move (attack=true): troops fight anything they meet on the way.
+func order_move(troops: Array, p: Vector2, attack := false) -> void:
 	var n := troops.size()
 	if n == 0:
 		return
@@ -292,10 +295,29 @@ func order_move(troops: Array, p: Vector2) -> void:
 	for i in n:
 		var u: Unit = troops[i]
 		var g := p + Vector2((i % cols - (cols - 1) / 2.0) * 12, (i / cols - (cols - 1) / 2.0) * 12)
-		u.has_order = true; u.order_pos = g; u.amove = true; u.target = null
+		u.has_order = true; u.order_pos = g; u.amove = attack; u.target = null; u.focus = null
 		u.path = map.find_path(u.pos, g)
-	bursts.append({"p": p, "v": Vector2.ZERO, "t": 0.3, "c": Color("#6fd34a")})
+	bursts.append({"p": p, "v": Vector2.ZERO, "t": 0.3, "c": Color("#ff6a5a") if attack else Color("#6fd34a")})
 	sound.emit("click")
+
+
+## Focus fire: every selected unit goes after this one enemy until it dies.
+func order_attack(troops: Array, enemy: Unit) -> void:
+	for u in troops:
+		u.focus = enemy; u.target = enemy; u.has_order = false; u.path = PackedVector2Array()
+	burst(enemy.pos, Color("#ff6a5a"), 6)
+	sound.emit("click")
+
+
+func enemy_at(p: Vector2) -> Unit:
+	var best: Unit = null
+	var bd := 9.0
+	for e in units_near(p, 16):
+		if e.team == GLOAM and e.alive and visible_at(e.pos):
+			var dd: float = p.distance_to(e.pos + Vector2(0, -5))
+			if dd < bd:
+				bd = dd; best = e
+	return best
 
 
 # ---------------------------------------------------------------- helpers
@@ -544,7 +566,7 @@ func _spawn_wave(w: Dictionary, side: String) -> void:
 					"south": x = a; y = MH - 2
 					"east": x = MW - 2; y = a
 					_: x = 1; y = a
-				if not map.blocked_t(x, y):
+				if not map.blocked_t(x, y) and map.flow[y * MW + x] < (1 << 30):
 					break
 			var e := spawn_unit(type, Vector2(x * T + 8 + rng.randi_range(-6, 6), y * T + 8 + rng.randi_range(-6, 6)))
 			e.state = STATE_MARCH
@@ -621,10 +643,18 @@ func _update_player(u: Unit, dt: float) -> void:
 				_sfx("heal")
 		_move_along(u, dt)
 		return
+	if u.has_order and not u.amove:  # a plain move order always wins over fighting
+		u.target = null
+		_move_along(u, dt)
+		return
+	if u.focus != null and not u.focus.alive:
+		u.focus = null
+	if u.focus != null:
+		u.target = u.focus
 	var acq: float = maxf(d.range, d.get("acq", 0.0))
 	var valid: bool = u.target != null and u.target.alive
-	if not valid or u.pos.distance_to(u.target.pos) > acq * 1.6:
-		u.target = nearest_foe(u, acq + (0.0 if u.has_order else 2.0 * T)) if (not u.has_order or u.amove) else null
+	if u.focus == null and (not valid or u.pos.distance_to(u.target.pos) > acq * 1.6):
+		u.target = nearest_foe(u, acq + (0.0 if u.has_order else 2.0 * T))
 	if u.target != null:
 		var reach: float = d.range + u.target.d.r
 		if u.pos.distance_to(u.target.pos) <= reach:
@@ -640,7 +670,7 @@ func _update_player(u: Unit, dt: float) -> void:
 					var splash: float = d.get("splash", 0.0)
 					shoot(u.pos, u.target, d.dmg, Color("#ff9a3c") if splash > 0 else Color.WHITE, splash)
 			return
-		if not u.has_order or d.get("melee", false):
+		if not u.has_order or d.get("melee", false) or u.focus != null:
 			step_toward(u, u.target.pos, d.speed, dt)
 			u.repath = true
 			return

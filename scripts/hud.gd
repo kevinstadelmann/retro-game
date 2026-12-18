@@ -56,7 +56,7 @@ func _ready() -> void:
 	clock = _rich(root, "clock", 230)
 	var help := _rich(root, "help", 300)
 	help.add_theme_font_size_override("normal_font_size", 11)
-	help.text = "[color=#b9a888]WASD/arrows/edges: pan · wheel: zoom\nL-drag: select · R-click: move & fight\n1-0, T: build · shift: keep building\nQ: all troops · Del: demolish · Esc: cancel\nSpace: pause · F: speed · M: music[/color]"
+	help.text = "[color=#b9a888]WASD/arrows/edges: pan · wheel: zoom\nL-drag: select · R-click: move / attack\nCtrl+R-click: attack-move\n1-0, T: build · shift: keep building\nQ: all troops · Del: demolish · Esc: cancel\nSpace: pause · F: speed · M: music[/color]"
 
 	log_box = VBoxContainer.new()
 	log_box.custom_minimum_size = Vector2(600, 0)
@@ -314,7 +314,7 @@ func _refresh_info() -> void:
 		var lines := []
 		for k in c:
 			lines.append("%d× %s" % [c[k], k])
-		html = "[color=#ffcf6a][b]%d selected[/b][/color]\n%s\n[i]Right-click to move and fight on the way.[/i]" % [sel.size(), "\n".join(lines)]
+		html = "[color=#ffcf6a][b]%d selected[/b][/color]\n%s\n[i]Right-click: move (even mid-fight). Right-click an enemy: attack it. Ctrl+right-click: attack-move.[/i]" % [sel.size(), "\n".join(lines)]
 	else:
 		html = "[color=#ffcf6a][b]Emberhold[/b][/color]\nSelect troops with a drag, or pick a building below."
 	var key := html + str(buttons)

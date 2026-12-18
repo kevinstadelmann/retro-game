@@ -18,6 +18,7 @@ func _init() -> void:
 	test_new_game()
 	test_build_rules()
 	test_combat()
+	test_orders_in_combat()
 	test_full_game_without_defence()
 	print("%d failure(s)" % failures)
 	quit(1 if failures > 0 else 0)
@@ -73,6 +74,39 @@ func test_combat() -> void:
 	var army := sim.units.filter(func(u): return u.team == Defs.Team.PLAYER).size()
 	check(gloam == 0, "army wipes a 30-Husk pack (left: %d)" % gloam)
 	check(army >= 10, "army mostly survives (%d left)" % army)
+
+
+func test_orders_in_combat() -> void:
+	# Troops locked in a fight must still obey a move order (retreat), and an attack order picks the target.
+	var sim := Sim.new()
+	sim.new_game(5)
+	var c := sim.map.center
+	sim.units = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER)
+	var army := sim.units.duplicate()
+	for k in 20:
+		var e := sim.spawn_unit("brute" if k == 0 else "husk", Vector2((c.x + k % 5 - 2) * Defs.T, (c.y + 6 + k / 5) * Defs.T))
+		e.state = Sim.STATE_MARCH
+	for i in 60 * 4:
+		sim.update(1.0 / 60.0)
+	var fighting := army.filter(func(u): return u.alive and u.target != null).size()
+	check(fighting > 0, "army is engaged in combat (%d fighting)" % fighting)
+	var archer: Sim.Unit = army.filter(func(u): return u.alive and u.type == "archer")[0]
+	var retreat := Vector2((c.x) * Defs.T, (c.y - 9) * Defs.T)
+	var start := archer.pos.distance_to(retreat)
+	sim.order_move([archer], retreat)
+	for i in 60 * 3:
+		sim.update(1.0 / 60.0)
+	check(archer.pos.distance_to(retreat) < start - 2 * Defs.T, "a fighting archer retreats on a move order (%.0f -> %.0f px)" % [start, archer.pos.distance_to(retreat)])
+	var brute = null
+	for u in sim.units:
+		if u.type == "brute":
+			brute = u
+	if brute != null:
+		var sw: Array = army.filter(func(u): return u.alive and u.type == "swordsman")
+		sim.order_attack(sw, brute)
+		for i in 20:
+			sim.update(1.0 / 60.0)
+		check(sw.all(func(u): return not u.alive or u.target == brute), "swordsmen switch to the ordered target")
 
 
 func test_full_game_without_defence() -> void:
