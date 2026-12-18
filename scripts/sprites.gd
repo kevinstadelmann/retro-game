@@ -1,221 +1,361 @@
 class_name Sprites
 extends RefCounted
-## All art is generated in code from tiny pixel maps, so the project ships with no image files.
-## Swap any of these for real sprite sheets later without touching the game logic.
+## Every piece of art is painted in code with Painter: smooth, ink-outlined, gradient-shaded
+## illustrations rather than pixel art. Textures hold TEX texels per world pixel and are drawn
+## at 1/TEX scale, so they stay crisp when the camera zooms in.
 
 const T := Defs.T
+const TEX := 3.0          # texels per world pixel
+const DRAW_SCALE := 1.0 / TEX
 
-const PAL := {
-	"k": "#0b0a10", "d": "#2b2230", "w": "#e8d9b5", "s": "#c9a27a", "b": "#3d5a8a", "B": "#6c8fc4",
-	"r": "#8a2b1f", "R": "#c4472e", "g": "#3f6b34", "G": "#5f9446", "y": "#ffcf6a", "o": "#ff9a3c",
-	"n": "#5a4630", "N": "#8a6a44", "p": "#6b3f7a", "P": "#a463b8", "v": "#7a8f5a", "V": "#a8bd7a",
-	"e": "#d63a6a", "x": "#4a4a52", "X": "#b4b4c4",
-}
+static var units := {}          # type -> [texture, flipped texture]
+static var unit_anchor := {}    # type -> feet position in world px inside the texture
+static var buildings := {}      # type -> texture
+static var building_lift := {}  # type -> world px the art rises above its footprint
+static var trees: Array[Texture2D] = []
+static var rocks: Array[Texture2D] = []
+static var glow: Texture2D      # soft white glow, tint it and draw additively
+static var light: Texture2D     # light cone for PointLight2D
+static var shadow: Texture2D    # soft dark blob for unit shadows
+static var built := false
 
-const UNIT_ROWS := {
-	"swordsman": [
-		"...kkkk...",
-		"..kXXXXk..",
-		"..ksssk..k",
-		"..kssskkXk",
-		".kbbbbbkXk",
-		"kBbbbbbBk.",
-		"ksbyybbsk.",
-		".kbbbbbbk.",
-		"..kbkkbk..",
-		"..kkk.kkk."],
-	"paladin": [
-		"....kkkk....",
-		"...kXXXXk...",
-		"...kXyyXk...",
-		"...kssssk...",
-		"kkkXXXXXXk..",
-		"kyykXXyXXXkk",
-		"kyRykXyyyXsk",
-		"kyykXXyXXXk.",
-		"kkkXXXXXXk..",
-		"...kXkkXk...",
-		"...kXk.kXk..",
-		"..kkkk.kkkk."],
-	"archer": [
-		"...kkkk.k.",
-		"..kggggkNk",
-		"..ksssk.kN",
-		"..kssskkkN",
-		".kgggggkkN",
-		"kGgggggGkN",
-		"ksgggggk.N",
-		".kgggggkNk",
-		"..kgkkgkk.",
-		"..kkk.kkk."],
-	"mage": [
-		"......kok.",
-		"...kk.kyk.",
-		"..kPPk.N..",
-		".kPPPPkN..",
-		"..ksssk.N.",
-		".kpPPPpkN.",
-		"kpPPPPPsN.",
-		"kpPPyPPpN.",
-		"kpPPyPPpk.",
-		".kpppppk..",
-		".kkkkkkk.."],
-	"cleric": [
-		"...kkkk...",
-		"..kwwwwk..",
-		"..ksssk...",
-		"..kssskk..",
-		".kwwwwwwk.",
-		"kwwwyywwk.",
-		"kswyyyywsk",
-		".kwwyywwk.",
-		".kwwwwwwk.",
-		"..kkkkkk.."],
-	"husk": [
-		"..kkkk...",
-		".kvVvvk..",
-		".kVekek..",
-		".kvvvvk..",
-		"kpvpvvpk.",
-		"kvkpvpkvk",
-		"kv.pvp.vk",
-		"..kpkpk..",
-		".kvk.kvk."],
-	"skitter": [
-		"..kkk...",
-		".kPePk..",
-		"kpPPPpk.",
-		"kpkpkpkk",
-		"k.k.k.k."],
-	"brute": [
-		"....kkkkk....",
-		"...kvVVVvk...",
-		"...kVekeVk...",
-		"..kkvvvvvkk..",
-		".kpvpPPPpvpk.",
-		"kvvppPPPppvvk",
-		"kvkpPPPPPpkvk",
-		"kvkpPPPPPpkvk",
-		"kVkppPPPppkVk",
-		".k.kpppppk.k.",
-		"...kpk.kpk...",
-		"..kvvk.kvvk..",
-		"..kkkk.kkkk.."],
-}
 
-static var units := {}       # type -> [texture, flipped texture]
-static var buildings := {}   # type -> texture (may be taller than its footprint; extra height goes up)
-static var building_lift := {}  # type -> pixels the texture extends above the footprint
+static func C(hex: String) -> Color:
+	return Color(hex)
 
 
 static func build_all() -> void:
-	for k in UNIT_ROWS:
-		var img := _from_rows(UNIT_ROWS[k])
-		var flipped := img.duplicate()
-		flipped.flip_x()
-		units[k] = [ImageTexture.create_from_image(img), ImageTexture.create_from_image(flipped)]
-	for k in Defs.BUILDINGS:
-		_make_building(k)
+	if built:
+		return
+	built = true
+	glow = Painter.radial(64, Color(1, 1, 1), Color(1, 1, 1), 1.8)
+	light = Painter.radial(256, Color(1, 1, 1), Color(1, 1, 1), 1.2)
+	shadow = Painter.radial(32, Color(0, 0, 0), Color(0, 0, 0), 1.0)
+	for t in ["swordsman", "paladin", "archer", "mage", "cleric", "husk", "skitter", "brute"]:
+		_unit(t)
+	for t in Defs.BUILDINGS:
+		_building(t)
+	for i in 4:
+		trees.append(_tree(i))
+	for i in 3:
+		rocks.append(_rock(i))
 
 
-static func _from_rows(rows: Array) -> Image:
-	var h := rows.size()
-	var w: int = rows[0].length()
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	for y in h:
-		for x in w:
-			var ch: String = rows[y][x]
-			if PAL.has(ch):
-				img.set_pixel(x, y, Color(PAL[ch]))
-	return img
+# ================================================================ units
+
+static func _finish_unit(type: String, p: Painter, anchor: Vector2) -> void:
+	var img := p.finish()
+	var flipped := img.duplicate()
+	flipped.flip_x()
+	units[type] = [ImageTexture.create_from_image(img), ImageTexture.create_from_image(flipped)]
+	unit_anchor[type] = anchor
 
 
-static func _make_building(type: String) -> void:
+static func _legs(p: Painter, col: Color, boot: Color, x := 12.0, spread := 1.6) -> void:
+	p.rect(x - spread - 1.1, 21, 2.2, 5.5, col, col.darkened(0.3))
+	p.rect(x + spread - 1.1, 21, 2.2, 5.5, col, col.darkened(0.3))
+	p.ellipse(Vector2(x - spread - 0.1, 26.9), Vector2(1.6, 1.0), boot, boot.darkened(0.3))
+	p.ellipse(Vector2(x + spread + 0.3, 26.9), Vector2(1.6, 1.0), boot, boot.darkened(0.3))
+
+
+static func _torso(p: Painter, top: Color, w := 7.0) -> void:
+	var h := w / 2.0
+	p.poly(Painter.P([12 - h, 13, 12 + h, 13, 12 + h + 0.6, 22, 12 - h - 0.6, 22]), top.lightened(0.12), top.darkened(0.35))
+
+
+static func _head(p: Painter, skin := Color("#e9b98f")) -> void:
+	p.circle(Vector2(12.4, 9.6), 3.2, skin.lightened(0.08), skin.darkened(0.2))
+
+
+static func _unit(type: String) -> void:
+	var steel := C("#cfd6e2")
+	var gold := C("#f2c14e")
+	var wood := C("#7a4e2d")
+	match type:
+		"swordsman":
+			var p := Painter.new(24, 30, TEX)
+			p.poly(Painter.P([9, 12.5, 15, 12.5, 17, 25, 7.5, 25]), C("#8e2a2a"), C("#4a1414"))  # cape
+			_legs(p, C("#3a3f55"), C("#3b2a1e"))
+			_torso(p, C("#3f73c4"))
+			p.rect(8.3, 18.6, 7.6, 1.3, C("#5a3b22"), null, false)
+			p.circle(Vector2(12, 19.2), 0.7, gold, null, false)
+			_head(p)
+			p.ellipse(Vector2(12.3, 8.3), Vector2(3.7, 2.9), steel, steel.darkened(0.35))   # helmet
+			p.rect(8.6, 8.6, 7.4, 1.0, steel.darkened(0.2), null, false)
+			p.line(Vector2(14.6, 8.6), Vector2(14.6, 11.4), 0.7, steel.darkened(0.3), false)
+			p.line(Vector2(16, 15), Vector2(18, 18), 2.0, C("#3f73c4"))                         # sword arm
+			p.line(Vector2(18.2, 18.4), Vector2(22, 6.5), 1.3, steel)                           # blade
+			p.line(Vector2(16.4, 17.2), Vector2(19.8, 19.4), 1.0, gold)                         # guard
+			p.ellipse(Vector2(7.6, 17.5), Vector2(3.4, 4.2), C("#2f5ea8"), C("#1c3a6e"))        # shield
+			p.circle(Vector2(7.6, 17.5), 1.1, gold, gold.darkened(0.3))
+			_finish_unit(type, p, Vector2(12, 27.5))
+		"paladin":
+			var p := Painter.new(28, 32, TEX)
+			p.poly(Painter.P([9, 12, 19, 12, 21.5, 28, 6.5, 28]), C("#b3242c"), C("#5c0f14"))     # crimson cape
+			p.rect(10.2, 22.5, 2.8, 6, steel, steel.darkened(0.45))
+			p.rect(15, 22.5, 2.8, 6, steel, steel.darkened(0.45))
+			p.ellipse(Vector2(11.6, 28.6), Vector2(2.0, 1.1), steel.darkened(0.3))
+			p.ellipse(Vector2(16.6, 28.6), Vector2(2.0, 1.1), steel.darkened(0.3))
+			p.poly(Painter.P([8.5, 13, 19.5, 13, 20.5, 23.5, 7.5, 23.5]), steel.lightened(0.1), steel.darkened(0.4))
+			p.poly(Painter.P([11.5, 14, 16.5, 14, 17, 24, 11, 24]), C("#f4efe2"), C("#c9bfa6"), false)  # tabard
+			p.circle(Vector2(14, 18.2), 1.6, gold, gold.darkened(0.35), false)                       # sun emblem
+			p.ellipse(Vector2(9, 13.5), Vector2(2.6, 2.0), steel, steel.darkened(0.4))              # pauldrons
+			p.ellipse(Vector2(19, 13.5), Vector2(2.6, 2.0), steel, steel.darkened(0.4))
+			p.rect(10.6, 5.2, 6.8, 7.0, steel.lightened(0.15), steel.darkened(0.45))                 # great helm
+			p.rect(11.2, 8.2, 5.6, 0.8, C("#1a1a24"), null, false)
+			p.poly(Painter.P([13, 5.4, 15, 5.4, 14.6, 1.2, 13.4, 1.2]), gold, gold.darkened(0.3))   # crest
+			p.line(Vector2(20, 16), Vector2(22, 21), 2.4, steel)
+			p.line(Vector2(22.4, 22), Vector2(24.4, 6), 1.2, wood)                                   # warhammer
+			p.rect(21.8, 4.2, 5.2, 3.2, steel, steel.darkened(0.4))
+			p.poly(Painter.P([2.5, 13, 10, 13, 10, 22, 6.2, 27.5, 2.5, 22]), C("#f4efe2"), C("#b9ae94"))  # kite shield
+			p.poly(Painter.P([3.6, 14, 8.9, 14, 8.9, 21.6, 6.2, 25.6, 3.6, 21.6]), C("#2a4f9e"), C("#172d5c"), false)
+			p.circle(Vector2(6.25, 18.5), 1.5, gold, gold.darkened(0.3), false)
+			_finish_unit(type, p, Vector2(14, 29.2))
+		"archer":
+			var p := Painter.new(24, 30, TEX)
+			p.rect(6.5, 11, 2.6, 8, C("#6b4426"), C("#3d2614"))                                        # quiver
+			p.line(Vector2(7.2, 11), Vector2(6.4, 8.5), 0.6, C("#e8e2cf"), false)
+			p.line(Vector2(8.2, 11), Vector2(8.4, 8.2), 0.6, C("#e8e2cf"), false)
+			_legs(p, C("#5a4630"), C("#3b2a1e"))
+			_torso(p, C("#4f8a3c"))
+			p.rect(8.3, 18.6, 7.6, 1.2, C("#4a3020"), null, false)
+			_head(p)
+			p.poly(Painter.P([8.4, 10.5, 9.2, 6.4, 12.6, 5, 16.2, 6.8, 16.8, 10.2, 15.6, 8.6, 10, 8.6]), C("#3f7a32"), C("#234a1c"))  # hood
+			p.poly(Painter.P([9, 12.4, 16, 12.4, 15.2, 14.4, 9.8, 14.4]), C("#3f7a32"), C("#2b5523"), false)  # mantle
+			p.line(Vector2(15.8, 15), Vector2(18.6, 15.6), 1.8, C("#4f8a3c"))
+			p.path(Painter.P([18.4, 4.5, 20.6, 8.5, 21.4, 15, 20.6, 21.5, 18.4, 25.5]), 1.0, C("#8a5a2b"))  # bow
+			p.line(Vector2(18.4, 4.5), Vector2(18.4, 25.5), 0.35, C("#efe6cf"), false)
+			_finish_unit(type, p, Vector2(12, 27.5))
+		"mage":
+			var p := Painter.new(26, 32, TEX)
+			p.poly(Painter.P([9, 13, 16, 13, 19.5, 29.5, 5.5, 29.5]), C("#6a3ba8"), C("#2c1352"))   # robe
+			p.poly(Painter.P([11.6, 13, 13.4, 13, 14.2, 29.5, 10.8, 29.5]), gold, gold.darkened(0.4), false)
+			p.circle(Vector2(12.5, 10.5), 3.0, C("#e9b98f"), C("#c08a64"))
+			p.poly(Painter.P([12.6, 12.6, 15.5, 12.4, 13.2, 17.5]), C("#e8e4dc"), C("#b9b3a8"))           # beard
+			p.ellipse(Vector2(12.6, 8.7), Vector2(6.2, 1.5), C("#5a2f94"), C("#3a1a66"))                # hat brim
+			p.poly(Painter.P([8.6, 8.6, 16.6, 8.6, 14.6, 3.5, 17.6, 0.6, 12.2, 2.4]), C("#7a46c2"), C("#3f1d73"))
+			p.rect(9.2, 7.2, 6.9, 1.2, gold, null, false)
+			p.line(Vector2(16, 15.5), Vector2(19.2, 18), 2.0, C("#6a3ba8"))
+			p.line(Vector2(19.5, 29.5), Vector2(20.8, 5), 1.1, wood)                                       # staff
+			p.circle(Vector2(20.9, 4.2), 2.2, C("#ffd27a"), C("#ff6a1a"))                                # fire orb
+			_finish_unit(type, p, Vector2(12.5, 29.5))
+		"cleric":
+			var p := Painter.new(26, 32, TEX)
+			p.poly(Painter.P([9, 13, 16, 13, 18.8, 29.5, 6.2, 29.5]), C("#f6f1e4"), C("#b9ae94"))       # robe
+			p.rect(10.6, 13, 1.3, 16.5, gold, gold.darkened(0.3), false)                                   # stole
+			p.rect(13.4, 13, 1.3, 16.5, gold, gold.darkened(0.3), false)
+			_head(p)
+			p.poly(Painter.P([8.4, 11, 8.8, 6.6, 12.4, 5.2, 16.2, 6.6, 16.6, 11, 15.4, 8.6, 9.6, 8.6]), C("#f6f1e4"), C("#c9bfa6"))  # hood
+			p.line(Vector2(16, 15.5), Vector2(18.6, 17.5), 2.0, C("#f6f1e4"))
+			p.line(Vector2(19, 29.5), Vector2(19.4, 7), 1.0, wood)
+			for i in 8:
+				var a := TAU * i / 8.0
+				p.line(Vector2(19.4, 5) + Vector2.from_angle(a) * 2.2, Vector2(19.4, 5) + Vector2.from_angle(a) * 3.6, 0.6, gold, false)
+			p.circle(Vector2(19.4, 5), 2.0, C("#fff1b0"), gold)                                          # sun disk
+			_finish_unit(type, p, Vector2(12.5, 29.5))
+		"husk":
+			var p := Painter.new(24, 28, TEX)
+			var flesh := C("#7d8a63")
+			p.line(Vector2(9.5, 19), Vector2(8.5, 26.5), 2.0, flesh.darkened(0.3))
+			p.line(Vector2(13.5, 19), Vector2(14.5, 26.5), 2.0, flesh.darkened(0.3))
+			p.poly(Painter.P([7, 12, 14.5, 9.5, 17.5, 18, 9.5, 21]), C("#5a5f4a"), C("#2e3326"))          # ragged torso
+			p.line(Vector2(9, 13.5), Vector2(6.5, 22), 1.7, flesh)
+			p.line(Vector2(15.5, 12.5), Vector2(19.5, 19.5), 1.7, flesh)
+			p.circle(Vector2(16.6, 10.4), 3.0, flesh.lightened(0.1), flesh.darkened(0.3))                  # head, thrust forward
+			p.ellipse(Vector2(17.6, 10.0), Vector2(0.8, 0.6), C("#ff5f9e"), null, false)
+			p.ellipse(Vector2(15.4, 10.2), Vector2(0.7, 0.5), C("#ff5f9e"), null, false)
+			p.ellipse(Vector2(9, 9.8), Vector2(2.6, 1.6), C("#a25bc4"), C("#5d2a7a"))                      # fungal caps
+			p.ellipse(Vector2(11.6, 8.4), Vector2(1.8, 1.2), C("#c27adf"), C("#6d3590"))
+			p.circle(Vector2(8.4, 9.4), 0.4, C("#f3d9ff"), null, false)
+			_finish_unit(type, p, Vector2(11.5, 26.8))
+		"skitter":
+			var p := Painter.new(24, 20, TEX)
+			var shell := C("#7b3fa0")
+			for i in 3:
+				var x := 9.0 + i * 3.0
+				p.path(Painter.P([x, 13, x - 3.5, 10.5, x - 5, 18]), 0.8, shell.darkened(0.45))
+				p.path(Painter.P([x, 13, x + 2.5, 10, x + 3.5, 18]), 0.8, shell.darkened(0.45))
+			p.ellipse(Vector2(11, 13), Vector2(5.5, 3.6), shell.lightened(0.1), shell.darkened(0.45))
+			p.ellipse(Vector2(10, 12), Vector2(2.4, 1.2), shell.lightened(0.35), null, false)
+			p.circle(Vector2(16.8, 13.2), 2.4, C("#5d2a7a"), C("#2c1240"))
+			p.circle(Vector2(17.8, 12.6), 0.55, C("#ff5f9e"), null, false)
+			p.circle(Vector2(16.6, 12.4), 0.45, C("#ff5f9e"), null, false)
+			_finish_unit(type, p, Vector2(11.5, 17.6))
+		"brute":
+			var p := Painter.new(38, 40, TEX)
+			var flesh := C("#6f7d58")
+			p.line(Vector2(14, 28), Vector2(12.5, 37), 4.0, flesh.darkened(0.35))
+			p.line(Vector2(22, 28), Vector2(23.5, 37), 4.0, flesh.darkened(0.35))
+			p.poly(Painter.P([7, 15, 18, 7, 30, 13, 29, 29, 9, 30]), C("#61506e"), C("#2a1f33"))            # hulking body
+			p.path(Painter.P([13, 16, 16, 21, 14, 26]), 0.9, C("#ff5f9e"), false)                            # glowing cracks
+			p.path(Painter.P([23, 14, 21, 19, 24, 24]), 0.9, C("#ff5f9e"), false)
+			p.line(Vector2(9, 16), Vector2(5, 31), 4.2, flesh)                                                # huge arms
+			p.line(Vector2(29, 15), Vector2(33, 30), 4.2, flesh)
+			p.circle(Vector2(5, 32), 2.8, flesh.lightened(0.05), flesh.darkened(0.3))
+			p.circle(Vector2(33, 31), 2.8, flesh.lightened(0.05), flesh.darkened(0.3))
+			p.circle(Vector2(21, 11), 4.0, flesh.lightened(0.1), flesh.darkened(0.3))
+			p.ellipse(Vector2(22.6, 10.6), Vector2(1.0, 0.8), C("#ff5f9e"), null, false)
+			p.ellipse(Vector2(19.4, 10.6), Vector2(1.0, 0.8), C("#ff5f9e"), null, false)
+			p.ellipse(Vector2(11, 9.5), Vector2(4.2, 2.4), C("#a25bc4"), C("#5d2a7a"))                       # spore growths
+			p.ellipse(Vector2(15, 6.5), Vector2(3, 1.8), C("#c27adf"), C("#6d3590"))
+			p.ellipse(Vector2(27, 9.5), Vector2(3.2, 2), C("#a25bc4"), C("#5d2a7a"))
+			_finish_unit(type, p, Vector2(18, 37.5))
+
+
+# ================================================================ buildings
+
+static func _building(type: String) -> void:
 	var d: Dictionary = Defs.BUILDINGS[type]
-	var w: int = d.w * T
-	var h: int = d.h * T
-	var lift := 12
-	var img := Image.create(w, h + lift, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var R := func(c: String, x: int, y: int, rw: int, rh: int) -> void:
-		img.fill_rect(Rect2i(x, y + lift, rw, rh).intersection(Rect2i(0, 0, w, h + lift)), Color(c))
-	R.call("#0b0a1099", 1, h - 3, w, 3)
+	var w: float = d.w * T
+	var h: float = d.h * T
+	var lift := 22.0
+	var p := Painter.new(w, h + lift, TEX)
+	var b := lift  # world y of the footprint's top edge inside the image
+	var stone := C("#8d8a99")
+	var wood := C("#8a5a34")
+	var thatch := C("#c9973f")
+	var gold := C("#f2c14e")
 	match type:
 		"hearth":
-			R.call("#3a2a20", 2, 10, w - 4, h - 12); R.call("#6b4a30", 4, 12, w - 8, h - 16)
-			R.call("#8a2b1f", 0, 4, w, 10); R.call("#c4472e", 2, 4, w - 4, 4)
-			R.call("#2b2230", w / 2 - 6, h - 16, 12, 12); R.call("#5a4630", w / 2 - 3, 0, 6, 6)
+			p.ellipse(Vector2(w / 2, b + h - 6), Vector2(w / 2 - 1, 7), C("#5b5867"), C("#2c2a33"))      # stone plinth
+			p.poly(Painter.P([6, b + h - 8, 8, b + 8, w - 8, b + 8, w - 6, b + h - 8]), stone, stone.darkened(0.45))  # keep walls
+			for i in 4:  # crenellations
+				p.rect(7 + i * (w - 18) / 3.0, b + 3, 4, 6, stone.lightened(0.1), stone.darkened(0.2))
+			p.poly(Painter.P([w / 2 - 7, b + h - 8, w / 2 - 7, b + 22, w / 2, b + 17, w / 2 + 7, b + 22, w / 2 + 7, b + h - 8]), C("#2a1a12"), C("#120a06"))  # gate
+			p.ellipse(Vector2(w / 2, b + 2), Vector2(9, 3.5), C("#6b4a30"), C("#3a2414"))                  # brazier bowl
+			p.poly(Painter.P([w / 2 - 8, b + 2, w / 2 + 8, b + 2, w / 2 + 4, b + 8, w / 2 - 4, b + 8]), C("#7a5232"), C("#3a2414"))
+			p.rect(10, b + 18, 3, 6, C("#2a1a12"), null, false)
+			p.rect(w - 13, b + 18, 3, 6, C("#2a1a12"), null, false)
+			p.poly(Painter.P([12, b + 10, 15, b + 10, 15, b + 15, 13.5, b + 17, 12, b + 15]), C("#b3242c"), C("#5c0f14"))  # banners
+			p.poly(Painter.P([w - 15, b + 10, w - 12, b + 10, w - 12, b + 15, w - 13.5, b + 17, w - 15, b + 15]), C("#b3242c"), C("#5c0f14"))
 		"cottage":
-			R.call("#6b4a30", 2, 12, w - 4, h - 14); R.call("#8a6a44", 3, 13, w - 6, 4)
-			R.call("#8a2b1f", 0, 4, w, 10); R.call("#c4472e", 2, 4, w - 4, 3)
-			R.call("#2b2230", w / 2 - 3, h - 10, 6, 8); R.call("#ffcf6a", 5, 16, 4, 4); R.call("#ffcf6a", w - 9, 16, 4, 4)
+			p.rect(3, b + 10, w - 6, h - 12, C("#e0cfa8"), C("#a8936a"))                                   # plaster walls
+			p.rect(3, b + 10, 1.5, h - 12, wood, null, false); p.rect(w - 4.5, b + 10, 1.5, h - 12, wood, null, false)
+			p.line(Vector2(3, b + 18), Vector2(w - 3, b + 18), 1.0, wood, false)
+			p.poly(Painter.P([0, b + 12, w / 2, b - 4, w, b + 12]), thatch.lightened(0.1), thatch.darkened(0.4))  # thatched roof
+			p.rect(w - 10, b - 3, 3, 7, stone, stone.darkened(0.4))                                            # chimney
+			p.rect(w / 2 - 2.5, b + h - 10, 5, 8, C("#5a3a22"), C("#2a1a10"))                                # door
+			p.rect(6, b + 20, 3.5, 3.5, C("#ffd36b"), C("#ff9a3c"))                                          # lit windows
+			p.rect(w - 9.5, b + 20, 3.5, 3.5, C("#ffd36b"), C("#ff9a3c"))
 		"farm":
-			R.call("#5a4630", 0, 0, w, h)
-			for i in 4:
-				R.call("#8a6a44", 2, 2 + i * 8, w - 4, 3); R.call("#a8bd7a", 3 + (i % 2) * 2, 2 + i * 8, w - 8, 1)
-			R.call("#c9a27a", w - 8, h - 10, 6, 8); R.call("#8a2b1f", w - 9, h - 12, 8, 3)
+			p.rect(0.5, b + 0.5, w - 1, h - 1, C("#7a5a36"), C("#5a3e22"))
+			for i in 5:
+				p.rect(2, b + 2.5 + i * 5.8, w - 4, 3.2, C("#e3c25a"), C("#a8862e"), false)             # wheat rows
+			p.rect(w - 9, b + h - 13, 7, 9, C("#b3242c"), C("#6a1218"))                                     # little barn
+			p.poly(Painter.P([w - 10, b + h - 12, w - 5.5, b + h - 17, w - 1, b + h - 12]), C("#6b4a30"), C("#3a2414"))
 		"woodcut":
-			R.call("#4a3020", 2, 6, 12, 9); R.call("#8a6a44", 2, 4, 12, 3); R.call("#c9a27a", 4, 9, 8, 2); R.call("#7c7c86", 11, 1, 2, 6)
+			p.rect(1.5, b + 6, w - 3, h - 7, wood, wood.darkened(0.45))
+			p.poly(Painter.P([0, b + 7, w / 2, b - 2, w, b + 7]), C("#5f7a3a"), C("#33461f"))
+			for i in 3:
+				p.circle(Vector2(4 + i * 4, b + h - 2), 1.7, C("#d8b07a"), C("#9c6c3a"))                    # log pile
+			p.line(Vector2(w - 3, b + 4), Vector2(w + 0.5, b - 3), 0.8, C("#6b4426"), false)               # axe
+			p.poly(Painter.P([w - 1, b - 4.5, w + 1.8, b - 3.5, w + 0.5, b - 1]), C("#cfd6e2"), null, false)
 		"quarry":
-			R.call("#4a4a52", 1, 5, 14, 10); R.call("#7c7c86", 2, 6, 6, 4); R.call("#9e9cab", 9, 9, 4, 3); R.call("#8a6a44", 3, 2, 10, 3)
+			p.ellipse(Vector2(w / 2, b + h - 5), Vector2(w / 2 - 0.5, 5), C("#6a6774"), C("#3a3842"))
+			p.poly(Painter.P([2, b + h - 4, 4, b + 4, 9, b + 2, 13, b + 6, 14, b + h - 4]), stone, stone.darkened(0.5))
+			p.line(Vector2(12, b + h - 1), Vector2(14, b - 6), 1.0, wood)                                    # crane
+			p.line(Vector2(14, b - 6), Vector2(5, b - 4), 0.8, wood)
+			p.line(Vector2(5, b - 4), Vector2(5, b + 3), 0.3, C("#e8e2cf"), false)
 		"manawell":
-			R.call("#4a4a52", 2, 10, w - 4, h - 11); R.call("#7c7c86", 3, 11, w - 6, 3); R.call("#2b2230", 6, 14, w - 12, h - 18)
-			R.call("#6b4a30", 3, 4, 2, 8); R.call("#6b4a30", w - 5, 4, 2, 8); R.call("#8a6a44", 2, 3, w - 4, 2)
+			p.ellipse(Vector2(w / 2, b + h - 9), Vector2(w / 2 - 2, 8.5), stone, stone.darkened(0.5))      # stone ring
+			p.ellipse(Vector2(w / 2, b + h - 10), Vector2(w / 2 - 6, 5.5), C("#c9a8ff"), C("#6a3fd0"))      # glowing pool
+			p.rect(3.5, b - 2, 3, h - 6, stone, stone.darkened(0.45))                                         # arch posts
+			p.rect(w - 6.5, b - 2, 3, h - 6, stone, stone.darkened(0.45))
+			p.poly(Painter.P([2, b - 1, w / 2, b - 9, w - 2, b - 1, w - 2, b + 2, w / 2, b - 5, 2, b + 2]), stone.lightened(0.1), stone.darkened(0.3))
+			p.circle(Vector2(w / 2, b - 5.5), 1.8, C("#e6d6ff"), C("#9b6bff"))
 		"lantern":
-			R.call("#4a3020", 7, 4, 2, 11); R.call("#2b2230", 5, 1, 6, 6)
+			p.line(Vector2(w / 2, b + h - 1), Vector2(w / 2, b - 4), 1.4, C("#4a3020"))
+			p.line(Vector2(w / 2, b - 4), Vector2(w / 2 + 4, b - 4), 1.0, C("#4a3020"))
+			p.rect(w / 2 + 2.2, b - 3, 3.8, 5, C("#ffe28a"), C("#ff9a3c"))
+			p.poly(Painter.P([w / 2 + 1.6, b - 3, w / 2 + 4.1, b - 6, w / 2 + 6.6, b - 3]), C("#3a2a20"), null)
 		"palisade":
 			for i in 4:
-				R.call("#6b4a30", i * 4, 2, 3, 13); R.call("#8a6a44", i * 4, 1, 3, 2)
-			R.call("#4a3020", 0, 8, 16, 2)
+				var x := 0.4 + i * 3.9
+				p.poly(Painter.P([x, b + h - 0.5, x, b + 1, x + 1.8, b - 3, x + 3.6, b + 1, x + 3.6, b + h - 0.5]), C("#9c6c3a"), C("#4f3218"))
+			p.rect(0, b + 7, w, 1.6, C("#5a3a22"), null, false)
 		"stonewall":
-			R.call("#4a4a52", 0, 2, 16, 13); R.call("#7c7c86", 1, 3, 6, 4); R.call("#7c7c86", 8, 3, 7, 4)
-			R.call("#7c7c86", 4, 8, 7, 4); R.call("#9e9cab", 1, 2, 14, 1)
+			p.rect(0, b - 4, w, h + 3.5, stone, stone.darkened(0.5))
+			p.rect(0, b - 7, 5, 4, stone.lightened(0.08), stone.darkened(0.2))
+			p.rect(11, b - 7, 5, 4, stone.lightened(0.08), stone.darkened(0.2))
+			p.line(Vector2(0.5, b + 3), Vector2(w - 0.5, b + 3), 0.4, stone.darkened(0.45), false)
+			p.line(Vector2(0.5, b + 8.5), Vector2(w - 0.5, b + 8.5), 0.4, stone.darkened(0.45), false)
+			p.line(Vector2(8, b - 4), Vector2(8, b + 3), 0.4, stone.darkened(0.45), false)
+			p.line(Vector2(4, b + 3), Vector2(4, b + 8.5), 0.4, stone.darkened(0.45), false)
+			p.line(Vector2(12, b + 3), Vector2(12, b + 8.5), 0.4, stone.darkened(0.45), false)
 		"tower":
-			R.call("#4a3020", 3, 6, 10, 9); R.call("#6b4a30", 1, -6, 14, 8); R.call("#8a6a44", 1, -7, 14, 2)
-			R.call("#2b2230", 6, -4, 4, 4); R.call("#3d5a8a", 6, -3, 4, 3)
+			p.line(Vector2(3, b + h), Vector2(4.5, b - 6), 1.6, wood)
+			p.line(Vector2(13, b + h), Vector2(11.5, b - 6), 1.6, wood)
+			p.line(Vector2(3.5, b + 8), Vector2(12.5, b + 0), 0.8, wood.darkened(0.2), false)
+			p.line(Vector2(12.5, b + 8), Vector2(3.5, b + 0), 0.8, wood.darkened(0.2), false)
+			p.rect(1, b - 12, 14, 7, wood.lightened(0.1), wood.darkened(0.4))
+			p.poly(Painter.P([-0.5, b - 11, w / 2, b - 20, w + 0.5, b - 11]), C("#b3242c"), C("#5c0f14"))
+			p.rect(5.5, b - 10.5, 5, 3.5, C("#2a1a12"), null, false)
 		"barracks":
-			R.call("#4a4a52", 0, 8, w, h - 9); R.call("#6b4a30", 2, 10, w - 4, h - 13); R.call("#3d5a8a", 0, 2, w, 8)
-			R.call("#6c8fc4", 2, 2, w - 4, 2); R.call("#2b2230", w / 2 - 4, h - 11, 8, 10)
-			R.call("#ffcf6a", w / 2 - 1, -4, 2, 8); R.call("#c4472e", w / 2 + 1, -4, 6, 4)
+			p.rect(1, b + 8, w - 2, h - 9, stone, stone.darkened(0.5))
+			p.poly(Painter.P([-1, b + 10, w / 2, b - 6, w + 1, b + 10]), C("#3d5a8a"), C("#1c2c48"))       # slate roof
+			p.rect(w / 2 - 4, b + h - 12, 8, 11, C("#3a2414"), C("#1a0e06"))
+			p.line(Vector2(5, b + 8), Vector2(5, b - 8), 0.8, C("#4a3020"))
+			p.poly(Painter.P([5.4, b - 8, 12, b - 6, 5.4, b - 3.5]), C("#b3242c"), C("#6a1218"))
+			p.line(Vector2(7, b + 17), Vector2(11, b + 13), 0.9, C("#cfd6e2"), false)                       # crossed swords
+			p.line(Vector2(7, b + 13), Vector2(11, b + 17), 0.9, C("#cfd6e2"), false)
 		"sanctum":
-			R.call("#3a2a4a", 2, 10, w - 4, h - 11); R.call("#6b3f7a", 4, 12, w - 8, h - 15); R.call("#2b2230", w / 2 - 3, h - 10, 6, 9)
-			R.call("#6b3f7a", w / 2 - 6, -2, 12, 12); R.call("#a463b8", w / 2 - 4, -6, 8, 6); R.call("#a463b8", w / 2 - 1, -10, 2, 4)
-	buildings[type] = ImageTexture.create_from_image(img)
+			p.rect(3, b + 6, w - 6, h - 7, C("#5c4a7a"), C("#2a1f3d"))
+			p.poly(Painter.P([w / 2 - 7, b + 8, w / 2 - 5, b - 10, w / 2, b - 21, w / 2 + 5, b - 10, w / 2 + 7, b + 8]), C("#7a5aa8"), C("#3a2560"))  # spire
+			p.circle(Vector2(w / 2, b - 8), 2.2, C("#e6d6ff"), C("#9b6bff"))
+			p.rect(w / 2 - 3, b + h - 10, 6, 9, C("#2a1a3a"), C("#120a1c"))
+			p.rect(6, b + 12, 2.5, 4, C("#c9a8ff"), C("#7a4ae0"), false)
+			p.rect(w - 8.5, b + 12, 2.5, 4, C("#c9a8ff"), C("#7a4ae0"), false)
+			p.poly(Painter.P([w / 2 - 1, b - 21, w / 2 + 1, b - 21, w / 2, b - 26]), gold, null)
+	buildings[type] = ImageTexture.create_from_image(p.finish())
 	building_lift[type] = lift
 
 
-## Terrain painted once into one big texture, plus a 1-pixel-per-tile minimap base.
+# ================================================================ nature
+
+static func _tree(i: int) -> Texture2D:
+	var p := Painter.new(22, 30, TEX)
+	var hues := [C("#3f7a34"), C("#356b3a"), C("#4b7d2e"), C("#2f6146")]
+	var g: Color = hues[i]
+	p.ellipse(Vector2(11, 28), Vector2(6, 1.6), C("#1a2a16"), null, false)
+	p.line(Vector2(11, 28), Vector2(11, 18), 2.4, C("#5a3a22"))
+	if i % 2 == 0:  # round broadleaf
+		p.circle(Vector2(7.5, 15), 5.5, g.darkened(0.1), g.darkened(0.45))
+		p.circle(Vector2(14.5, 14.5), 5.5, g.darkened(0.05), g.darkened(0.45))
+		p.circle(Vector2(11, 9.5), 6.5, g.lightened(0.12), g.darkened(0.3))
+		p.circle(Vector2(9, 7.5), 2.2, g.lightened(0.3), null, false)
+	else:  # pine
+		for k in 3:
+			var y := 22.0 - k * 6.0
+			var r := 8.5 - k * 2.0
+			p.poly(Painter.P([11 - r, y, 11, y - 9, 11 + r, y]), g.lightened(0.05 + k * 0.05), g.darkened(0.45))
+	return ImageTexture.create_from_image(p.finish())
+
+
+static func _rock(i: int) -> Texture2D:
+	var p := Painter.new(20, 18, TEX)
+	var s := C("#8d8a99").darkened(i * 0.08)
+	p.ellipse(Vector2(10, 15.5), Vector2(8.5, 2), C("#1c1a22"), null, false)
+	p.poly(Painter.P([2, 15, 3, 7, 8, 3, 14, 4, 18, 9, 17.5, 15]), s.lightened(0.15), s.darkened(0.5))
+	p.poly(Painter.P([8, 3, 14, 4, 12, 8, 7, 7]), s.lightened(0.35), s.lightened(0.1), false)
+	if i == 1:
+		p.poly(Painter.P([12, 15, 14, 10, 18.5, 11.5, 19.5, 15.5]), s.lightened(0.05), s.darkened(0.5))
+	return ImageTexture.create_from_image(p.finish())
+
+
+# ================================================================ terrain
+
+## Terrain data for the ground shader (one-hot types in RGBA, smoothly blended by the GPU)
+## plus a trail mask, and a small minimap image.
 static func terrain(map: GameMap) -> Array:
-	var W := Defs.MW * T
-	var H := Defs.MH * T
-	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
+	var data := Image.create(Defs.MW, Defs.MH, false, Image.FORMAT_RGBA8)
+	var trail := Image.create(Defs.MW, Defs.MH, false, Image.FORMAT_L8)
 	var mini := Image.create(Defs.MW, Defs.MH, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = map.rng.seed
-	var mini_cols := [Color("#36552e"), Color("#1f3b1d"), Color("#6a6774"), Color("#1d3150")]
-	for ty in Defs.MH:
-		for tx in Defs.MW:
-			var t := map.t_at(tx, ty)
-			var px := tx * T
-			var py := ty * T
-			var F := func(c: String, x: int, y: int, w: int, h: int) -> void:
-				img.fill_rect(Rect2i(px + x, py + y, w, h), Color(c))
-			if t == Defs.Terrain.WATER:
-				F.call("#1d3150", 0, 0, T, T)
-			else:
-				F.call("#33502c" if (tx + ty) % 2 else "#36552e", 0, 0, T, T)
-			for k in 6:
-				var c := ("#2a4570" if t == Defs.Terrain.WATER else ("#3f6336" if rng.randf() < 0.5 else "#2c4626"))
-				F.call(c, rng.randi_range(0, 14), rng.randi_range(0, 15), rng.randi_range(1, 2), 1)
-			if t == Defs.Terrain.WATER and rng.randf() < 0.4:
-				F.call("#4f74a8", rng.randi_range(2, 10), rng.randi_range(3, 12), 4, 1)
-			elif t == Defs.Terrain.TREE:
-				F.call("#1a2a16", 3, 12, 10, 3); F.call("#4a3020", 7, 10, 2, 5)
-				F.call("#1f3b1d", 2, 3, 12, 8); F.call("#1f3b1d", 4, 1, 8, 11)
-				F.call("#2f5a2a", 4, 2, 6, 6); F.call("#2f5a2a", 3, 5, 4, 4); F.call("#48803a", 5, 3, 2, 2)
-			elif t == Defs.Terrain.ROCK:
-				F.call("#24222a", 1, 4, 14, 11); F.call("#55525e", 2, 3, 12, 10)
-				F.call("#7c7a88", 3, 4, 6, 4); F.call("#7c7a88", 10, 8, 3, 3); F.call("#9e9cab", 4, 4, 2, 1)
-			mini.set_pixel(tx, ty, mini_cols[t])
-	return [ImageTexture.create_from_image(img), mini]
+	var mini_cols := [Color("#4d7a3a"), Color("#24452a"), Color("#77737f"), Color("#2b4f7e")]
+	for y in Defs.MH:
+		for x in Defs.MW:
+			var t := map.t_at(x, y)
+			data.set_pixel(x, y, Color(1 if t == Defs.Terrain.GRASS else 0, 1 if t == Defs.Terrain.TREE else 0,
+				1 if t == Defs.Terrain.ROCK else 0, 1 if t == Defs.Terrain.WATER else 0))
+			trail.set_pixel(x, y, Color(1, 1, 1) if map.trail[y * Defs.MW + x] else Color(0, 0, 0))
+			mini.set_pixel(x, y, Color("#8a6a44") if map.trail[y * Defs.MW + x] else mini_cols[t])
+	return [ImageTexture.create_from_image(data), ImageTexture.create_from_image(trail), mini]

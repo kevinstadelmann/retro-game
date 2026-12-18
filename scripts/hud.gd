@@ -12,7 +12,10 @@ const INK := Color("#e8d9b5")
 
 var sim: Sim
 var main
-var font := SystemFont.new()
+var title_font: Font = load("res://fonts/Cinzel.ttf")
+var body_font: Font = load("res://fonts/AlegreyaSans-Regular.ttf")
+var bold_font: Font = load("res://fonts/AlegreyaSans-Bold.ttf")
+var vignette: ColorRect
 var top: RichTextLabel
 var clock: RichTextLabel
 var info_text: RichTextLabel
@@ -33,29 +36,38 @@ var _last_info := ""
 
 
 func _ready() -> void:
-	font.font_names = PackedStringArray(["Courier New", "DejaVu Sans Mono", "Liberation Mono", "monospace"])
+	layer = 5
 	var theme := Theme.new()
-	theme.default_font = font
-	theme.default_font_size = 13
+	theme.default_font = body_font
+	theme.default_font_size = 15
+	theme.set_font("bold_font", "RichTextLabel", bold_font)
 	theme.set_color("font_color", "Label", INK)
 	theme.set_color("default_color", "RichTextLabel", INK)
-	theme.set_stylebox("normal", "Button", _box(Color("#2a2234"), Color("#6b5538")))
-	theme.set_stylebox("hover", "Button", _box(Color("#3b3048"), Color("#6b5538")))
-	theme.set_stylebox("pressed", "Button", _box(Color("#4a3a28"), GOLD))
+	theme.set_stylebox("normal", "Button", _box(Color("#2b2233"), Color("#7a5a2e"), Color("#1c1622")))
+	theme.set_stylebox("hover", "Button", _box(Color("#3d3048"), Color("#c99a45"), Color("#241b2c")))
+	theme.set_stylebox("pressed", "Button", _box(Color("#5a4126"), GOLD, Color("#3a2a18")))
 	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	theme.set_stylebox("disabled", "Button", _box(Color("#221c2a"), Color("#3a3028")))
+	theme.set_stylebox("disabled", "Button", _box(Color("#221c2a"), Color("#3a3028"), Color("#1a1520")))
 	theme.set_color("font_color", "Button", INK)
 	theme.set_color("font_disabled_color", "Button", Color("#7a6e5a"))
-	theme.set_font_size("font_size", "Button", 10)
+	theme.set_font_size("font_size", "Button", 12)
+	theme.set_font("font", "TooltipLabel", body_font)
 	root = Control.new()
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vignette = ColorRect.new()
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vm := ShaderMaterial.new()
+	vm.shader = load("res://shaders/vignette.gdshader")
+	vignette.material = vm
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = theme
 	add_child(root)
+	root.add_child(vignette)
 
 	top = _rich(root, "top", 660)
 	clock = _rich(root, "clock", 230)
 	var help := _rich(root, "help", 300)
-	help.add_theme_font_size_override("normal_font_size", 11)
+	help.add_theme_font_size_override("normal_font_size", 12)
 	help.text = "[color=#b9a888]WASD/arrows/edges: pan · wheel: zoom\nL-drag: select · R-click: move / attack\nCtrl+R-click: attack-move\n1-0, T: build · shift: keep building\nQ: all troops · Del: demolish · Esc: cancel\nSpace: pause · F: speed · M: music[/color]"
 
 	log_box = VBoxContainer.new()
@@ -74,7 +86,7 @@ func _ready() -> void:
 		b.custom_minimum_size = Vector2(60, 58)
 		b.text = "%s %s\n%s" % [d.key, d.name, _cost_str(d.cost)]
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.custom_minimum_size = Vector2(68, 62)
+		b.custom_minimum_size = Vector2(74, 66)
 		b.tooltip_text = d.desc
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func(): build_pressed.emit(t))
@@ -100,13 +112,13 @@ func _ready() -> void:
 	mini_rect = TextureRect.new()
 	mini_rect.custom_minimum_size = Vector2(176, 176)
 	mini_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	mini_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	mini_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	mini_rect.gui_input.connect(_on_mini_input)
 	mp.add_child(mini_rect)
 
 	# title / end overlay
 	overlay = ColorRect.new()
-	overlay.color = Color(0.04, 0.04, 0.06, 0.92)
+	overlay.color = Color(0.03, 0.02, 0.05, 0.78)
 	overlay.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: start_pressed.emit())
 	root.add_child(overlay)
 	var ov := VBoxContainer.new()
@@ -114,14 +126,16 @@ func _ready() -> void:
 	ov.alignment = BoxContainer.ALIGNMENT_CENTER
 	ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(ov)
-	overlay_title = _label(ov, 56, Color("#ff9a3c"))
+	overlay_title = _label(ov, 84, Color("#ffb347"))
+	overlay_title.add_theme_font_override("font", title_font)
 	overlay_title.add_theme_color_override("font_shadow_color", Color("#6a1f10"))
 	overlay_title.add_theme_constant_override("shadow_offset_x", 4)
 	overlay_title.add_theme_constant_override("shadow_offset_y", 4)
-	overlay_body = _label(ov, 14, Color("#cdbb95"))
+	overlay_body = _label(ov, 18, Color("#e6d6b4"))
 	overlay_body.custom_minimum_size = Vector2(640, 0)
 	overlay_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	overlay_go = _label(ov, 18, GOLD)
+	overlay_go = _label(ov, 22, GOLD)
+	overlay_go.add_theme_font_override("font", title_font)
 	show_title()
 	_layout()
 	get_viewport().size_changed.connect(_layout)
@@ -132,6 +146,8 @@ func _layout() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	root.position = Vector2.ZERO
 	root.size = vs
+	vignette.position = Vector2.ZERO
+	vignette.size = vs
 	overlay.position = Vector2.ZERO
 	overlay.size = vs
 	for k in panels:
@@ -152,18 +168,24 @@ func _layout() -> void:
 	log_box.position = Vector2((vs.x - 600) / 2, 56)
 
 
-func _box(bg: Color, border: Color) -> StyleBoxFlat:
+func _box(bg: Color, border: Color, bottom = null) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.border_color = border
 	s.set_border_width_all(2)
-	s.set_content_margin_all(4)
+	s.set_corner_radius_all(6)
+	s.set_content_margin_all(6)
+	s.shadow_color = Color(0, 0, 0, 0.45)
+	s.shadow_size = 4
+	s.anti_aliasing = true
+	if bottom != null:
+		s.border_width_bottom = 3
 	return s
 
 
 func _panel(parent: Control, key: String) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _box(Color(0.1, 0.086, 0.13, 0.93), Color("#5a4630")))
+	p.add_theme_stylebox_override("panel", _box(Color(0.075, 0.058, 0.1, 0.9), Color("#9a7436")))
 	parent.add_child(p)
 	panels[key] = p
 	return p
@@ -207,14 +229,14 @@ static func _fmt(t: float) -> String:
 
 func show_title() -> void:
 	overlay.visible = true
-	overlay_title.text = "EMBERHOLD"
+	overlay_title.text = "Emberhold"
 	overlay_body.text = "The Gloam came up out of the salt marshes and swallowed the river towns. Your caravan carries the last Ember-Hearth. Light it, raise a stockade, and gather an order of swordsmen, paladins, archers, mages and clerics. Every few minutes the Gloam marches on the light. When the Gloamtide rolls in, everything left out there comes at once.\n\nBuild only inside the hearth's warm glow (Lanterns spread it). Cottages house colonists who pay taxes and staff your work-sheds. Farms feed them, Mana Wells feed your magic. If the Gloam breaks into a Cottage, the people inside rise as more of it."
 	overlay_go.text = "[ click to light the hearth ]"
 
 
 func show_end(win: bool) -> void:
 	overlay.visible = true
-	overlay_title.text = "DAWN" if win else "THE EMBER DIES"
+	overlay_title.text = "Dawn" if win else "The Ember Dies"
 	overlay_title.add_theme_color_override("font_color", Color("#ff9a3c") if win else Color("#c4472e"))
 	overlay_body.text = ("The Gloamtide broke against your walls and drained back into the marsh. The Ember-Hearth still burns. Survived %s with %d colonists." % [_fmt(sim.game_time), sim.stats().pop]) if win \
 		else "The Gloam smothered the Hearth after %s." % _fmt(sim.game_time)
@@ -231,7 +253,8 @@ func say(text: String, col := INK) -> void:
 	var l := Label.new()
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_font_size_override("font_size", 20)
+	l.add_theme_font_override("font", title_font)
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_shadow_color", Color.BLACK)
 	l.add_theme_constant_override("shadow_offset_x", 2)

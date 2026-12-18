@@ -13,7 +13,11 @@ var fog_img: Image
 var fog_tex: ImageTexture
 var fog_version := -1
 var entities := Node2D.new()
+var glow := Node2D.new()
 var overlay := Node2D.new()
+var tint := CanvasModulate.new()
+var lights := {}            # building id -> PointLight2D
+var night := 0.0            # 0 = golden day, 1 = horde night
 
 var started := false
 var paused := false
@@ -32,9 +36,25 @@ func _ready() -> void:
 	var world := Node2D.new()
 	add_child(world)
 	terrain_sprite.centered = false
+	var white := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+	white.fill(Color.WHITE)
+	terrain_sprite.texture = ImageTexture.create_from_image(white)
+	terrain_sprite.scale = Vector2(Defs.MW * T, Defs.MH * T)
+	var ground := ShaderMaterial.new()
+	ground.shader = load("res://shaders/ground.gdshader")
+	ground.set_shader_parameter("map_tiles", Vector2(Defs.MW, Defs.MH))
+	terrain_sprite.material = ground
 	world.add_child(terrain_sprite)
 	entities.set_script(load("res://scripts/world_view.gd"))
 	world.add_child(entities)
+	glow.set_script(load("res://scripts/world_view.gd"))
+	glow.layer = 2
+	var glow_layer := CanvasLayer.new()   # own canvas so night tint doesn't dim the fire and magic
+	glow_layer.layer = 1
+	glow_layer.follow_viewport_enabled = true
+	add_child(glow_layer)
+	glow_layer.add_child(glow)
+	world.add_child(tint)
 	fog_sprite.centered = false
 	fog_sprite.scale = Vector2(T, T)
 	fog_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -42,9 +62,10 @@ func _ready() -> void:
 	overlay.set_script(load("res://scripts/world_view.gd"))
 	world.add_child(overlay)
 	entities.sim = sim; entities.main = self; entities.layer = 0
+	glow.sim = sim; glow.main = self
 	overlay.sim = sim; overlay.main = self; overlay.layer = 1
 	world.add_child(camera)
-	camera.zoom = Vector2(2.5, 2.5)
+	camera.zoom = Vector2(3.0, 3.0)
 
 	audio = load("res://scripts/audio.gd").new()
 	add_child(audio)
@@ -91,6 +112,18 @@ func _screenshots(dir: String) -> void:
 	for i in 60:
 		await get_tree().process_frame
 	await _shot(dir + "/2_horde.png")
+	# a night battle right at the gates
+	for k in 26:
+		var e := sim.spawn_unit("brute" if k % 13 == 0 else ("skitter" if k % 4 == 0 else "husk"), Vector2((c.x - 6 + k % 9) * T, (c.y + 9 + k / 9) * T))
+		e.state = Sim.STATE_MARCH
+	sim.order_move(selected.filter(func(s): return s is Sim.Unit), Vector2(c.x * T, (c.y + 6) * T), true)
+	for i in 150:
+		sim.update(1.0 / 30.0)
+		_update_atmosphere(0.2)
+		await get_tree().process_frame
+	night = 1.0
+	_update_atmosphere(0.0)
+	await _shot(dir + "/3_night_battle.png")
 	get_tree().quit()
 
 
@@ -102,10 +135,16 @@ func _shot(path: String) -> void:
 
 func new_game() -> void:
 	sim.new_game(randi())
-	var tex_and_mini := Sprites.terrain(sim.map)
-	terrain_sprite.texture = tex_and_mini[0]
-	hud.mini_base = tex_and_mini[1]
+	var terr := Sprites.terrain(sim.map)
+	terrain_sprite.material.set_shader_parameter("terrain_map", terr[0])
+	terrain_sprite.material.set_shader_parameter("trail_map", terr[1])
+	hud.mini_base = terr[2]
 	hud.mini_tex = null
+	entities.build_decorations()
+	for id in lights:
+		lights[id].queue_free()
+	lights.clear()
+	night = 0.0
 	fog_img = Image.create(Defs.MW, Defs.MH, false, Image.FORMAT_RGBA8)
 	fog_tex = ImageTexture.create_from_image(fog_img)
 	fog_sprite.texture = fog_tex
@@ -134,6 +173,52 @@ func _process(dt: float) -> void:
 			sim.update(dt)
 	selected = selected.filter(func(s): return s.alive)
 	_update_fog_texture()
+	_update_atmosphere(dt)
+
+
+## Golden afternoon by default; dusk falls as a horde approaches and night holds while it attacks.
+func _update_atmosphere(dt: float) -> void:
+	var dark := 0.0
+	if sim.wave_idx < Defs.WAVES.size():
+		var left: float = Defs.WAVES[sim.wave_idx].t - sim.game_time
+		dark = clampf(1.0 - (left - 5.0) / 30.0, 0.0, 1.0)
+	if sim.marching_count() > 6:
+		dark = 1.0
+	night = move_toward(night, dark, dt * 0.25)
+	tint.color = Color(1.0, 0.95, 0.86).lerp(Color(0.26, 0.30, 0.52), night)
+	# a warm light for every lit building
+	var alive := {}
+	for b in sim.buildings:
+		var spec := _light_spec(b.type)
+		if spec.is_empty():
+			continue
+		alive[b.id] = true
+		var l: PointLight2D = lights.get(b.id)
+		if l == null:
+			l = PointLight2D.new()
+			l.texture = Sprites.light
+			l.color = spec.c
+			l.texture_scale = spec.s
+			l.position = Vector2(b.pos.x, b.ty * T + spec.y)
+			terrain_sprite.get_parent().add_child(l)
+			lights[b.id] = l
+		var flicker := 1.0 + (sin(sim.game_time * 11.0 + b.id) * 0.05 if b.type in ["hearth", "lantern"] else 0.0)
+		l.energy = (spec.day + (spec.night - spec.day) * night) * flicker
+	for id in lights.keys():
+		if not alive.has(id):
+			lights[id].queue_free()
+			lights.erase(id)
+
+
+func _light_spec(type: String) -> Dictionary:
+	match type:
+		"hearth": return {"c": Color(1, 0.6, 0.28), "s": 1.2, "y": -2.0, "day": 0.08, "night": 0.85}
+		"lantern": return {"c": Color(1, 0.72, 0.38), "s": 0.55, "y": 0.0, "day": 0.0, "night": 0.75}
+		"cottage": return {"c": Color(1, 0.7, 0.35), "s": 0.35, "y": 20.0, "day": 0.0, "night": 0.5}
+		"manawell": return {"c": Color(0.55, 0.38, 1), "s": 0.5, "y": 20.0, "day": 0.05, "night": 0.7}
+		"sanctum": return {"c": Color(0.6, 0.42, 1), "s": 0.5, "y": 0.0, "day": 0.03, "night": 0.6}
+		"tower": return {"c": Color(1, 0.72, 0.38), "s": 0.35, "y": -8.0, "day": 0.0, "night": 0.5}
+	return {}
 
 
 func _update_fog_texture() -> void:
@@ -143,8 +228,8 @@ func _update_fog_texture() -> void:
 	var data := PackedByteArray()
 	data.resize(Defs.MW * Defs.MH * 4)
 	for i in Defs.MW * Defs.MH:
-		data[i * 4] = 11; data[i * 4 + 1] = 10; data[i * 4 + 2] = 16
-		data[i * 4 + 3] = 0 if sim.fog_vis[i] else (150 if sim.fog_seen[i] else 255)
+		data[i * 4] = 8; data[i * 4 + 1] = 8; data[i * 4 + 2] = 18
+		data[i * 4 + 3] = 0 if sim.fog_vis[i] else (130 if sim.fog_seen[i] else 250)
 	fog_img.set_data(Defs.MW, Defs.MH, false, Image.FORMAT_RGBA8, data)
 	fog_tex.update(fog_img)
 
@@ -231,9 +316,9 @@ func _on_key(e: InputEventKey) -> void:
 func _on_mouse_button(e: InputEventMouseButton) -> void:
 	audio.start_music()
 	if e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed:
-		camera.zoom = (camera.zoom * 1.15).clamp(Vector2(1.25, 1.25), Vector2(4, 4))
+		camera.zoom = (camera.zoom * 1.15).clamp(Vector2(1.25, 1.25), Vector2(6, 6))
 	elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed:
-		camera.zoom = (camera.zoom / 1.15).clamp(Vector2(1.25, 1.25), Vector2(4, 4))
+		camera.zoom = (camera.zoom / 1.15).clamp(Vector2(1.25, 1.25), Vector2(6, 6))
 	elif e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
 		if placing != "":
 			placing = ""

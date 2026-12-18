@@ -15,6 +15,7 @@ const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 
 var terr := PackedByteArray()
 var occ := PackedInt32Array()     # building id per tile, 0 = empty
+var trail := PackedByteArray()   # 1 = dirt trail (cosmetic)
 var reach := PackedByteArray()   # 1 = can walk to the hearth from here
 var flow := PackedInt32Array()    # Gloam distance-to-hearth (integer costs, 10 per straight step)
 var rng := RandomNumberGenerator.new()
@@ -25,6 +26,8 @@ var center := Vector2i(MW / 2, MH / 2)
 func generate(seed_value: int) -> void:
 	rng.seed = seed_value
 	terr.resize(MW * MH)
+	trail.resize(MW * MH)
+	trail.fill(0)
 	occ.resize(MW * MH)
 	occ.fill(0)
 	flow.resize(MW * MH)
@@ -80,8 +83,10 @@ func _trail(from: Vector2i, to: Vector2i) -> void:
 			for ox in range(0, 2):
 				var x := int(p.x) + ox
 				var y := int(p.y) + oy
-				if in_map(x, y) and terr[y * MW + x] != GRASS:
+				if in_map(x, y):
 					terr[y * MW + x] = GRASS
+					if Vector2(x - center.x, y - center.y).length() > 4:
+						trail[y * MW + x] = 1
 
 
 func _compute_reach() -> void:

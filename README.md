@@ -4,7 +4,7 @@ A retro pixel-art, real-time colony survival game made with **Godot 4**.
 Build out from a single Ember-Hearth, raise walls, gather an order of swordsmen, paladins,
 archers, mages and clerics, and hold off the Gloam: ever-growing hordes that end in the **Gloamtide**.
 
-All art and music are generated in code, so the project has no binary assets yet.
+All art is painted in code (smooth, ink-outlined, shaded illustrations, a shader-painted landscape, dynamic lighting with dusk falling as hordes arrive) and the music is synthesised, so the only bundled assets are two open-licence fonts (Cinzel and Alegreya Sans, see `fonts/`).
 
 ## Play
 
@@ -20,7 +20,9 @@ All art and music are generated in code, so the project has no binary assets yet
 | Zoom | Mouse wheel |
 | Select troops | Left-drag a box, or click a unit |
 | Select a building | Click it |
-| Move and fight | Right-click (troops fight anything they meet on the way) |
+| Move | Right-click (works mid-fight, for retreating) |
+| Attack a target | Right-click an enemy |
+| Attack-move | Ctrl+right-click (fight anything met on the way) |
 | Set a rally point | Select a Barracks or Sanctum, then right-click |
 | Build | 1–0 and T, or the build bar. Hold Shift to keep placing (great for walls) |
 | All troops | Q |
@@ -53,7 +55,9 @@ scenes/main.tscn     Entry scene
 scripts/defs.gd      All balance data: buildings, units, waves
 scripts/sim.gd       Simulation: economy, combat, AI, waves, infection, fog (no drawing)
 scripts/map.gd       Terrain generation, flow field for the Gloam, A* for your troops
-scripts/sprites.gd   Procedural pixel art
+scripts/painter.gd   Tiny vector rasteriser (outlined, gradient-shaded shapes)
+scripts/sprites.gd   All unit, building, tree and rock art
+shaders/             Ground painting and vignette
 scripts/world_view.gd Draws the world
 scripts/hud.gd       HUD, minimap, title screen
 scripts/audio.gd     Synthesised chiptune music and sound effects
