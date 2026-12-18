@@ -32,6 +32,7 @@ var _drag_start := Vector2.ZERO
 var _drag_now := Vector2.ZERO
 var _dragging := false
 var _paint := false
+var _double := false
 
 
 func _ready() -> void:
@@ -53,7 +54,7 @@ func _ready() -> void:
 	glow.set_script(load("res://scripts/world_view.gd"))
 	glow.layer = 2
 	var glow_layer := CanvasLayer.new()   # own canvas so night tint doesn't dim the fire and magic
-	glow_layer.layer = 1
+	glow_layer.layer = 4   # above the colour grade, so magic and fire stay vivid
 	glow_layer.follow_viewport_enabled = true
 	add_child(glow_layer)
 	glow_layer.add_child(glow)
@@ -188,8 +189,7 @@ func _process(dt: float) -> void:
 		return
 	_pan_camera(dt)
 	if not paused and not sim.over:
-		for i in speed:
-			sim.update(dt)
+		sim.update(dt * speed)  # one bigger step keeps 3x speed smooth with huge hordes
 	selected = selected.filter(func(s): return s.alive)
 	_update_fog_texture()
 	_update_atmosphere(dt)
@@ -372,6 +372,7 @@ func _on_mouse_button(e: InputEventMouseButton) -> void:
 			_order(mouse_world(), e.ctrl_pressed or e.alt_pressed)
 	elif e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
+			_double = e.double_click
 			_dragging = true
 			_drag_start = e.position
 			_drag_now = e.position
@@ -381,6 +382,8 @@ func _on_mouse_button(e: InputEventMouseButton) -> void:
 		else:
 			if _dragging and not _paint:
 				_select(e.position)
+				if _double:
+					_select_same_type()
 			_dragging = false
 
 
@@ -402,6 +405,16 @@ func _select(release_pos: Vector2) -> void:
 				selected = [b]
 	if not selected.is_empty():
 		audio.play("click")
+
+
+## Double-click a unit: select every unit of that type currently on screen.
+func _select_same_type() -> void:
+	if selected.size() != 1 or not selected[0] is Sim.Unit:
+		return
+	var type: String = selected[0].type
+	var vs := get_viewport().get_visible_rect().size / camera.zoom
+	var view := Rect2(camera.position - vs / 2.0, vs)
+	selected = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER and u.type == type and view.has_point(u.pos))
 
 
 func _try_place(keep: bool) -> void:

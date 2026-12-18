@@ -50,19 +50,21 @@ func generate(seed_value: int) -> void:
 				t = ROCK
 			elif forest.get_noise_2d(x, y) + rng.randf() * 0.15 > 0.22:
 				t = TREE
-			if d < 6:
+			# a wide, open clearing for the village, ragged at its edge
+			var edge := 13.0 + forest.get_noise_2d(x * 3.0, y * 3.0) * 4.0
+			if d < edge:
 				t = GRASS
-			elif d < 11 and t == WATER:
+			elif d < 20 and t == WATER:
 				t = GRASS
 			terr[y * MW + x] = t
 	# guarantee wood and stone near the start
 	for k in 4:
 		var a := rng.randf() * TAU
-		var r := 8.0 + rng.randf() * 3.0
+		var r := 12.0 + rng.randf() * 3.0
 		_clump(center.x + int(cos(a) * r), center.y + int(sin(a) * r), TREE, 2)
 	for k in 2:
 		var a := rng.randf() * TAU
-		var r := 9.0 + rng.randf() * 3.0
+		var r := 13.0 + rng.randf() * 3.0
 		_clump(center.x + int(cos(a) * r), center.y + int(sin(a) * r), ROCK, 1)
 	# forests and rocks block movement, so cut a few winding trails from the hearth to the map edges
 	for target in [Vector2i(center.x, 1), Vector2i(center.x, MH - 2), Vector2i(1, center.y), Vector2i(MW - 2, center.y)]:

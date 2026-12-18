@@ -4,8 +4,8 @@ extends RefCounted
 ## Tune balance here; nothing else hard-codes these numbers.
 
 const T := 16          # tile size in pixels
-const MW := 96         # map width in tiles
-const MH := 96         # map height in tiles
+const MW := 128        # map width in tiles
+const MH := 128        # map height in tiles
 
 enum Terrain { GRASS, TREE, ROCK, WATER }
 enum Team { PLAYER, GLOAM }
@@ -17,7 +17,7 @@ const START_RES := {"gold": 120, "wood": 60, "stone": 10, "mana": 20}
 const RES_SHORT := {"gold": "g", "wood": "w", "stone": "s", "mana": "m"}
 
 const BUILDINGS := {
-	"hearth": {"name": "Ember-Hearth", "w": 3, "h": 3, "hp": 1600, "cost": {}, "warm": 8, "gold": 5, "mana": 1,
+	"hearth": {"name": "Ember-Hearth", "w": 3, "h": 3, "hp": 1600, "cost": {}, "warm": 11, "gold": 5, "mana": 1,
 		"workers": 6, "food": 10, "pop": 6, "vision": 10,
 		"desc": "The heart of the colony. If it falls, all is lost."},
 	"cottage": {"name": "Cottage", "key": "1", "w": 2, "h": 2, "hp": 260, "cost": {"wood": 20, "gold": 30},
@@ -34,7 +34,7 @@ const BUILDINGS := {
 	"manawell": {"name": "Mana Well", "key": "5", "w": 2, "h": 2, "hp": 220, "cost": {"wood": 20, "stone": 5, "gold": 40},
 		"need_workers": 1, "mana": 3, "vision": 4, "desc": "Draws +3 mana from the ley lines. Needs 1 worker."},
 	"lantern": {"name": "Lantern Post", "key": "6", "w": 1, "h": 1, "hp": 120, "cost": {"wood": 10, "gold": 15},
-		"warm": 5, "vision": 6, "desc": "Spreads the warm glow so you can build further out."},
+		"warm": 6, "vision": 6, "desc": "Spreads the warm glow so you can build further out."},
 	"palisade": {"name": "Palisade", "key": "7", "w": 1, "h": 1, "hp": 320, "cost": {"wood": 4},
 		"wall": true, "flat": true, "vision": 1, "desc": "Cheap timber wall. The Gloam has to chew through it."},
 	"stonewall": {"name": "Stone Wall", "key": "8", "w": 1, "h": 1, "hp": 900, "cost": {"stone": 6},

@@ -2,9 +2,9 @@ shader_type canvas_item;
 // Full-screen colour grade for a grim, cinematic tone: desaturate, add contrast,
 // cool the shadows, warm the highlights, and lay a fine film grain over everything.
 uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
-uniform float saturation = 0.6;
-uniform float contrast = 1.14;
-uniform float grain = 0.03;
+uniform float saturation = 0.8;
+uniform float contrast = 1.12;
+uniform float grain = 0.025;
 
 void fragment() {
 	vec3 c = texture(screen_texture, SCREEN_UV).rgb;

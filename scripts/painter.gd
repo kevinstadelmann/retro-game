@@ -13,7 +13,7 @@ var res: float            # final texels per world pixel
 var w_world: float
 var h_world: float
 var ink := Color("#141110")
-var ink_w := 0.42         # outline width in world pixels
+var ink_w := 0.52         # outline width in world pixels
 
 
 func _init(width: float, height: float, texels_per_px := 2.0) -> void:

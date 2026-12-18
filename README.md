@@ -19,6 +19,7 @@ All art is painted in code (smooth, ink-outlined, shaded illustrations, a shader
 | Pan | WASD, arrow keys, or push the mouse to a screen edge |
 | Zoom | Mouse wheel |
 | Select troops | Left-drag a box, or click a unit |
+| Select all of a type | Double-click a unit (everything of that type on screen) |
 | Select a building | Click it |
 | Move | Right-click (works mid-fight, for retreating) |
 | Attack a target | Right-click an enemy |

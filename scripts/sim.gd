@@ -90,6 +90,8 @@ var sfx_budget := 0
 var rng := RandomNumberGenerator.new()
 var hearth: Building
 var by_id := {}
+var tick := 0
+const IDLE_SLICES := 6   # idle Gloam think on one tick in six (they're just shuffling about)
 
 # spatial hash for units, rebuilt every tick
 const CELL := 32
@@ -110,27 +112,30 @@ func new_game(seed_value: int) -> void:
 		wave_warned.append(false)
 		wave_side.append("")
 	grid.resize(GW * GH)
+	for i in grid.size():
+		grid[i] = []
 	var c := map.center
 	hearth = place_building("hearth", c.x - 1, c.y - 1, true)
 	for a in Defs.START_ARMY:
 		spawn_unit(a[0], Vector2((c.x + a[1]) * T, (c.y + a[2]) * T))
 	# wandering Gloam packs in the wilds
+	# the wilds teem with Gloam: lurkers just past the clearing, bigger packs and Brutes further out
 	var packs := 0
 	var tries := 0
-	while packs < 48 and tries < 4000:
+	while packs < 170 and tries < 12000:
 		tries += 1
 		var x := rng.randi_range(2, MW - 3)
 		var y := rng.randi_range(2, MH - 3)
 		var dist := Vector2(x - c.x, y - c.y).length()
-		if dist < 17 or map.blocked_t(x, y) or not map.reach[y * MW + x]:
+		if dist < 21 or map.blocked_t(x, y) or not map.reach[y * MW + x]:
 			continue
-		var n := rng.randi_range(2, 4) + (rng.randi_range(1, 5) if dist > 28 else 0)
+		var n := rng.randi_range(3, 5) + int(dist / 12.0) + (rng.randi_range(2, 6) if dist > 34 else 0)
 		for k in n:
 			var e := spawn_unit("skitter" if rng.randf() < 0.18 else "husk",
 				Vector2(x * T + 8 + rng.randi_range(-12, 12), y * T + 8 + rng.randi_range(-12, 12)))
 			e.state = STATE_IDLE
 			e.home = e.pos
-		if dist > 30 and rng.randf() < 0.25:
+		if dist > 28 and rng.randf() < 0.35:
 			var b := spawn_unit("brute", Vector2(x * T + 8, y * T + 8))
 			b.state = STATE_IDLE
 			b.home = b.pos
@@ -382,8 +387,8 @@ func step_toward(u: Unit, to: Vector2, spd: float, dt: float) -> Dictionary:
 
 
 func _rebuild_grid() -> void:
-	for i in grid.size():
-		grid[i] = []
+	for cell in grid:
+		cell.clear()
 	for u in units:
 		var cx := clampi(int(u.pos.x / CELL), 0, GW - 1)
 		var cy := clampi(int(u.pos.y / CELL), 0, GH - 1)
@@ -471,12 +476,15 @@ func shoot(from: Vector2, to, dmg: float, col: Color, splash := 0.0) -> void:
 	wake_gloam(from)
 
 
-## Fighting is loud: idle Gloam nearby come to investigate.
-func wake_gloam(p: Vector2) -> void:
-	for e in units_near(p, 9 * T):
-		if e.team == GLOAM and e.state == STATE_IDLE and e.pos.distance_to(p) < 9 * T:
+## Fighting is loud: idle Gloam nearby come to investigate, and each pack that wakes
+## shrieks and rouses the packs around it, so a skirmish in the wilds snowballs.
+func wake_gloam(p: Vector2, radius := 9.0 * T, depth := 2) -> void:
+	for e in units_near(p, radius):
+		if e.team == GLOAM and e.state == STATE_IDLE and e.pos.distance_to(p) < radius:
 			e.state = STATE_HUNT
 			e.hunt = p
+			if depth > 0 and rng.randf() < 0.15:
+				wake_gloam(e.pos, 7.0 * T, depth - 1)
 
 
 func _sfx(n: String) -> void:
@@ -502,16 +510,22 @@ func update(dt: float) -> void:
 	_update_training(dt)
 	_rebuild_grid()
 	_update_towers(dt)
+	tick += 1
 	for u in units.duplicate():
 		if not u.alive:
 			continue
-		u.cd -= dt
+		var udt := dt
+		if u.team == GLOAM and u.state == STATE_IDLE:
+			if (u.id + tick) % IDLE_SLICES != 0:
+				continue
+			udt = dt * IDLE_SLICES
+		u.cd -= udt
 		if u.hit > 0:
-			u.hit -= dt
+			u.hit -= udt
 		if u.team == PLAYER:
-			_update_player(u, dt)
+			_update_player(u, udt)
 		else:
-			_update_gloam(u, dt)
+			_update_gloam(u, udt)
 	_separate()
 	_update_shots(dt)
 	units = units.filter(func(u): return u.alive)
@@ -755,8 +769,11 @@ func _separate() -> void:
 		var n: int = cell.size()
 		for i in n:
 			var a: Unit = cell[i]
+			var a_idle := a.team == GLOAM and a.state == STATE_IDLE
 			for j in range(i + 1, n):
 				var b: Unit = cell[j]
+				if a_idle and b.team == GLOAM and b.state == STATE_IDLE:
+					continue  # sleeping packs don't need to jostle
 				var dv := b.pos - a.pos
 				var dd := dv.length()
 				if dd < 0.1:

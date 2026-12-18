@@ -69,7 +69,7 @@ func _ready() -> void:
 	clock = _rich(root, "clock", 230)
 	var help := _rich(root, "help", 300)
 	help.add_theme_font_size_override("normal_font_size", 12)
-	help.text = "[color=#b9a888]WASD/arrows/edges: pan · wheel: zoom\nL-drag: select · R-click: move / attack\nCtrl+R-click: attack-move\n1-0, T: build · shift: keep building\nQ: all troops · Del: demolish · Esc: cancel\nSpace: pause · F: speed · M: music · G: grid[/color]"
+	help.text = "[color=#b9a888]WASD/arrows/edges: pan · wheel: zoom\nL-drag: select · double-click: all of a type\nR-click: move / attack\nCtrl+R-click: attack-move\n1-0, T: build · shift: keep building\nQ: all troops · Del: demolish · Esc: cancel\nSpace: pause · F: speed · M: music · G: grid[/color]"
 
 	log_box = VBoxContainer.new()
 	log_box.custom_minimum_size = Vector2(600, 0)

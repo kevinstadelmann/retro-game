@@ -74,16 +74,16 @@ static func _unit(type: String) -> void:
 	match type:
 		"swordsman":
 			var p := Painter.new(24, 30, TEX)
-			p.poly(Painter.P([9, 12.5, 15, 12.5, 17, 25, 7.5, 25]), C("#5a2422"), C("#2a1010"))  # cape
+			p.poly(Painter.P([9, 12.5, 15, 12.5, 17, 25, 7.5, 25]), C("#2f56a8"), C("#142a5e"))  # cape
 			_legs(p, C("#3a3f55"), C("#3b2a1e"))
-			_torso(p, C("#465468"))
+			_torso(p, C("#3a5a9a"))
 			p.rect(8.3, 18.6, 7.6, 1.3, C("#5a3b22"), null, false)
 			p.circle(Vector2(12, 19.2), 0.7, gold, null, false)
 			_head(p)
 			p.ellipse(Vector2(12.3, 9.6), Vector2(2.9, 2.4), steel, steel.darkened(0.45))   # helmet
 			p.rect(9.5, 9.8, 5.6, 0.8, steel.darkened(0.3), null, false)
 			p.line(Vector2(14.2, 9.8), Vector2(14.2, 12.0), 0.6, steel.darkened(0.4), false)
-			p.line(Vector2(16, 15), Vector2(18, 18), 2.0, C("#465468"))                         # sword arm
+			p.line(Vector2(16, 15), Vector2(18, 18), 2.0, C("#3a5a9a"))                         # sword arm
 			p.line(Vector2(18.2, 18.4), Vector2(22, 6.5), 1.3, steel)                           # blade
 			p.line(Vector2(16.4, 17.2), Vector2(19.8, 19.4), 1.0, gold)                         # guard
 			p.ellipse(Vector2(7.6, 17.5), Vector2(3.4, 4.2), C("#4a4036"), C("#2a241e"))        # shield
@@ -91,7 +91,7 @@ static func _unit(type: String) -> void:
 			_finish_unit(type, p, Vector2(12, 27.5))
 		"paladin":
 			var p := Painter.new(28, 32, TEX)
-			p.poly(Painter.P([9, 12, 19, 12, 21.5, 28, 6.5, 28]), C("#5e2422"), C("#2a0e0e"))     # crimson cape
+			p.poly(Painter.P([9, 12, 19, 12, 21.5, 28, 6.5, 28]), C("#2f56a8"), C("#142a5e"))     # crimson cape
 			p.rect(10.2, 22.5, 2.8, 6, steel, steel.darkened(0.45))
 			p.rect(15, 22.5, 2.8, 6, steel, steel.darkened(0.45))
 			p.ellipse(Vector2(11.6, 28.6), Vector2(2.0, 1.1), steel.darkened(0.3))
@@ -103,12 +103,12 @@ static func _unit(type: String) -> void:
 			p.ellipse(Vector2(19, 13.5), Vector2(2.6, 2.0), steel, steel.darkened(0.4))
 			p.rect(11.3, 6.6, 5.4, 5.8, steel.lightened(0.1), steel.darkened(0.5))                 # great helm
 			p.rect(11.8, 8.8, 4.4, 0.7, C("#14141a"), null, false)
-			p.poly(Painter.P([13.4, 6.8, 14.6, 6.8, 14.4, 3.4, 13.6, 3.4]), C("#5e2422"), C("#3a1414"))   # crest
+			p.poly(Painter.P([13.4, 6.8, 14.6, 6.8, 14.4, 3.4, 13.6, 3.4]), C("#2f56a8"), C("#142a5e"))   # crest
 			p.line(Vector2(20, 16), Vector2(22, 21), 2.4, steel)
 			p.line(Vector2(22.4, 22), Vector2(24.4, 6), 1.2, wood)                                   # warhammer
 			p.rect(21.8, 4.2, 5.2, 3.2, steel, steel.darkened(0.4))
 			p.poly(Painter.P([2.5, 13, 10, 13, 10, 22, 6.2, 27.5, 2.5, 22]), C("#8a8272"), C("#4e4a40"))  # kite shield
-			p.poly(Painter.P([3.6, 14, 8.9, 14, 8.9, 21.6, 6.2, 25.6, 3.6, 21.6]), C("#3a3e4a"), C("#1e2028"), false)
+			p.poly(Painter.P([3.6, 14, 8.9, 14, 8.9, 21.6, 6.2, 25.6, 3.6, 21.6]), C("#2f56a8"), C("#142a5e"), false)
 			p.circle(Vector2(6.25, 18.5), 1.5, gold, gold.darkened(0.3), false)
 			_finish_unit(type, p, Vector2(14, 29.2))
 		"archer":
@@ -118,7 +118,7 @@ static func _unit(type: String) -> void:
 			p.line(Vector2(8.2, 11), Vector2(8.4, 8.2), 0.6, C("#e8e2cf"), false)
 			_legs(p, C("#5a4630"), C("#3b2a1e"))
 			_torso(p, C("#4e4a36"))
-			p.rect(8.3, 18.6, 7.6, 1.2, C("#4a3020"), null, false)
+			p.rect(8.3, 18.6, 7.6, 1.4, C("#2f56a8"), null, false)
 			_head(p)
 			p.poly(Painter.P([9.4, 11.8, 9.8, 8.2, 12.5, 7.0, 15.2, 8.4, 15.6, 11.6, 14.6, 9.6, 10.4, 9.6]), C("#3c4632"), C("#20261a"))  # hood
 			p.poly(Painter.P([9, 12.4, 16, 12.4, 15.2, 14.4, 9.8, 14.4]), C("#3c4632"), C("#20261a"), false)  # mantle
@@ -226,8 +226,8 @@ static func _building(type: String) -> void:
 			p.poly(Painter.P([w / 2 - 8, b + 2, w / 2 + 8, b + 2, w / 2 + 4, b + 8, w / 2 - 4, b + 8]), C("#7a5232"), C("#3a2414"))
 			p.rect(10, b + 18, 3, 6, C("#2a1a12"), null, false)
 			p.rect(w - 13, b + 18, 3, 6, C("#2a1a12"), null, false)
-			p.poly(Painter.P([12, b + 10, 15, b + 10, 15, b + 15, 13.5, b + 17, 12, b + 15]), C("#5e2422"), C("#2a0e0e"))  # banners
-			p.poly(Painter.P([w - 15, b + 10, w - 12, b + 10, w - 12, b + 15, w - 13.5, b + 17, w - 15, b + 15]), C("#5e2422"), C("#2a0e0e"))
+			p.poly(Painter.P([12, b + 10, 15, b + 10, 15, b + 15, 13.5, b + 17, 12, b + 15]), C("#2f56a8"), C("#142a5e"))  # banners
+			p.poly(Painter.P([w - 15, b + 10, w - 12, b + 10, w - 12, b + 15, w - 13.5, b + 17, w - 15, b + 15]), C("#2f56a8"), C("#142a5e"))
 		"cottage":
 			p.rect(3, b + 10, w - 6, h - 12, C("#9c907a"), C("#5e5648"))                                   # plaster walls
 			p.rect(3, b + 10, 1.5, h - 12, wood, null, false); p.rect(w - 4.5, b + 10, 1.5, h - 12, wood, null, false)
@@ -258,7 +258,7 @@ static func _building(type: String) -> void:
 			p.line(Vector2(5, b - 4), Vector2(5, b + 3), 0.3, C("#e8e2cf"), false)
 		"manawell":
 			p.ellipse(Vector2(w / 2, b + h - 9), Vector2(w / 2 - 2, 8.5), stone, stone.darkened(0.5))      # stone ring
-			p.ellipse(Vector2(w / 2, b + h - 10), Vector2(w / 2 - 6, 5.5), C("#8a72b8"), C("#3e2a6e"))      # glowing pool
+			p.ellipse(Vector2(w / 2, b + h - 10), Vector2(w / 2 - 6, 5.5), C("#b89cff"), C("#5a34c8"))      # glowing pool
 			p.rect(3.5, b - 2, 3, h - 6, stone, stone.darkened(0.45))                                         # arch posts
 			p.rect(w - 6.5, b - 2, 3, h - 6, stone, stone.darkened(0.45))
 			p.poly(Painter.P([2, b - 1, w / 2, b - 9, w - 2, b - 1, w - 2, b + 2, w / 2, b - 5, 2, b + 2]), stone.lightened(0.1), stone.darkened(0.3))
@@ -288,14 +288,14 @@ static func _building(type: String) -> void:
 			p.line(Vector2(3.5, b + 8), Vector2(12.5, b + 0), 0.8, wood.darkened(0.2), false)
 			p.line(Vector2(12.5, b + 8), Vector2(3.5, b + 0), 0.8, wood.darkened(0.2), false)
 			p.rect(1, b - 12, 14, 7, wood.lightened(0.1), wood.darkened(0.4))
-			p.poly(Painter.P([-0.5, b - 11, w / 2, b - 20, w + 0.5, b - 11]), C("#5e2422"), C("#2a0e0e"))
+			p.poly(Painter.P([-0.5, b - 11, w / 2, b - 20, w + 0.5, b - 11]), C("#2f56a8"), C("#142a5e"))
 			p.rect(5.5, b - 10.5, 5, 3.5, C("#2a1a12"), null, false)
 		"barracks":
 			p.rect(1, b + 8, w - 2, h - 9, stone, stone.darkened(0.5))
-			p.poly(Painter.P([-1, b + 10, w / 2, b - 6, w + 1, b + 10]), C("#3e4048"), C("#1c1d22"))       # slate roof
+			p.poly(Painter.P([-1, b + 10, w / 2, b - 6, w + 1, b + 10]), C("#2c3e66"), C("#141c30"))       # slate roof
 			p.rect(w / 2 - 4, b + h - 12, 8, 11, C("#3a2414"), C("#1a0e06"))
 			p.line(Vector2(5, b + 8), Vector2(5, b - 8), 0.8, C("#4a3020"))
-			p.poly(Painter.P([5.4, b - 8, 12, b - 6, 5.4, b - 3.5]), C("#5e2422"), C("#2a0e0e"))
+			p.poly(Painter.P([5.4, b - 8, 12, b - 6, 5.4, b - 3.5]), C("#2f56a8"), C("#142a5e"))
 			p.line(Vector2(7, b + 17), Vector2(11, b + 13), 0.9, C("#cfd6e2"), false)                       # crossed swords
 			p.line(Vector2(7, b + 13), Vector2(11, b + 17), 0.9, C("#cfd6e2"), false)
 		"sanctum":
