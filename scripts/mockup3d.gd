@@ -140,31 +140,423 @@ func build_terrain() -> void:
 func tree(pos: Vector3, s: float) -> void:
 	var n := node_at(pos, rng.randf() * 360)
 	n.scale = Vector3.ONE * s
-	cyl(n, 0.12, 0.18, 1.0, Vector3(0, 0.5, 0), mat("bark", Color("#3d2a1c")), 6)
+	var bark := mat("bark", Color("#3d2a1c"))
+	if pos.distance_to(Vector3(14, 0, 30)) < 20 and rng.randf() < 0.35:
+		# blighted dead tree near the Gloam
+		var dm := mat("deadwood", Color("#4a4038"))
+		cyl(n, 0.08, 0.2, 2.6, Vector3(0, 1.3, 0), dm, 5)
+		for k in 3:
+			var b := box(n, Vector3(0.08, 1.1, 0.08), Vector3(0, 1.6 + k * 0.4, 0), dm, Vector3(rng.randf_range(35, 60), k * 120 + rng.randf() * 40, 0))
+			b.translate_object_local(Vector3(0, 0.5, 0))
+		return
+	cyl(n, 0.12, 0.2, 1.0, Vector3(0, 0.5, 0), bark, 6)
+	if rng.randf() < 0.22:
+		# broadleaf
+		var lc: Color = [Color("#4a5a2a"), Color("#5a5f2c"), Color("#3f522a")][rng.randi() % 3]
+		var lm := mat("leaf" + str(lc), lc)
+		cyl(n, 0.1, 0.14, 1.0, Vector3(0, 1.3, 0), bark, 6)
+		for k in 4:
+			var a := rng.randf() * TAU
+			sphere(n, rng.randf_range(0.7, 1.0), Vector3(cos(a) * 0.5, 2.2 + rng.randf() * 0.6, sin(a) * 0.5), lm, Vector3(1, 0.8, 1))
+		return
 	var g: Color = [Color("#2c4a26"), Color("#36552a"), Color("#26402a")][rng.randi() % 3]
 	var m := mat("pine" + str(g), g)
-	cyl(n, 0.0, 1.1, 1.6, Vector3(0, 1.5, 0), m, 7)
-	cyl(n, 0.0, 0.85, 1.4, Vector3(0, 2.3, 0), m, 7)
-	cyl(n, 0.0, 0.55, 1.1, Vector3(0, 3.0, 0), m, 7)
+	var m2 := mat("pined" + str(g), g.darkened(0.25))
+	cyl(n, 0.0, 1.15, 1.5, Vector3(0, 1.45, 0), m2, 7)
+	cyl(n, 0.0, 0.95, 1.4, Vector3(0, 2.1, 0), m, 7)
+	cyl(n, 0.0, 0.7, 1.2, Vector3(0, 2.75, 0), m, 7)
+	cyl(n, 0.0, 0.42, 0.9, Vector3(0, 3.35, 0), m, 7)
 
 func rock(pos: Vector3, s: float) -> void:
 	var n := node_at(pos, rng.randf() * 360)
 	var m := mat("rock", Color("#6d6a63"))
+	var mm := mat("moss", Color("#4d5a30"))
 	sphere(n, 0.8 * s, Vector3(0, 0.2, 0), m, Vector3(1.2, 0.7, 1.0))
 	sphere(n, 0.5 * s, Vector3(0.6 * s, 0.1, 0.3), m, Vector3(1.0, 0.8, 1.1))
+	sphere(n, 0.62 * s, Vector3(-0.1, 0.42 * s, 0), mm, Vector3(1.1, 0.35, 0.9))
+	sphere(n, 0.3 * s, Vector3(-0.8 * s, 0.05, -0.3), m)
+
+func barrel(parent: Node3D, pos: Vector3) -> void:
+	cyl(parent, 0.26, 0.26, 0.6, pos + Vector3(0, 0.3, 0), mat("barrel", Color("#6a4a2c")), 8)
+	cyl(parent, 0.28, 0.28, 0.06, pos + Vector3(0, 0.12, 0), mat("iron", Color("#3a3a3c"), 0.5), 8)
+	cyl(parent, 0.28, 0.28, 0.06, pos + Vector3(0, 0.48, 0), mat("iron", Color("#3a3a3c"), 0.5), 8)
+
+func crate(parent: Node3D, pos: Vector3, s := 0.5) -> void:
+	box(parent, Vector3(s, s, s), pos + Vector3(0, s * 0.5, 0), mat("crate", Color("#7a5a36")), Vector3(0, rng.randf() * 40, 0))
+	box(parent, Vector3(s * 1.02, s * 0.12, s * 1.02), pos + Vector3(0, s * 0.5, 0), mat("timber", Color("#4a3322")), Vector3(0, 0, 0))
+
+func lamp_post(pos: Vector3) -> void:
+	var n := node_at(pos)
+	cyl(n, 0.06, 0.08, 2.2, Vector3(0, 1.1, 0), mat("timber", Color("#4a3322")), 5)
+	box(n, Vector3(0.5, 0.06, 0.06), Vector3(0.22, 2.15, 0), mat("timber", Color("#4a3322")))
+	box(n, Vector3(0.2, 0.28, 0.2), Vector3(0.42, 1.95, 0), mat("lampglass", Color("#ffcf80"), 0.4, Color("#ff9a30"), 2.5))
+	var l := OmniLight3D.new()
+	l.light_color = Color("#ffa850")
+	l.light_energy = 1.2
+	l.omni_range = 5.0
+	l.position = Vector3(0.42, 1.9, 0)
+	n.add_child(l)
+
+func smoke(parent: Node3D, pos: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.25
+	sm.height = 0.5
+	sm.radial_segments = 6
+	sm.rings = 3
+	p.mesh = sm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.42, 0.42, 0.44, 0.16)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	p.material_override = m
+	p.amount = 10
+	p.lifetime = 4.0
+	p.preprocess = 4.0
+	p.direction = Vector3(0.3, 1, 0.2)
+	p.spread = 12
+	p.gravity = Vector3(0.25, 0.3, 0.1)
+	p.initial_velocity_min = 0.4
+	p.initial_velocity_max = 0.6
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.4
+	var c := Curve.new()
+	c.add_point(Vector2(0, 0.4))
+	c.add_point(Vector2(1, 2.2))
+	p.scale_amount_curve = c
+	p.position = pos
+	parent.add_child(p)
 
 func cottage(pos: Vector3, rot: float) -> void:
 	var n := node_at(pos, rot)
-	box(n, Vector3(0.3, 0.3, 0.3), Vector3(0, 0, 0), mat("stone", Color("#6a655c")))
-	box(n, Vector3(2.4, 0.4, 2.0), Vector3(0, 0.2, 0), mat("stone", Color("#6a655c")))
+	var stone := mat("stone", Color("#6a655c"))
+	var timber := mat("timber", Color("#4a3322"))
+	var thatch := mat("thatch", Color("#6e5430"))
+	var thatch2 := mat("thatch2", Color("#5a4226"))
+	box(n, Vector3(2.5, 0.45, 2.1), Vector3(0, 0.22, 0), stone)
 	box(n, Vector3(2.2, 1.2, 1.8), Vector3(0, 1.0, 0), mat("plaster", Color("#9c8f76")))
-	for x in [-1.05, 1.05]:
-		box(n, Vector3(0.14, 1.3, 0.14), Vector3(x, 1.0, 0.86), mat("timber", Color("#4a3322")))
-		box(n, Vector3(0.14, 1.3, 0.14), Vector3(x, 1.0, -0.86), mat("timber", Color("#4a3322")))
-	prism_roof(n, 2.7, 2.2, 1.6, Vector3(0, 2.4, 0), mat("thatch", Color("#6e5430")), 90)
-	box(n, Vector3(0.5, 0.8, 0.06), Vector3(0, 0.8, 0.92), mat("door", Color("#3a2618")))
-	box(n, Vector3(0.4, 0.35, 0.06), Vector3(0.65, 1.2, 0.92), mat("window", Color("#ffb24a"), 0.5, Color("#ff9a30"), 1.5))
-	box(n, Vector3(0.35, 0.9, 0.35), Vector3(0.7, 2.7, -0.4), mat("stone", Color("#6a655c")))
+	# timber framing
+	for x in [-1.08, 1.08]:
+		for z in [-0.88, 0.88]:
+			box(n, Vector3(0.14, 1.3, 0.14), Vector3(x, 1.0, z), timber)
+	for z in [-0.92, 0.92]:
+		box(n, Vector3(2.3, 0.12, 0.08), Vector3(0, 1.58, z), timber)
+		box(n, Vector3(2.3, 0.1, 0.08), Vector3(0, 0.5, z), timber)
+		box(n, Vector3(0.09, 1.25, 0.06), Vector3(-0.55, 1.05, z), timber, Vector3(0, 0, 38))
+	# overhanging layered thatch with ridge
+	prism_roof(n, 2.9, 2.5, 1.6, Vector3(0, 2.42, 0), thatch, 90)
+	prism_roof(n, 2.6, 2.56, 1.15, Vector3(0, 2.6, 0), thatch2, 90)
+	box(n, Vector3(0.16, 0.16, 2.6), Vector3(0, 3.22, 0), timber, Vector3(0, 0, 45)).rotation_degrees = Vector3(0, 90, 45)
+	box(n, Vector3(0.5, 0.8, 0.06), Vector3(0, 0.8, 0.93), mat("door", Color("#3a2618")))
+	box(n, Vector3(0.4, 0.35, 0.06), Vector3(0.65, 1.2, 0.93), mat("window", Color("#ffb24a"), 0.5, Color("#ff9a30"), 1.5))
+	box(n, Vector3(0.4, 0.35, 0.06), Vector3(-0.65, 1.2, 0.93), mat("window", Color("#ffb24a"), 0.5, Color("#ff9a30"), 1.5))
+	box(n, Vector3(0.5, 0.12, 0.16), Vector3(-0.65, 0.98, 1.0), mat("flowerbox", Color("#8a3a3a")))
+	# chimney with smoke
+	box(n, Vector3(0.42, 1.4, 0.42), Vector3(0.7, 2.8, -0.45), stone)
+	box(n, Vector3(0.5, 0.1, 0.5), Vector3(0.7, 3.5, -0.45), mat("stone3", Color("#5a564e")))
+	smoke(n, Vector3(0.7, 3.6, -0.45))
+	# yard clutter
+	barrel(n, Vector3(1.45, 0, 0.6))
+	barrel(n, Vector3(1.5, 0, 0.05))
+	crate(n, Vector3(-1.5, 0, 0.7), 0.45)
+	box(n, Vector3(0.8, 0.5, 0.5), Vector3(-1.55, 0.25, -0.3), mat("logs", Color("#5e4028")))
+
+func tower(pos: Vector3) -> void:
+	var n := node_at(pos, rng.randf() * 90)
+	var st := mat("stone2", Color("#8a8478"))
+	var st3 := mat("stone3", Color("#6e695f"))
+	var timber := mat("timber", Color("#4a3322"))
+	cyl(n, 1.35, 1.55, 0.8, Vector3(0, 0.4, 0), st3, 8)
+	cyl(n, 1.0, 1.3, 4.2, Vector3(0, 2.1, 0), st, 8)
+	cyl(n, 1.08, 1.08, 0.18, Vector3(0, 2.2, 0), st3, 8)
+	box(n, Vector3(0.22, 0.5, 0.1), Vector3(0, 3.0, 1.06), mat("slit", Color("#1a1410")))
+	# timber hoarding platform with posts
+	cyl(n, 1.55, 1.3, 0.35, Vector3(0, 4.35, 0), timber, 8)
+	for i in 8:
+		var a := TAU * i / 8.0
+		box(n, Vector3(0.1, 0.9, 0.1), Vector3(cos(a) * 1.4, 4.9, sin(a) * 1.4), timber)
+	cyl(n, 1.5, 1.5, 0.3, Vector3(0, 4.7, 0), mat("rail", Color("#5a4028")), 8)
+	cyl(n, 0.0, 1.85, 1.9, Vector3(0, 6.2, 0), mat("roofblue", Color("#2c3e66")), 8)
+	cyl(n, 1.86, 1.86, 0.12, Vector3(0, 5.27, 0), mat("roofedge", Color("#c9a868"), 0.4), 8)
+	cyl(n, 0.03, 0.03, 1.2, Vector3(0, 7.6, 0), mat("pole", Color("#3a2a1c")), 4)
+	box(n, Vector3(0.7, 0.4, 0.03), Vector3(0.36, 7.95, 0), mat("banner", Color("#2f56a8")))
+	# an archer on the platform
+	var l := OmniLight3D.new()
+	l.light_color = Color("#ffa850")
+	l.light_energy = 1.6
+	l.omni_range = 7.0
+	l.position = Vector3(0, 4.8, 0)
+	n.add_child(l)
+	box(n, Vector3(0.18, 0.22, 0.18), Vector3(1.1, 4.95, 0.3), mat("lampglass", Color("#ffcf80"), 0.4, Color("#ff9a30"), 2.5))
+
+func wall_segment(a: Vector3, b: Vector3) -> void:
+	var mid := (a + b) * 0.5
+	var len := a.distance_to(b)
+	var n := node_at(mid)
+	n.look_at_from_position(mid, b, Vector3.UP)
+	var m := mat("palisade", Color("#5a4028"))
+	var m2 := mat("palisade2", Color("#4c3520"))
+	var tip := mat("stakeTip", Color("#7a6248"))
+	var count := int(len / 0.42)
+	for i in count:
+		var z := -len * 0.5 + (i + 0.5) * len / count
+		var h := 1.9 + rng.randf() * 0.35
+		var lean := rng.randf_range(-3, 3)
+		var mm := m if i % 2 == 0 else m2
+		var s := cyl(n, 0.2, 0.22, h, Vector3(0, h * 0.5, z), mm, 6)
+		s.rotation_degrees.x = lean
+		var t := cyl(n, 0.0, 0.2, 0.45, Vector3(0, h + 0.22, z), tip, 6)
+		t.rotation_degrees.x = lean
+	# cross rails and inner walkway
+	for y in [0.6, 1.5]:
+		box(n, Vector3(0.12, 0.14, len), Vector3(-0.25, y, 0), mat("timber", Color("#4a3322")))
+	box(n, Vector3(0.7, 0.08, len), Vector3(-0.6, 1.25, 0), mat("plank", Color("#6a5034")))
+	for i in int(len / 1.6) + 1:
+		box(n, Vector3(0.1, 1.25, 0.1), Vector3(-0.85, 0.62, -len * 0.5 + i * 1.6), mat("timber", Color("#4a3322")))
+	# earth berm
+	box(n, Vector3(1.2, 0.3, len + 0.4), Vector3(0, 0.05, 0), mat("berm", Color("#4f3c28")), Vector3(0, 0, 0))
+
+func soldier(pos: Vector3, rot: float, kind: String) -> void:
+	var n := node_at(pos, rot)
+	var team := mat("team", Color("#2f56a8"))
+	var team_d := mat("teamd", Color("#1f3a78"))
+	var steel := mat("steel", Color("#9aa0a8"), 0.3)
+	var dsteel := mat("dsteel", Color("#5c6168"), 0.35)
+	var gold := mat("gold", Color("#c9a868"), 0.3)
+	var skin := mat("skin", Color("#c99a78"))
+	var leather := mat("leather", Color("#5a4a30"))
+	var s := 1.0
+	var armor := steel
+	if kind == "paladin":
+		s = 1.28
+		armor = mat("palarmor", Color("#a9a597"), 0.3)
+	n.scale = Vector3.ONE * s
+	# legs, boots, belt
+	for x in [-0.13, 0.13]:
+		box(n, Vector3(0.2, 0.42, 0.22), Vector3(x, 0.27, 0), mat("leg", Color("#3a3028")))
+		box(n, Vector3(0.22, 0.14, 0.28), Vector3(x, 0.07, 0.03), mat("boot", Color("#2a201a")))
+	if kind == "mage":
+		cyl(n, 0.24, 0.42, 1.0, Vector3(0, 0.5, 0), mat("robe", Color("#4a3a7a")), 8)
+		cyl(n, 0.3, 0.3, 0.06, Vector3(0, 0.95, 0), gold, 8)
+		box(n, Vector3(0.48, 0.42, 0.32), Vector3(0, 1.12, 0), mat("robe", Color("#4a3a7a")))
+	else:
+		box(n, Vector3(0.52, 0.58, 0.34), Vector3(0, 0.78, 0), armor if kind != "archer" else leather)
+		box(n, Vector3(0.56, 0.1, 0.38), Vector3(0, 0.52, 0), mat("belt", Color("#2a1e14")))
+		box(n, Vector3(0.12, 0.1, 0.04), Vector3(0, 0.52, 0.2), gold)
+		box(n, Vector3(0.4, 0.4, 0.04), Vector3(0, 0.78, 0.17), team)  # tabard
+	# cape
+	var cape := box(n, Vector3(0.5, 0.85, 0.05), Vector3(0, 0.66, -0.22), team_d if kind != "archer" else mat("greencape", Color("#3e5230")), Vector3(-12, 0, 0))
+	if kind == "mage":
+		cape.material_override = mat("purplecape", Color("#3a2a62"))
+	# shoulders and arms
+	for x in [-0.33, 0.33]:
+		if kind == "swordsman" or kind == "paladin":
+			sphere(n, 0.17, Vector3(x, 1.02, 0), armor if kind == "paladin" else dsteel, Vector3(1.1, 0.8, 1.1))
+			if kind == "paladin":
+				sphere(n, 0.08, Vector3(x * 1.05, 1.12, 0), gold)
+		box(n, Vector3(0.14, 0.48, 0.16), Vector3(x, 0.75, 0.02), skin if kind == "archer" else armor)
+	sphere(n, 0.19, Vector3(0, 1.3, 0), skin)
+	match kind:
+		"swordsman":
+			sphere(n, 0.215, Vector3(0, 1.36, 0), steel, Vector3(1, 0.85, 1))
+			box(n, Vector3(0.36, 0.05, 0.05), Vector3(0, 1.3, 0.17), dsteel)  # visor
+			# kite shield
+			box(n, Vector3(0.06, 0.62, 0.44), Vector3(-0.42, 0.78, 0.12), team)
+			box(n, Vector3(0.07, 0.64, 0.08), Vector3(-0.43, 0.78, 0.12), gold)
+			box(n, Vector3(0.07, 0.08, 0.46), Vector3(-0.43, 0.85, 0.12), gold)
+			# sword
+			var sw := Node3D.new()
+			sw.position = Vector3(0.36, 0.55, 0.15)
+			sw.rotation_degrees = Vector3(55, 0, 0)
+			n.add_child(sw)
+			box(sw, Vector3(0.06, 0.7, 0.02), Vector3(0, 0.45, 0), steel)
+			box(sw, Vector3(0.24, 0.05, 0.05), Vector3(0, 0.1, 0), gold)
+			box(sw, Vector3(0.05, 0.15, 0.05), Vector3(0, 0.0, 0), leather)
+		"paladin":
+			sphere(n, 0.225, Vector3(0, 1.36, 0), armor, Vector3(1, 0.95, 1))
+			box(n, Vector3(0.05, 0.22, 0.32), Vector3(0, 1.6, -0.02), mat("plume", Color("#a8302a")))
+			# tower shield with sun emblem
+			box(n, Vector3(0.08, 0.85, 0.55), Vector3(-0.44, 0.72, 0.14), team)
+			cyl(n, 0.12, 0.12, 0.04, Vector3(-0.49, 0.78, 0.14), gold, 10).rotation_degrees = Vector3(0, 0, 90)
+			box(n, Vector3(0.09, 0.87, 0.04), Vector3(-0.44, 0.72, 0.42), gold)
+			box(n, Vector3(0.09, 0.87, 0.04), Vector3(-0.44, 0.72, -0.14), gold)
+			# warhammer
+			cyl(n, 0.03, 0.03, 0.95, Vector3(0.38, 0.85, 0.2), leather, 5)
+			box(n, Vector3(0.28, 0.16, 0.16), Vector3(0.38, 1.3, 0.2), gold)
+			var aura := OmniLight3D.new()
+			aura.light_color = Color("#ffe0a0")
+			aura.light_energy = 0.4
+			aura.omni_range = 1.6
+			aura.position = Vector3(0, 1.0, 0.4)
+			n.add_child(aura)
+		"archer":
+			sphere(n, 0.23, Vector3(0, 1.38, -0.03), mat("hood", Color("#3e5230")), Vector3(1, 0.95, 1.15))
+			var bow := Node3D.new()
+			bow.position = Vector3(-0.34, 0.9, 0.18)
+			n.add_child(bow)
+			for k in 3:
+				box(bow, Vector3(0.05, 0.42, 0.05), Vector3(0, (k - 1) * 0.36, -absf(k - 1) * 0.1), mat("bark", Color("#3d2a1c")), Vector3((k - 1) * -28, 0, 0))
+			box(bow, Vector3(0.01, 1.05, 0.01), Vector3(0, 0, -0.17), mat("string", Color("#d8d0c0")))
+			# quiver
+			cyl(n, 0.1, 0.09, 0.55, Vector3(0.12, 0.9, -0.24), leather, 6).rotation_degrees = Vector3(-15, 0, -20)
+			for k in 4:
+				box(n, Vector3(0.02, 0.18, 0.02), Vector3(0.16 + k * 0.03, 1.22, -0.3), mat("fletch", Color("#d8d0c0")), Vector3(-15, 0, -20))
+		"mage":
+			cyl(n, 0.36, 0.36, 0.04, Vector3(0, 1.46, 0), mat("robe", Color("#4a3a7a")), 10)
+			var hat := cyl(n, 0.0, 0.22, 0.6, Vector3(0.03, 1.75, -0.04), mat("robe", Color("#4a3a7a")), 8)
+			hat.rotation_degrees = Vector3(-14, 0, 8)
+			sphere(n, 0.1, Vector3(0, 1.22, 0.14), mat("beard", Color("#cfc8b8")), Vector3(1, 1.6, 0.8))
+			cyl(n, 0.03, 0.035, 1.6, Vector3(0.36, 0.8, 0.05), mat("bark", Color("#3d2a1c")), 5)
+			sphere(n, 0.12, Vector3(0.36, 1.66, 0.05), mat("orb", Color("#ffcf6a"), 0.2, Color("#ff7a20"), 4.0))
+			var ol := OmniLight3D.new()
+			ol.light_color = Color("#ff8a30")
+			ol.light_energy = 0.8
+			ol.omni_range = 2.5
+			ol.position = Vector3(0.36, 1.7, 0.05)
+			n.add_child(ol)
+	# selection ring
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.5
+	tm.outer_radius = 0.55
+	tm.rings = 20
+	ring.mesh = tm
+	ring.position.y = 0.03
+	ring.scale = Vector3(1, 0.3, 1)
+	ring.material_override = mat("sel", Color("#7dff7a"), 1.0, Color("#3aff3a"), 1.5)
+	n.add_child(ring)
+
+const HUSK_PARTS := [
+	# mesh kind, size, offset, material key
+	["box", Vector3(0.45, 0.62, 0.3), Vector3(0, 0.78, 0), "husk"],
+	["box", Vector3(0.5, 0.2, 0.34), Vector3(0, 1.08, -0.04), "huskd"],      # hunched shoulders
+	["sph", 0.19, Vector3(0, 1.22, 0.16), "huskh"],
+	["box", Vector3(0.14, 0.48, 0.14), Vector3(-0.12, 0.24, 0), "huskl"],
+	["box", Vector3(0.14, 0.48, 0.14), Vector3(0.12, 0.24, 0), "huskl"],
+	["box", Vector3(0.1, 0.65, 0.1), Vector3(-0.3, 0.82, 0.28), "husk"],     # long reaching arms
+	["box", Vector3(0.1, 0.65, 0.1), Vector3(0.3, 0.82, 0.28), "husk"],
+	["box", Vector3(0.36, 0.3, 0.06), Vector3(0, 0.62, 0.16), "rags"],
+	["sph", 0.045, Vector3(-0.07, 1.24, 0.33), "eye"],
+	["sph", 0.045, Vector3(0.07, 1.24, 0.33), "eye"],
+]
+
+func build_horde(center: Vector3, radius: float, count: int, spread: float) -> void:
+	# one MultiMesh per body part keeps thousands of Gloam cheap.
+	# Three silhouettes: husks, small skittering crawlers, and big brutes.
+	var mats_by_key := {
+		"husk": mat("husk", Color("#3e4238")),
+		"huskd": mat("huskd", Color("#2e3129")),
+		"huskh": mat("huskh", Color("#4c5044")),
+		"huskl": mat("huskl", Color("#2a2a22")),
+		"rags": mat("rags", Color("#3a3226")),
+		"eye": mat("eye", Color("#b0ff5a"), 0.5, Color("#7aff2a"), 2.5),
+	}
+	var husks := []
+	var brutes := []
+	var skitters := []
+	for i in count:
+		var a := rng.randf() * TAU
+		var d := sqrt(rng.randf()) * radius
+		var p := center + Vector3(cos(a) * d * spread, 0, sin(a) * d)
+		var face := atan2(-p.x, -p.z) + rng.randf_range(-0.5, 0.5)
+		var r := rng.randf()
+		var sc := rng.randf_range(0.85, 1.15)
+		var lean := rng.randf_range(0.15, 0.4)
+		var list := husks
+		if r < 0.06:
+			sc = rng.randf_range(1.9, 2.3)
+			lean = 0.15
+			list = brutes
+		elif r < 0.22:
+			sc = rng.randf_range(0.55, 0.7)
+			lean = 0.9
+			list = skitters
+		var b := Basis(Vector3.UP, face).scaled(Vector3.ONE * sc)
+		b = Basis(Vector3(cos(face), 0, -sin(face)), lean) * b
+		list.append(Transform3D(b, p))
+	for group in [husks, brutes, skitters]:
+		if group.is_empty():
+			continue
+		for part in HUSK_PARTS:
+			var mesh: Mesh = _mk_box(part[1]) if part[0] == "box" else _mk_sphere(part[1])
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = mesh
+			mm.instance_count = group.size()
+			for i in group.size():
+				var t: Transform3D = group[i]
+				var off: Vector3 = part[2]
+				if group == brutes and part[3] == "huskd":
+					off += Vector3(0, 0.05, 0)
+				mm.set_instance_transform(i, Transform3D(t.basis, t.origin + t.basis * off))
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.material_override = mats_by_key[part[3]]
+			add_child(mmi)
+	# brute bone spikes
+	var spikes := MultiMesh.new()
+	spikes.transform_format = MultiMesh.TRANSFORM_3D
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.0
+	cm.bottom_radius = 0.06
+	cm.height = 0.35
+	cm.radial_segments = 5
+	spikes.mesh = cm
+	spikes.instance_count = brutes.size() * 3
+	for i in brutes.size():
+		var t: Transform3D = brutes[i]
+		for k in 3:
+			var off := Vector3((k - 1) * 0.16, 1.22, -0.12)
+			spikes.set_instance_transform(i * 3 + k, Transform3D(t.basis * Basis(Vector3.RIGHT, -0.5), t.origin + t.basis * off))
+	var smi := MultiMeshInstance3D.new()
+	smi.multimesh = spikes
+	smi.material_override = mat("bone", Color("#cfc6a8"))
+	add_child(smi)
+
+func scatter_grass(count: int) -> void:
+	var n := FastNoiseLite.new()
+	n.seed = 7
+	n.frequency = 0.06
+	var tufts := MultiMesh.new()
+	tufts.transform_format = MultiMesh.TRANSFORM_3D
+	tufts.use_colors = true
+	var pm := PrismMesh.new()
+	pm.size = Vector3(0.25, 0.35, 0.02)
+	tufts.mesh = pm
+	var xs := []
+	var cols := []
+	while xs.size() < count:
+		var p := Vector3(rng.randf_range(-60, 60), 0, rng.randf_range(-60, 60))
+		var r := Vector2(p.x, p.z).length()
+		if r < 7.5 or (abs(p.x - 1.0) < 2.0 and p.z > 0) or (abs(p.z + 1.0) < 1.8 and p.x < 0):
+			continue
+		p.y = noise_h(n, p.x, p.z) - 0.02
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.4))
+		xs.append(Transform3D(b, p + Vector3(0, 0.15, 0)))
+		cols.append(Color("#6a7a38").lerp(Color("#8a8040"), rng.randf()) * (0.8 if r > 22 else 1.0))
+	tufts.instance_count = xs.size()
+	for i in xs.size():
+		tufts.set_instance_transform(i, xs[i])
+		tufts.set_instance_color(i, cols[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = tufts
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 1.0
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	# flowers and pebbles
+	for i in 160:
+		var p := Vector3(rng.randf_range(-20, 20), 0, rng.randf_range(-18, 18))
+		if Vector2(p.x, p.z).length() < 7.5:
+			continue
+		var col: Color = [Color("#d8c860"), Color("#c8c8d8"), Color("#a85a8a")][rng.randi() % 3]
+		sphere(self, 0.06, p + Vector3(0, noise_h(n, p.x, p.z) + 0.12, 0), mat("flower" + str(col), col))
+	for i in 120:
+		var p := Vector3(rng.randf_range(-40, 40), 0, rng.randf_range(-40, 40))
+		sphere(self, rng.randf_range(0.08, 0.18), p + Vector3(0, noise_h(n, p.x, p.z), 0), mat("pebble", Color("#7a766c")), Vector3(1.3, 0.6, 1))
 
 func hearth(pos: Vector3) -> void:
 	var n := node_at(pos, 20)
@@ -190,33 +582,6 @@ func hearth(pos: Vector3) -> void:
 		cyl(n, 0.07, 0.07, 4.2, b + Vector3(0, 2.1, 0), mat("pole", Color("#3a2a1c")), 5)
 		box(n, Vector3(0.9, 1.4, 0.05), b + Vector3(0, 3.3, 0) + Vector3(cos(a), 0, sin(a)) * 0.0, mat("banner", Color("#2f56a8")), Vector3(0, -rad_to_deg(a) + 90, 0))
 
-func tower(pos: Vector3) -> void:
-	var n := node_at(pos, rng.randf() * 90)
-	var st := mat("stone2", Color("#8a8478"))
-	cyl(n, 1.0, 1.3, 4.2, Vector3(0, 2.1, 0), st, 8)
-	cyl(n, 1.4, 1.2, 0.5, Vector3(0, 4.4, 0), mat("timber", Color("#4a3322")), 8)
-	cyl(n, 0.0, 1.7, 1.8, Vector3(0, 5.6, 0), mat("roofblue", Color("#2c3e66")), 8)
-	cyl(n, 0.03, 0.03, 1.2, Vector3(0, 7.0, 0), mat("pole", Color("#3a2a1c")), 4)
-	box(n, Vector3(0.6, 0.35, 0.03), Vector3(0.3, 7.35, 0), mat("banner", Color("#2f56a8")))
-	var l := OmniLight3D.new()
-	l.light_color = Color("#ffa850")
-	l.light_energy = 1.6
-	l.omni_range = 7.0
-	l.position = Vector3(0, 4.8, 0)
-	n.add_child(l)
-
-func wall_segment(a: Vector3, b: Vector3) -> void:
-	var mid := (a + b) * 0.5
-	var len := a.distance_to(b)
-	var n := node_at(mid)
-	n.look_at_from_position(mid, b, Vector3.UP)
-	var m := mat("palisade", Color("#5a4028"))
-	var count := int(len / 0.45)
-	for i in count:
-		var z := -len * 0.5 + (i + 0.5) * len / count
-		var h := 1.8 + rng.randf() * 0.3
-		cyl(n, 0.0, 0.22, 0.4, Vector3(0, h + 0.2, z), m, 5)
-		cyl(n, 0.22, 0.22, h, Vector3(0, h * 0.5, z), m, 5)
 
 func manawell(pos: Vector3) -> void:
 	var n := node_at(pos)
@@ -233,6 +598,7 @@ func manawell(pos: Vector3) -> void:
 	l.position = Vector3(0, 1.5, 0)
 	n.add_child(l)
 
+
 func farm(pos: Vector3, rot: float) -> void:
 	var n := node_at(pos, rot)
 	for i in 6:
@@ -240,78 +606,6 @@ func farm(pos: Vector3, rot: float) -> void:
 	box(n, Vector3(5.4, 0.08, 4.4), Vector3(0, 0.02, 0), mat("soil", Color("#4f3a26")))
 
 # ---------------------------------------------------------------- units
-func soldier(pos: Vector3, rot: float, kind: String) -> void:
-	var n := node_at(pos, rot)
-	var team := mat("team", Color("#2f56a8"))
-	var steel := mat("steel", Color("#9aa0a8"), 0.35)
-	var skin := mat("skin", Color("#c99a78"))
-	var s := 1.0
-	if kind == "paladin":
-		s = 1.25
-		steel = mat("gold", Color("#c9a868"), 0.3)
-	n.scale = Vector3.ONE * s
-	box(n, Vector3(0.22, 0.45, 0.22), Vector3(-0.13, 0.22, 0), mat("leg", Color("#3a3028")))
-	box(n, Vector3(0.22, 0.45, 0.22), Vector3(0.13, 0.22, 0), mat("leg", Color("#3a3028")))
-	box(n, Vector3(0.55, 0.6, 0.35), Vector3(0, 0.75, 0), steel if kind != "archer" else mat("leather", Color("#5a4a30")))
-	box(n, Vector3(0.6, 0.18, 0.4), Vector3(0, 1.0, 0), team)
-	sphere(n, 0.2, Vector3(0, 1.3, 0), skin)
-	match kind:
-		"swordsman", "paladin":
-			sphere(n, 0.22, Vector3(0, 1.36, 0), steel, Vector3(1, 0.8, 1))
-			box(n, Vector3(0.08, 0.6, 0.45), Vector3(-0.38, 0.75, 0.1), team)  # shield
-			box(n, Vector3(0.06, 0.8, 0.06), Vector3(0.36, 0.9, 0.25), steel, Vector3(40, 0, 0))
-		"archer":
-			box(n, Vector3(0.05, 1.0, 0.05), Vector3(-0.35, 0.9, 0.15), mat("bark", Color("#3d2a1c")), Vector3(0, 0, 10))
-			sphere(n, 0.23, Vector3(0, 1.38, -0.03), mat("hood", Color("#3e5230")), Vector3(1, 0.9, 1.1))
-		"mage":
-			cyl(n, 0.25, 0.4, 0.9, Vector3(0, 0.45, 0), mat("robe", Color("#4a3a7a")), 8)
-			cyl(n, 0.0, 0.25, 0.55, Vector3(0, 1.6, 0), mat("robe", Color("#4a3a7a")), 8)
-			cyl(n, 0.03, 0.03, 1.4, Vector3(0.35, 0.8, 0), mat("bark", Color("#3d2a1c")), 4)
-			sphere(n, 0.12, Vector3(0.35, 1.55, 0), mat("orb", Color("#ffcf6a"), 0.2, Color("#ff7a20"), 4.0))
-	# selection ring
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.48
-	tm.outer_radius = 0.55
-	tm.rings = 16
-	ring.mesh = tm
-	ring.position.y = 0.03
-	ring.material_override = mat("sel", Color("#7dff7a"), 1.0, Color("#3aff3a"), 1.5)
-	n.add_child(ring)
-
-func build_horde(center: Vector3, radius: float, count: int, spread: float) -> void:
-	# one MultiMesh per body part keeps thousands of Gloam cheap
-	var parts := [
-		[_mk_box(Vector3(0.45, 0.7, 0.32)), Vector3(0, 0.75, 0), mat("husk", Color("#3e4238"))],
-		[_mk_sphere(0.2), Vector3(0, 1.25, 0.08), mat("huskh", Color("#4c5044"))],
-		[_mk_box(Vector3(0.14, 0.45, 0.14)), Vector3(-0.12, 0.22, 0), mat("huskl", Color("#3a3a30"))],
-		[_mk_box(Vector3(0.14, 0.45, 0.14)), Vector3(0.12, 0.22, 0), mat("huskl", Color("#3a3a30"))],
-		[_mk_box(Vector3(0.1, 0.55, 0.1)), Vector3(-0.3, 0.9, 0.25), mat("husk", Color("#3e4238"))],
-		[_mk_box(Vector3(0.1, 0.55, 0.1)), Vector3(0.3, 0.9, 0.25), mat("husk", Color("#3e4238"))],
-		[_mk_sphere(0.05), Vector3(-0.07, 1.28, 0.26), mat("eye", Color("#b0ff5a"), 0.5, Color("#7aff2a"), 2.5)],
-		[_mk_sphere(0.05), Vector3(0.07, 1.28, 0.26), mat("eye", Color("#b0ff5a"), 0.5, Color("#7aff2a"), 2.5)],
-	]
-	var xforms := []
-	for i in count:
-		var a := rng.randf() * TAU
-		var d := sqrt(rng.randf()) * radius
-		var p := center + Vector3(cos(a) * d * spread, 0, sin(a) * d)
-		var face := atan2(-p.x, -p.z) + rng.randf_range(-0.4, 0.4)
-		var b := Basis(Vector3.UP, face).scaled(Vector3.ONE * rng.randf_range(0.85, 1.2))
-		b = b.rotated(Vector3(cos(face), 0, -sin(face)), rng.randf_range(0.1, 0.35))  # hunched lean
-		xforms.append(Transform3D(b, p))
-	for part in parts:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = part[0]
-		mm.instance_count = count
-		for i in count:
-			var t: Transform3D = xforms[i]
-			mm.set_instance_transform(i, Transform3D(t.basis, t.origin + t.basis * part[1]))
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = part[2]
-		add_child(mmi)
 
 func _mk_box(s: Vector3) -> BoxMesh:
 	var b := BoxMesh.new()
@@ -368,6 +662,16 @@ func _ready() -> void:
 	cottage(Vector3(3, 0, 9), 185)
 	farm(Vector3(-12, 0, -2), 0)
 	farm(Vector3(12, 0, -10), 30)
+	scatter_grass(5000)
+	for lp in [Vector3(2.6, 0, 6), Vector3(-2.2, 0, 12), Vector3(3.6, 0, -2.5), Vector3(-4, 0, -1.6), Vector3(6.6, 0, 13.5)]:
+		lamp_post(lp)
+	var yard := node_at(Vector3(-9, 0, 9))
+	for k in 3:
+		barrel(yard, Vector3(k * 0.6, 0, 0))
+	crate(yard, Vector3(0.3, 0, 0.8), 0.55)
+	crate(yard, Vector3(1.0, 0, 0.9), 0.45)
+	cyl(yard, 0.9, 1.2, 1.1, Vector3(2.4, 0.5, 0.2), mat("hay", Color("#8f7a40")), 9)
+	cyl(yard, 0.0, 0.9, 0.5, Vector3(2.4, 1.3, 0.2), mat("hay", Color("#8f7a40")), 9)
 	# palisade ring with towers
 	var pts := []
 	for i in 14:
