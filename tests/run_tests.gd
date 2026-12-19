@@ -26,6 +26,8 @@ func _init() -> void:
 	test_ranks_goals_difficulty()
 	test_achievements()
 	test_hero()
+	test_fisher()
+	test_noise()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -121,6 +123,54 @@ func test_gloam_walk_around_trees() -> void:
 			hits = true
 			break
 	check(hits, "a Gloam walks around a tree line to reach its prey (ended %.1f tiles away)" % (husk.pos.distance_to(sw.pos) / Defs.T))
+
+
+func test_noise() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	var c := sim.map.center
+	var n0 := sim.colony_noise()
+	var q := sim.place_building("quarry", c.x + 3, c.y + 3, true)
+	check(sim.colony_noise() == n0 + Defs.NOISE.quarry, "a Quarry makes the colony louder")
+	var e := sim.spawn_unit("husk", q.pos + Vector2(4 * Defs.T, 0))
+	e.state = Sim.STATE_IDLE
+	e.home = e.pos
+	sim._update_active(1.0)
+	sim._rebuild_grid()
+	for k in 40:
+		sim._update_noise()
+	check(e.state == Sim.STATE_HUNT, "sleeping Gloam within earshot of a noisy building wake up")
+	var far := sim.spawn_unit("husk", q.pos + Vector2((Defs.noise_radius(4) + 3) * Defs.T, 0))
+	far.state = Sim.STATE_IDLE
+	sim._rebuild_grid()
+	for k in 40:
+		sim._update_noise()
+	check(far.state == Sim.STATE_IDLE, "Gloam out of earshot sleep on")
+
+
+func test_fisher() -> void:
+	var sim := Sim.new()
+	sim.new_game(7, "lakes")
+	var m := sim.map
+	var best := Vector2i(-1, -1)
+	var by := 0
+	for y in range(4, Defs.MH - 4):
+		for x in range(4, Defs.MW - 4):
+			if m.blocked_t(x, y):
+				continue
+			var n := sim.gather_yield("fisher", x, y)
+			if n > by:
+				by = n; best = Vector2i(x, y)
+	check(by > 0, "a shore spot yields food for a Fisher's Hut (+%d)" % by)
+	var food0: int = sim.stats().food
+	var res0: Dictionary = sim.res.duplicate()
+	sim.place_building("fisher", best.x, best.y, true)
+	sim.recompute_gather()
+	check(sim.stats().food == food0 + by, "the hut adds its catch to food")
+	check(sim.gather_yield("fisher", best.x, best.y) < by, "its water tiles can't be fished twice")
+	sim.econ_timer = Defs.ECON_TICK
+	sim._update_economy(0.0)
+	check(not sim.res.has("food"), "fish feed people, they don't pile up as a resource")
 
 
 func test_hero() -> void:

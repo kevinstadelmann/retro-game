@@ -288,6 +288,9 @@ func _build_decorations() -> void:
 						for k in rng.randi_range(1, 3):
 							var p := Vector3(x + rng.randf(), 0.09, y + rng.randf())
 							_push(lists, "tuft", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.3)), p))
+						_ground_detail(lists, rng, x, y, t, wd)
+					elif t == Defs.Terrain.GRASS or t == Defs.Terrain.MEADOW:
+						_ground_detail(lists, rng, x, y, t, wd)
 					elif t == Defs.Terrain.ROCK:
 						var p := Vector3(x + 0.5 + rng.randf_range(-0.2, 0.2), 0, y + 0.5 + rng.randf_range(-0.2, 0.2))
 						var rk: Array = wd.rocks
@@ -304,9 +307,46 @@ func _build_decorations() -> void:
 				mmi.multimesh = mm
 				mmi.visible = false   # shown once any tile of its chunk has been explored
 				mmi.set_meta("chunk", Vector2i(cx, cy))
-				if kind == "tuft":
+				if kind == "tuft" or kind in ["deco_flower0", "deco_flower1", "deco_flower2", "deco_pebbles", "deco_reeds", "deco_bones"]:
 					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				deco_root.add_child(mmi)
+
+
+## Small details on open ground: flowers and bushes in meadows, stumps and logs where the forest
+## starts, reeds along the water, pebbles (and bones in the harsher worlds) on bare ground.
+## Kept sparse, and nothing near the Hearth where you build.
+func _ground_detail(lists: Dictionary, rng: RandomNumberGenerator, x: int, y: int, t: int, wd: Dictionary) -> void:
+	var m := sim.map
+	if Vector2(x, y).distance_to(Vector2(m.center)) < 9:
+		return
+	var near_tree := false
+	var near_water := false
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var nx: int = x + d.x
+		var ny: int = y + d.y
+		if m.in_map(nx, ny):
+			var nt: int = m.terr[ny * MW + nx]
+			near_tree = near_tree or nt == Defs.Terrain.TREE
+			near_water = near_water or nt == Defs.Terrain.WATER
+	var r := rng.randf()
+	var kind := ""
+	var harsh: bool = m.world == "desert" or m.world == "mountain"
+	if near_water and r < 0.45:
+		kind = "deco_reeds" if m.world != "desert" or rng.randf() < 0.5 else "deco_pebbles"
+	elif near_tree and r < 0.12:
+		kind = ("deco_stump" if rng.randf() < 0.55 else "deco_log") if m.world != "mountain" else "deco_pebbles"
+	elif t == Defs.Terrain.MEADOW and r < 0.28:
+		kind = "deco_flower%d" % (rng.randi() % 3)
+	elif t == Defs.Terrain.MEADOW and r < 0.34:
+		kind = "deco_bush"
+	elif t == Defs.Terrain.GRASS and r < 0.07:
+		kind = "deco_pebbles"
+	elif t == Defs.Terrain.GRASS and r < (0.085 if harsh else 0.1):
+		kind = "deco_bones" if harsh else "deco_bush"
+	if kind == "":
+		return
+	var p := Vector3(x + rng.randf_range(0.2, 0.8), 0, y + rng.randf_range(0.2, 0.8))
+	_push(lists, kind, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.2)), p))
 
 
 var _tuft: Mesh

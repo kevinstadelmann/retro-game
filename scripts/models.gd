@@ -625,6 +625,40 @@ func woodcutter(pos: Vector3) -> void:
 	cyl(n, 0.22, 0.26, 0.25, Vector3(-0.9, 0.12, 1.05), logm, 8)  # stump
 
 
+## A fisher's hut on stilts with drying nets, a rowing boat and a fish rack.
+func fisher(pos: Vector3) -> void:
+	var n := node_at(pos, -20)
+	var timber := mat("timber", Color("#4a3322"))
+	var plank := mat("plank", Color("#6a5034"))
+	var net := mat("net", Color("#8a8070"))
+	box(n, Vector3(1.9, 0.12, 1.6), Vector3(0, 0.45, 0), mat("deck", Color("#7a5a38")))   # deck
+	for x in [-0.85, 0.85]:
+		for z in [-0.7, 0.7]:
+			box(n, Vector3(0.12, 0.6, 0.12), Vector3(x, 0.2, z), timber)
+	box(n, Vector3(1.3, 0.9, 1.1), Vector3(-0.2, 0.96, -0.1), plank)
+	prism_roof(n, 1.7, 1.5, 0.7, Vector3(-0.2, 1.75, -0.1), mat("thatch", Color("#6e5430")), 90)
+	box(n, Vector3(0.4, 0.6, 0.05), Vector3(-0.2, 0.82, 0.46), mat("door", Color("#3a2618")))
+	box(n, Vector3(0.26, 0.24, 0.05), Vector3(0.3, 1.05, 0.46), mat("window", Color("#ffb24a"), 0.5, Color("#ff9a30"), 1.5))
+	# drying net between two poles
+	for z in [-0.6, 0.6]:
+		box(n, Vector3(0.06, 1.2, 0.06), Vector3(0.85, 1.05, z), timber)
+	box(n, Vector3(0.03, 0.7, 1.15), Vector3(0.85, 1.2, 0), net)
+	# fish rack
+	box(n, Vector3(0.5, 0.04, 0.04), Vector3(0.55, 1.45, 0.75), timber)
+	for k in 3:
+		box(n, Vector3(0.06, 0.18, 0.04), Vector3(0.4 + k * 0.15, 1.33, 0.75), mat("fish", Color("#9aa8b0"), 0.4))
+	# a small rowing boat pulled up beside it
+	var boat := Node3D.new()
+	boat.position = Vector3(-0.3, 0.12, 1.25)
+	boat.rotation_degrees.y = 75
+	n.add_child(boat)
+	box(boat, Vector3(1.1, 0.18, 0.42), Vector3(0, 0, 0), mat("boat", Color("#5a3e26")))
+	box(boat, Vector3(0.9, 0.06, 0.3), Vector3(0, 0.1, 0), mat("boatin", Color("#3a2818")))
+	box(boat, Vector3(0.05, 0.04, 0.9), Vector3(0.1, 0.16, 0), timber, Vector3(0, 20, 0))   # oar
+	# a basket of the catch
+	cyl(n, 0.18, 0.14, 0.2, Vector3(0.45, 0.6, -0.45), mat("basket", Color("#8a6a3a")), 8)
+
+
 func quarry(pos: Vector3) -> void:
 	var n := node_at(pos, 10)
 	var rockm := mat("rock", Color("#6d6a63"))
@@ -829,6 +863,65 @@ func deadbush() -> void:
 	sphere(n, 0.3, Vector3(0, 0.1, 0), mat("sandrock", Color("#a8865a")), Vector3(1.2, 0.4, 1))
 
 
+## Small ground details, built at tile scale (1 unit = 1 tile): flowers, bushes, stumps,
+## fallen logs, pebbles and reeds. Kept to a handful of primitives each.
+func deco(kind: String) -> void:
+	var n := node_at(Vector3.ZERO)
+	var stem := mat("stem", Color("#4a6a2a"))
+	var bark := mat("bark", Color("#3d2a1c"))
+	var wood := mat("cutwood", Color("#b08a5a"))
+	match kind:
+		"deco_flower0", "deco_flower1", "deco_flower2":
+			var cols := [Color("#e8e4d8"), Color("#f0c040"), Color("#a070d0")]
+			var pet := mat("petal" + kind.right(1), cols[int(kind.right(1))], 0.6)
+			for k in 5:   # a little clump
+				var p := Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))
+				var h := rng.randf_range(0.12, 0.2)
+				box(n, Vector3(0.018, h, 0.018), p + Vector3(0, h / 2, 0), stem)
+				sphere(n, 0.05, p + Vector3(0, h, 0), pet, Vector3(1, 0.55, 1))
+		"deco_bush":
+			var leaf := mat("bushleaf", Color("#3c5a26"))
+			var leaf2 := mat("bushleaf2", Color("#4e6e30"))
+			sphere(n, 0.2, Vector3(0, 0.12, 0), leaf, Vector3(1.2, 0.8, 1.1))
+			sphere(n, 0.14, Vector3(0.14, 0.1, 0.06), leaf2)
+			sphere(n, 0.13, Vector3(-0.12, 0.09, -0.05), leaf2)
+			if rng.randf() < 0.5:   # berries
+				for k in 4:
+					sphere(n, 0.022, Vector3(rng.randf_range(-0.15, 0.15), rng.randf_range(0.12, 0.24), rng.randf_range(0.05, 0.18)), mat("berry", Color("#a02a2a"), 0.4))
+		"deco_stump":
+			cyl(n, 0.1, 0.12, 0.14, Vector3(0, 0.07, 0), bark, 7)
+			cyl(n, 0.095, 0.095, 0.01, Vector3(0, 0.145, 0), wood, 7)
+			for k in 3:   # roots
+				var a := k * TAU / 3.0 + 0.4
+				box(n, Vector3(0.16, 0.04, 0.05), Vector3(cos(a) * 0.12, 0.02, sin(a) * 0.12), bark, Vector3(0, -rad_to_deg(a), 0))
+		"deco_log":
+			var lg := cyl(n, 0.07, 0.08, 0.7, Vector3(0, 0.07, 0), bark, 7)
+			lg.rotation_degrees = Vector3(0, 0, 90)
+			var e1 := cyl(n, 0.068, 0.068, 0.01, Vector3(0.355, 0.07, 0), wood, 7)
+			e1.rotation_degrees = Vector3(0, 0, 90)
+			box(n, Vector3(0.05, 0.12, 0.04), Vector3(-0.1, 0.16, 0.02), bark, Vector3(0, 0, -30))   # broken branch
+			sphere(n, 0.05, Vector3(0.12, 0.13, 0.03), mat("moss", Color("#4d5a30")), Vector3(1.4, 0.5, 1))
+		"deco_pebbles":
+			var pm := mat("pebble", Color("#7a766c"))
+			var pm2 := mat("pebble2", Color("#5e5a52"))
+			for k in rng.randi_range(3, 5):
+				sphere(n, rng.randf_range(0.045, 0.1), Vector3(rng.randf_range(-0.25, 0.25), 0.01, rng.randf_range(-0.25, 0.25)), pm if k % 2 else pm2, Vector3(1.3, 0.55, 1))
+		"deco_reeds":
+			var reed := mat("reed", Color("#6a7a3a"))
+			var cat := mat("cattail", Color("#5a3a22"))
+			for k in 7:
+				var p := Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))
+				var h := rng.randf_range(0.25, 0.45)
+				box(n, Vector3(0.015, h, 0.015), p + Vector3(0, h / 2, 0), reed, Vector3(rng.randf_range(-12, 12), 0, rng.randf_range(-12, 12)))
+				if k % 3 == 0:
+					cyl(n, 0.022, 0.022, 0.08, p + Vector3(0, h, 0), cat, 5)
+		"deco_bones":   # bleached remains in the wilds (desert and cave)
+			var bone := mat("bone", Color("#cfc6a8"))
+			box(n, Vector3(0.3, 0.03, 0.03), Vector3(0, 0.02, 0), bone, Vector3(0, 30, 0))
+			box(n, Vector3(0.22, 0.03, 0.03), Vector3(0.05, 0.02, 0.08), bone, Vector3(0, -50, 0))
+			sphere(n, 0.06, Vector3(-0.14, 0.04, -0.06), bone, Vector3(1, 0.8, 1.2))
+
+
 func mesa(kind: int) -> void:
 	var n := node_at(Vector3.ZERO)
 	var a := mat("mesa_a", Color("#a8603a"))
@@ -897,7 +990,7 @@ func willow(kind: int) -> void:
 
 ## World size of each kind: buildings fit their footprint, units are small next to them.
 const SCALE := {
-	"hearth": 0.5, "cottage": 0.62, "farm": 0.42, "woodcut": 0.36, "quarry": 0.38, "manawell": 0.45,
+	"hearth": 0.5, "cottage": 0.62, "farm": 0.42, "woodcut": 0.36, "fisher": 0.4, "quarry": 0.38, "manawell": 0.45,
 	"lantern": 0.6, "tower": 0.4, "barracks": 0.5, "sanctum": 0.36, "lorehall": 0.48,
 	"swordsman": 0.6, "paladin": 0.6, "archer": 0.6, "mage": 0.6, "cleric": 0.6, "warden": 0.6,
 	"husk": 0.55, "skitter": 0.55, "brute": 0.55, "nest": 0.62,
@@ -920,6 +1013,7 @@ func _build(kind: String) -> void:
 			scarecrow(Vector3(1.6, 0, 1.4))
 		"woodcut": woodcutter(Vector3.ZERO)
 		"quarry": quarry(Vector3.ZERO)
+		"fisher": fisher(Vector3.ZERO)
 		"manawell": manawell(Vector3.ZERO)
 		"lantern":
 			var n := node_at(Vector3.ZERO)
@@ -952,6 +1046,8 @@ func _build(kind: String) -> void:
 				willow(int(kind.substr(6)))
 			elif kind.begins_with("tree"):
 				tree_kind(int(kind.substr(4)))
+			elif kind.begins_with("deco_"):
+				deco(kind)
 			elif kind.begins_with("rock"):
 				rock(Vector3.ZERO, 0.8 + int(kind.substr(4)) * 0.35)
 

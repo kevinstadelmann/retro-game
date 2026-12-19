@@ -344,6 +344,8 @@ func _claimable(d: Dictionary, tx: int, ty: int) -> Array:
 func _yield_of(d: Dictionary, tiles: int) -> int:
 	if d.has("field"):
 		return mini(10, int(round(tiles * 10.0 / 16.0)))
+	if d.res == "food":   # fisher: food from water tiles
+		return mini(5, int(tiles / 3.0))
 	return mini(6, int(tiles / 2.5))
 
 
@@ -383,7 +385,7 @@ func stats() -> Dictionary:
 		s.workers += b.d.get("workers", 0)
 		s.used += b.d.get("need_workers", 0)
 		s.food += b.d.get("food", 0)
-		if b.d.has("field"):
+		if b.d.has("field") or b.d.get("res", "") == "food":
 			s.food += b.yield_amt
 		s.eat += b.d.get("need_food", 0)
 		s.pop += b.d.get("pop", 0)
@@ -1034,7 +1036,22 @@ func shoot(from: Vector2, to, dmg: float, col: Color, splash := 0.0, src = null)
 		"dur": maxf(0.08, from.distance_to(tp) / (220.0 if splash > 0 else 420.0)),
 		"col": col, "target": to, "dmg": dmg, "splash": splash, "src": src})
 	_sfx("fire" if splash > 0 else "shot")
-	wake_gloam(from)
+	wake_gloam(from, (12.0 if splash > 0 else 9.0) * T)   # fire magic is the loudest thing on the field
+
+
+func colony_noise() -> int:
+	var n := 0
+	for b in buildings:
+		n += Defs.NOISE.get(b.type, 0)
+	return n
+
+
+## Busy buildings draw the Gloam: now and then the sleepers within earshot wake and come to look.
+func _update_noise() -> void:
+	for b in buildings:
+		var n: int = Defs.NOISE.get(b.type, 0)
+		if n > 0 and rng.randf() < n * 0.1:
+			wake_gloam(b.pos, Defs.noise_radius(n) * T, 0)
 
 
 ## Fighting is loud: idle Gloam nearby come to investigate, and each pack that wakes
@@ -1202,11 +1219,12 @@ func _update_economy(dt: float) -> void:
 		return
 	econ_timer -= Defs.ECON_TICK
 	_update_objectives()
+	_update_noise()
 	max_pop = maxi(max_pop, stats().pop)
 	for b in buildings:
 		res.gold += b.d.get("gold", 0)
 		res.mana += b.d.get("mana", 0)
-		if b.d.has("gather"):
+		if b.d.has("gather") and b.d.res != "food":
 			res[b.d.res] += b.yield_amt
 	res.wood += 1  # the hearth crew always scavenges a little
 

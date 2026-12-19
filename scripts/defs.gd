@@ -53,6 +53,13 @@ const HERO_REVIVE := 40.0
 const BURST := {"mana": 25, "cd": 18.0, "radius": 3.5 * T, "dmg": 50, "dmg_lvl": 12}
 const RALLY := {"mana": 40, "cd": 45.0, "radius": 6 * T, "heal": 0.4, "buff": 8.0, "dmg": 1.3, "level": 3}
 
+## Noise: busy buildings draw the Gloam. Each economy tick a building of noise n has an n x 10%
+## chance to wake every sleeping Gloam within noise_radius(n) tiles, and they come to look.
+const NOISE := {"cottage": 1, "farm": 1, "fisher": 1, "woodcut": 3, "quarry": 4, "barracks": 3, "lorehall": 2,
+	"tower": 2, "manawell": 2, "sanctum": 3}
+static func noise_radius(n: int) -> float:
+	return 3.0 + 2.0 * n
+
 const NEST_COUNT := 22           # nests scattered through the wilds
 const NEST_BROOD := 36           # most defenders one nest can spit out
 const NEST_LOOT := {"gold": 90, "wood": 60, "stone": 30, "mana": 25}   # base payout, grows with distance
@@ -72,6 +79,9 @@ const BUILDINGS := {
 	"woodcut": {"name": "Woodcutter", "key": "3", "w": 1, "h": 1, "hp": 150, "cost": {"wood": 8, "gold": 20},
 		"need_workers": 1, "gather": Terrain.TREE, "res": "wood", "vision": 4,
 		"desc": "Cuts nearby trees (radius 3) for wood."},
+	"fisher": {"name": "Fisher's Hut", "key": "B", "w": 1, "h": 1, "hp": 140, "cost": {"wood": 12, "gold": 15},
+		"need_workers": 1, "gather": Terrain.WATER, "res": "food", "vision": 4,
+		"desc": "Fishes nearby water (radius 3) for food. Build it on the shore."},
 	"quarry": {"name": "Quarry", "key": "4", "w": 1, "h": 1, "hp": 150, "cost": {"wood": 20, "gold": 30},
 		"need_workers": 2, "gather": Terrain.ROCK, "res": "stone", "vision": 4,
 		"desc": "Breaks nearby rock (radius 3) for stone."},
@@ -96,7 +106,7 @@ const BUILDINGS := {
 		"cost": {"wood": 30, "stone": 20, "gold": 80, "mana": 20}, "need_workers": 2, "vision": 5,
 		"trains": ["mage", "cleric"], "desc": "Trains Mages and Clerics. Needs 2 workers."},
 }
-const BUILD_ORDER := ["cottage", "farm", "woodcut", "quarry", "lantern", "palisade", "barracks", "lorehall", "stonewall", "tower", "manawell", "sanctum"]
+const BUILD_ORDER := ["cottage", "farm", "fisher", "woodcut", "quarry", "lantern", "palisade", "barracks", "lorehall", "stonewall", "tower", "manawell", "sanctum"]
 
 const UNITS := {
 	# the hero: one per game, levels up from kills nearby, revives at the Hearth when slain
@@ -126,16 +136,28 @@ const UNITS := {
 
 ## Worlds: map generation thresholds (higher = rarer) and the look of each place.
 const WORLDS := {
-	"vale": {"name": "Emberhold Vale", "desc": "Pine forests, meadows and a slow river. The classic start.",
+	"vale": {"name": "Emberhold Vale", "lore": "The river valley where your caravan first made camp. Pine woods and wildflower meadows roll down to a slow, cold river. The Gloam here are many but slow to organise: the best place to learn to hold the light.",
+		"traits": [["Wood", 3], ["Stone", 2], ["Fertile grass", 2], ["Open space", 3]], "threat": "Gloam packs in every forest. Hordes march on open trails.",
+		"tip": "Farm the meadows near the Hearth and wall the trails early.",
+		"desc": "Pine forests, meadows and a slow river. The classic start.",
 		"water": 0.38, "rock": 0.42, "forest": 0.22, "meadow": 0.05, "meadow_by_water": 0, "cave": false,
 		"trees": ["tree0", "tree1", "tree2", "tree3", "tree4"], "far_tree": "tree5", "rocks": ["rock0", "rock1", "rock2"]},
-	"desert": {"name": "Sunscar Desert", "desc": "Sand, red mesas and rare oases. Wood and fertile ground are scarce.",
+	"desert": {"name": "Sunscar Desert", "lore": "A sea of red sand broken by sun-cracked mesas. Water is rare, and every oasis is ringed with the only green for miles. The Gloam bake in the shade of the rocks by day and march when the heat breaks.",
+		"traits": [["Wood", 1], ["Stone", 3], ["Fertile grass", 1], ["Open space", 3]], "threat": "Wide open sands: hordes can come from anywhere, fast.",
+		"tip": "Claim an oasis for your farms; trade stone for walls, not wood.",
+		"desc": "Sand, red mesas and rare oases. Wood and fertile ground are scarce.",
 		"water": 0.5, "rock": 0.3, "forest": 0.38, "meadow": 0.55, "meadow_by_water": 4, "cave": false,
 		"trees": ["palm0", "palm1", "cactus0", "cactus1"], "far_tree": "deadbush", "rocks": ["mesa0", "mesa1", "mesa2"]},
-	"mountain": {"name": "Deepforge Hollow", "desc": "A vast cavern inside a mountain. Stone everywhere, glowing mushroom groves, dark pools.",
+	"mountain": {"name": "Deepforge Hollow", "lore": "A cavern so vast its roof is lost in the dark. Glowing mushroom groves and crystal spires light the way between black pools. Stone is everywhere, but the tunnels funnel the Gloam straight at you.",
+		"traits": [["Wood", 2], ["Stone", 3], ["Fertile grass", 1], ["Open space", 1]], "threat": "Narrow tunnels: fewer paths in, but the hordes arrive packed tight.",
+		"tip": "Choke the tunnels with stone walls and towers; Mages love tight crowds.",
+		"desc": "A vast cavern inside a mountain. Stone everywhere, glowing mushroom groves, dark pools.",
 		"water": 0.45, "rock": 0.2, "forest": 0.28, "meadow": 0.2, "meadow_by_water": 0, "cave": true,
 		"trees": ["shroom0", "shroom1", "shroom0", "crystal"], "far_tree": "crystal", "rocks": ["stalag0", "stalag1", "stalag2"]},
-	"lakes": {"name": "Mirrormere Lakes", "desc": "Wide lakes and islands joined by narrow land bridges. Lush, but the Gloam come along the shores.",
+	"lakes": {"name": "Mirrormere Lakes", "lore": "Mirror-still lakes and green islands joined by narrow land bridges. The soil is the richest anywhere, but the water cuts the land apart and the Gloam creep along every shore.",
+		"traits": [["Wood", 3], ["Stone", 1], ["Fertile grass", 3], ["Open space", 1]], "threat": "Hordes follow the shores and arrive from unexpected sides.",
+		"tip": "Hold the land bridges. Food is easy here; stone is not.",
+		"desc": "Wide lakes and islands joined by narrow land bridges. Lush, but the Gloam come along the shores.",
 		"water": 0.1, "rock": 0.5, "forest": 0.26, "meadow": -0.15, "meadow_by_water": 0, "cave": false,
 		"trees": ["willow0", "willow1", "tree3", "tree1"], "far_tree": "willow1", "rocks": ["rock0", "rock1", "rock2"]},
 }

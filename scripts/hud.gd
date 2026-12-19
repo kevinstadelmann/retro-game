@@ -109,7 +109,7 @@ func _ready() -> void:
 		b.custom_minimum_size = Vector2(60, 58)
 		b.text = "%s %s\n%s" % [d.key, d.name, _cost_str(d.cost)]
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.custom_minimum_size = Vector2(66, 66)
+		b.custom_minimum_size = Vector2(60, 66)
 		b.tooltip_text = d.desc + ("\nNeeds the %s." % Defs.AGE_NAMES[d.age] if d.get("age", 1) > 1 else "")
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func(): build_pressed.emit(t))
@@ -150,7 +150,7 @@ func _ready() -> void:
 
 	# title / end overlay
 	overlay = ColorRect.new()
-	overlay.color = Color(0.03, 0.02, 0.05, 0.78)
+	overlay.color = Color(0.03, 0.02, 0.05, 0.7)
 	root.add_child(overlay)
 	var ov := VBoxContainer.new()
 	panels["overlay_box"] = ov
@@ -167,25 +167,13 @@ func _ready() -> void:
 	overlay_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	world_row = HBoxContainer.new()
 	world_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	world_row.add_theme_constant_override("separation", 10)
+	world_row.add_theme_constant_override("separation", 12)
 	ov.add_child(world_row)
 	for id in Defs.WORLD_ORDER:
-		var wd: Dictionary = Defs.WORLDS[id]
-		var b := Button.new()
-		b.text = wd.name
-		b.tooltip_text = wd.desc
-		b.toggle_mode = true
-		b.button_pressed = id == "vale"
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(170, 52)
-		b.pressed.connect(func():
-			for c in world_row.get_children():
-				c.button_pressed = c == b
-			world_desc.text = wd.desc
-			world_selected.emit(id))
-		world_row.add_child(b)
-	world_desc = _label(ov, 16, Color("#b9a888"))
-	world_desc.text = Defs.WORLDS.vale.desc
+		world_row.add_child(_world_card(id))
+	world_info = _world_info_panel(ov)
+	world_desc = _label(ov, 20, Color("#d8c8a4"))
+	world_desc.text = ""
 	diff_row = HBoxContainer.new()
 	diff_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	diff_row.add_theme_constant_override("separation", 8)
@@ -210,6 +198,7 @@ func _ready() -> void:
 	end_play = end_row.get_child(0)
 	menu_box = VBoxContainer.new()
 	menu_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	menu_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	menu_box.add_theme_constant_override("separation", 10)
 	ov.add_child(menu_box)
 	_build_settings(root)
@@ -325,7 +314,7 @@ func _big_button(text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(240, 46)
+	b.custom_minimum_size = Vector2(300, 48)
 	b.add_theme_font_override("font", title_font)
 	b.add_theme_font_size_override("font_size", 20)
 	b.pressed.connect(cb)
@@ -338,7 +327,8 @@ func _show_page(p: String) -> void:
 	overlay.visible = true
 	overlay_body.visible = p != "menu" and p != "pause"
 	world_row.visible = p == "play"
-	world_desc.visible = p == "play"
+	world_desc.visible = p == "menu"
+	world_info.visible = p == "play"
 	diff_row.visible = p == "play"
 	play_row.visible = p == "play"
 	end_row.visible = p == "end"
@@ -356,6 +346,7 @@ func _show_page(p: String) -> void:
 			["Quit", func(): quit_pressed.emit()]]
 	for it in items:
 		menu_box.add_child(_big_button(it[0], it[1]))
+	_set_game_hud(p == "pause")
 	call_deferred("_layout")
 
 
@@ -365,13 +356,14 @@ func show_pause() -> void:
 	_show_page("pause")
 
 
-const STORY := "The Gloam came up out of the salt marshes and swallowed the river towns. Your caravan carries the last Ember-Hearth. Light it, raise a stockade, and gather an order of swordsmen, paladins, archers, mages and clerics. Every few minutes the Gloam marches on the light. When the Gloamtide rolls in, everything left out there comes at once.\n\nBuild only inside the hearth's warm glow (Lanterns spread it). Cottages house colonists who pay taxes and staff your work-sheds. Farms on fertile grass feed them. Research at a Lorehall to reach the Age of Stone and then the Age of Arcana, where magic awaits. Gloam Nests glow green in the wilds: raze them for plunder, but they spit out defenders while you attack. If the Gloam breaks into a Cottage, the people inside rise as more of it. Survive to unlock the next world."
+const STORY := "The Gloam came up out of the salt marshes and swallowed the river towns. Your caravan carries the last Ember-Hearth. Light it, raise a stockade, and gather an order of swordsmen, paladins, archers, mages and clerics. Every few minutes the Gloam marches on the light. When the Gloamtide rolls in, everything left out there comes at once.\n\nBuild only inside the hearth's warm glow (Lanterns spread it). Cottages house colonists who pay taxes and staff your work-sheds. Farms on fertile grass and Fisher's Huts by the water feed them. Busy buildings and fighting make noise that draws the Gloam. Research at a Lorehall to reach the Age of Stone and then the Age of Arcana, where magic awaits. Gloam Nests glow green in the wilds: raze them for plunder, but they spit out defenders while you attack. If the Gloam breaks into a Cottage, the people inside rise as more of it. Survive to unlock the next world."
 
 
 func show_play() -> void:
 	overlay_title.text = "Choose your land"
-	overlay_body.text = STORY
+	overlay_body.text = "Light the last Ember-Hearth and hold it until the Gloamtide breaks. Survive a land to open the next."
 	_show_page("play")
+	_show_world_info(world_pick)
 
 
 func show_title() -> void:
@@ -380,6 +372,7 @@ func show_title() -> void:
 	_show_page("menu")
 	overlay_go.text = "%d / %d achievement points" % [Achievements.points(unlocked_ach), Achievements.total_points()]
 	overlay_title.text = "Emberhold"
+	world_desc.text = "Hold the last light against the endless Gloam"
 
 
 const MARK_NAMES := ["Survive the Gloamtide", "Lose no Cottage", "Reach the Age of Arcana"]
@@ -421,6 +414,18 @@ func _next_wave_text() -> String:
 
 func hide_overlay() -> void:
 	overlay.visible = false
+	_set_game_hud(true)
+
+
+const GAME_PANELS := ["top", "clock", "help", "goal", "bar", "info", "mini", "hero", "menu_btn"]
+
+
+## The in-game panels hide behind the main menu, world picker and end screen (not the pause menu).
+func _set_game_hud(on: bool) -> void:
+	for k in GAME_PANELS:
+		if panels.has(k):
+			panels[k].visible = on
+	log_box.visible = on
 
 
 # ---------------------------------------------------------------- messages
@@ -463,9 +468,9 @@ func refresh() -> void:
 	var r := sim.res
 	var free_w: int = s.workers - s.used
 	var free_f: int = s.food - s.eat
-	top.text = "Gold [color=#ffcf6a]%d[/color]   Wood [color=#ffcf6a]%d[/color]   Stone [color=#ffcf6a]%d[/color]   Mana [color=#b98cff]%d[/color]   Colonists [color=#ffcf6a]%d[/color]   Workers [color=%s]%d/%d[/color]   Food [color=%s]%d/%d[/color]" % [
+	top.text = "Gold [color=#ffcf6a]%d[/color]   Wood [color=#ffcf6a]%d[/color]   Stone [color=#ffcf6a]%d[/color]   Mana [color=#b98cff]%d[/color]   Colonists [color=#ffcf6a]%d[/color]   Workers [color=%s]%d/%d[/color]   Food [color=%s]%d/%d[/color]   Noise [color=%s]%d[/color]" % [
 		r.gold, r.wood, r.stone, int(r.mana), s.pop, "#ff6a5a" if free_w <= 0 else "#ffcf6a", free_w, s.workers,
-		"#ff6a5a" if free_f <= 0 else "#ffcf6a", free_f, s.food]
+		"#ff6a5a" if free_f <= 0 else "#ffcf6a", free_f, s.food, _noise_col(sim.colony_noise()), sim.colony_noise()]
 	var ct := "[right]%s · Day %d · %s%s\n" % [Defs.AGE_NAMES[sim.age], 1 + int(sim.game_time / 120), _fmt(sim.game_time), (" · x%d" % main.speed) if main.speed > 1 else ""]
 	if sim.wave_idx < Defs.WAVES.size():
 		var w: Dictionary = Defs.WAVES[sim.wave_idx]
@@ -496,6 +501,9 @@ func _refresh_hero() -> void:
 		hero_text.text = ""
 		return
 	var k := func(a): return Keybinds.key_name(Keybinds.key_of(a))
+	if not h.alive and sim.hero_dead_t <= 0.0:
+		hero_text.text = "[color=#ffcf6a][b]Ember Warden[/b][/color]  Lv %d" % sim.hero_lvl
+		return
 	if not h.alive:
 		hero_text.text = "[color=#ffcf6a][b]Ember Warden[/b][/color]  Lv %d\n[color=#ff6a5a]Fallen. Rises in %d s[/color]" % [sim.hero_lvl, ceili(sim.hero_dead_t)]
 		return
@@ -508,8 +516,12 @@ func _refresh_hero() -> void:
 		ab.call("burst", "hero_burst", "Burst"), ab.call("rally", "hero_rally", "Rally")]
 
 
+static func _noise_col(n: int) -> String:
+	return "#9dd06a" if n < 12 else ("#ffcf6a" if n < 28 else "#ff6a5a")
+
+
 func _refresh_goal() -> void:
-	if sim.objective >= Defs.OBJECTIVES.size():
+	if sim.objective >= Defs.OBJECTIVES.size() or (overlay.visible and page != "pause"):
 		panels.goal.visible = false
 		return
 	panels.goal.visible = true
@@ -526,10 +538,17 @@ func _refresh_info() -> void:
 		var d: Dictionary = Defs.BUILDINGS[main.placing]
 		var why := sim.why_not(main.placing)
 		html = "[color=#ffcf6a][b]%s[/b][/color]\n%s\n[i]%s[/i]" % [d.name, d.desc, why if why != "" else "Click inside the warm glow."]
+		var nz: int = Defs.NOISE.get(main.placing, 0)
+		if nz > 0:
+			html += "\n[color=#ff8a6a]Noise %d: draws Gloam from %d tiles[/color]" % [nz, int(Defs.noise_radius(nz))]
 	elif sel.size() == 1 and sel[0] is Sim.Building:
 		var b: Sim.Building = sel[0]
 		html = "[color=#ffcf6a][b]%s[/b][/color]\nHP %d/%d\n%s" % [b.d.name, ceili(b.hp), b.max_hp, b.d.desc]
-		if b.d.has("gather"):
+		if Defs.NOISE.get(b.type, 0) > 0:
+			html += "\n[color=#ff8a6a]Noise %d[/color]" % Defs.NOISE[b.type]
+		if b.d.has("gather") and b.d.res == "food":
+			html += "\nFeeds +%d food (from the water around it)" % b.yield_amt
+		elif b.d.has("gather"):
 			html += "\nYield +%d %s / %ds" % [b.yield_amt, b.d.res, int(Defs.ECON_TICK)]
 		if b.d.has("field"):
 			html += "\nFeeds +%d food (from its fertile grass)" % b.yield_amt
@@ -666,6 +685,12 @@ var help: RichTextLabel
 var goal: RichTextLabel
 var diff_row: HBoxContainer
 var hero_text: RichTextLabel
+var world_info: PanelContainer
+var wi_name: Label
+var wi_lore: Label
+var wi_traits: HBoxContainer
+var wi_threat: RichTextLabel
+var world_pick := "vale"
 
 
 ## The help box always lists the keys as currently bound.
@@ -817,31 +842,146 @@ func set_settings(s: Dictionary) -> void:
 	grid_check.set_pressed_no_signal(s.get("always_grid", false))
 	set_worlds_unlocked(int(s.get("worlds_unlocked", 1)))
 	select_difficulty(s.get("difficulty", "normal"))
+	_refresh_keys()
 
 
-## Worlds open one by one: a locked one says which world to win first.
+## A world card: picture, name, and your marks and best score; locked worlds are dimmed.
+func _world_card(id: String) -> Button:
+	var wd: Dictionary = Defs.WORLDS[id]
+	var b := Button.new()
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(232, 196)
+	b.set_meta("world", id)
+	var v := VBoxContainer.new()
+	v.name = "v"
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.position = Vector2(8, 8)
+	v.add_theme_constant_override("separation", 3)
+	b.add_child(v)
+	var pic := TextureRect.new()
+	pic.texture = load("res://art/worlds/%s.jpg" % id)
+	pic.custom_minimum_size = Vector2(216, 122)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.name = "pic"
+	v.add_child(pic)
+	var nm := Label.new()
+	nm.name = "name"
+	nm.text = wd.name
+	nm.add_theme_font_override("font", title_font)
+	nm.add_theme_font_size_override("font_size", 16)
+	nm.add_theme_color_override("font_color", GOLD)
+	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(nm)
+	var st := Label.new()
+	st.name = "stats"
+	st.add_theme_font_size_override("font_size", 13)
+	st.add_theme_color_override("font_color", Color("#b9a888"))
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(st)
+	b.pressed.connect(func():
+		select_world(id)
+		world_selected.emit(id))
+	b.mouse_entered.connect(func(): _show_world_info(id))
+	b.mouse_exited.connect(func(): _show_world_info(world_pick))
+	return b
+
+
+## The panel under the cards: story, resource ratings, threat and a tip for one world.
+func _world_info_panel(parent: Control) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _box(Color(0.07, 0.06, 0.05, 0.9), Color("#5a4a36")))
+	p.custom_minimum_size = Vector2(964, 0)
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	parent.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	p.add_child(v)
+	wi_name = Label.new()
+	wi_name.add_theme_font_override("font", title_font)
+	wi_name.add_theme_font_size_override("font_size", 24)
+	wi_name.add_theme_color_override("font_color", GOLD)
+	v.add_child(wi_name)
+	wi_lore = Label.new()
+	wi_lore.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	wi_lore.custom_minimum_size = Vector2(940, 0)
+	wi_lore.add_theme_font_size_override("font_size", 16)
+	wi_lore.add_theme_color_override("font_color", Color("#e6d6b4"))
+	v.add_child(wi_lore)
+	wi_traits = HBoxContainer.new()
+	wi_traits.add_theme_constant_override("separation", 26)
+	v.add_child(wi_traits)
+	wi_threat = RichTextLabel.new()
+	wi_threat.bbcode_enabled = true
+	wi_threat.fit_content = true
+	wi_threat.scroll_active = false
+	wi_threat.custom_minimum_size = Vector2(940, 0)
+	wi_threat.add_theme_font_size_override("normal_font_size", 15)
+	v.add_child(wi_threat)
+	return p
+
+
+func _show_world_info(id: String) -> void:
+	if wi_name == null:
+		return
+	var wd: Dictionary = Defs.WORLDS[id]
+	var idx := Defs.WORLD_ORDER.find(id)
+	var open := idx < int(main.settings.get("worlds_unlocked", 1)) if main else idx == 0
+	wi_name.text = wd.name + ("" if open else "   (locked)")
+	wi_lore.text = wd.lore
+	for c in wi_traits.get_children():
+		c.queue_free()
+	for tr in wd.traits:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 4)
+		var l := Label.new()
+		l.text = tr[0] + "  "
+		l.add_theme_font_size_override("font_size", 14)
+		l.add_theme_color_override("font_color", Color("#b9a888"))
+		h.add_child(l)
+		for k in 3:
+			var pip := Panel.new()
+			pip.custom_minimum_size = Vector2(14, 10)
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color("#ffb050") if k < tr[1] else Color(0.18, 0.15, 0.12)
+			sb.set_corner_radius_all(3)
+			pip.add_theme_stylebox_override("panel", sb)
+			pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(pip)
+		wi_traits.add_child(h)
+	var unlock := ""
+	if not open:
+		unlock = "\n[color=#ff8a6a]Survive the Gloamtide in %s to unlock.[/color]" % Defs.WORLDS[Defs.WORLD_ORDER[idx - 1]].name
+	wi_threat.text = "[color=#ff8a6a]Threat:[/color] [color=#e6d6b4]%s[/color]\n[color=#9dd06a]Tip:[/color] [color=#e6d6b4]%s[/color]%s" % [wd.threat, wd.tip, unlock]
+
+
+## Worlds open one by one: locked cards are dimmed and can't be picked.
 func set_worlds_unlocked(n: int) -> void:
-	var btns := world_row.get_children()
-	for k in btns.size():
-		var id: String = Defs.WORLD_ORDER[k]
-		var wd: Dictionary = Defs.WORLDS[id]
+	for b in world_row.get_children():
+		var id: String = b.get_meta("world")
+		var k := Defs.WORLD_ORDER.find(id)
 		var open := k < n
-		btns[k].disabled = not open
 		var rec: Dictionary = main.settings.records.get(id, {}) if main else {}
 		var marks: int = rec.get("marks", []).count(true)
-		btns[k].text = ("%s\n%d/3 marks · best %d" % [wd.name, marks, rec.get("score", 0)]) if open else "Locked: " + wd.name
-		btns[k].tooltip_text = wd.desc if open else "Survive the Gloamtide in %s to unlock." % Defs.WORLDS[Defs.WORLD_ORDER[k - 1]].name
-		if not open and btns[k].button_pressed:
-			select_world("vale")
+		b.disabled = not open
+		b.modulate = Color.WHITE if open else Color(0.55, 0.55, 0.6)
+		b.get_node("v/stats").text = ("Marks %d/3 · Best %d" % [marks, rec.get("score", 0)]) if open else "Locked"
+		b.tooltip_text = "" if open else "Survive the Gloamtide in %s to unlock." % Defs.WORLDS[Defs.WORLD_ORDER[k - 1]].name
+		if not open and id == world_pick:
+			world_pick = "vale"
+	select_world(world_pick)
+
+
+func select_world(id: String) -> void:
+	world_pick = id
+	for c in world_row.get_children():
+		c.set_pressed_no_signal(c.get_meta("world") == id)
+	_show_world_info(id)
 
 
 func select_difficulty(id: String) -> void:
 	for c in diff_row.get_children():
 		c.set_pressed_no_signal(c.get_index() == Defs.DIFF_ORDER.find(id))
 
-
-func select_world(id: String) -> void:
-	for c in world_row.get_children():
-		c.set_pressed_no_signal(c.get_index() == Defs.WORLD_ORDER.find(id))
-	world_desc.text = Defs.WORLDS[id].desc
-	_refresh_keys()

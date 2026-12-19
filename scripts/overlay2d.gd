@@ -40,6 +40,8 @@ func _draw() -> void:
 			var sp = _screen(top)
 			if sp != null:
 				_bar(sp, clampf(b.d.w * 700.0 / main.cam_dist, 24, 120), b.hp / b.max_hp)
+		if sel and Defs.NOISE.get(b.type, 0) > 0:
+			_circle(Vector3(b.tx + b.d.w / 2.0, 0.05, b.ty + b.d.h / 2.0), Defs.noise_radius(Defs.NOISE[b.type]), Color(1.0, 0.35, 0.25, 0.4))
 		if sel and b.d.has("range"):
 			_circle(Vector3(b.tx + b.d.w / 2.0, 0.05, b.ty + b.d.h / 2.0), sim.tower_range(b) / T, Color(1, 0.81, 0.42, 0.6))
 	for u in sim.units_in_rect(view):
@@ -64,6 +66,9 @@ func _draw() -> void:
 		var c := Vector3(g.x + d.w / 2.0, 0.05, g.y + d.h / 2.0)
 		if d.has("range"):
 			_circle(c, d.range / T, Color(1, 0.81, 0.42, 0.6))
+		var nz: int = Defs.NOISE.get(main.placing, 0)
+		if nz > 0:   # how far this building's noise carries
+			_circle(c, Defs.noise_radius(nz), Color(1.0, 0.35, 0.25, 0.45))
 		var label := ""
 		if d.has("gather"):
 			label = "+%d %s" % [sim.gather_yield(main.placing, g.x, g.y), d.res]

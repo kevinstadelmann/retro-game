@@ -69,13 +69,23 @@ void fragment() {
 	vec3 rock = mix(rock_a, rock_b, fine);
 	vec3 dirt = mix(dirt_a, dirt_b, fine);
 	float ripple = fbm(tile * 1.2 + vec2(TIME * 0.2, TIME * 0.1)) * fbm(tile * 2.0 - vec2(TIME * 0.15, 0.0));
-	vec3 water = mix(water_a, water_b, ripple * 1.6);
+	// deeper water (further from any shore) is darker; sun glints sparkle on the ripples
+	float depth = smoothstep(0.75, 1.0, t.a);
+	vec3 water = mix(water_a, water_b, ripple * 1.6) * mix(1.15, 0.7, depth);
+	float glint = smoothstep(0.62, 0.7, fbm(tile * 4.0 + vec2(TIME * 0.35, -TIME * 0.25)));
+	water += vec3(0.5, 0.48, 0.4) * glint * 0.18;
 
 	float plain = clamp(1.0 - (t.r + t.g + t.b + t.a), 0.0, 1.0);
 	float sum = max(t.r + t.g + t.b + t.a + plain, 0.001);
 	vec3 col = (meadow * t.r + forest * t.g + rock * t.b + water * t.a + bare * plain) / sum;
 	float shore = smoothstep(0.15, 0.5, t.a) * (1.0 - smoothstep(0.5, 0.85, t.a));
 	col = mix(col, shore_c, shore * 0.7);
+	// a thin, slowly breathing line of foam where land meets water
+	float foam_band = smoothstep(0.42, 0.55, t.a) * (1.0 - smoothstep(0.6, 0.72, t.a));
+	float foam = foam_band * smoothstep(0.35, 0.65, fbm(tile * 2.5 + vec2(TIME * 0.3, TIME * 0.12)) + 0.15 * sin(TIME * 1.3 + tile.x * 0.7));
+	col = mix(col, vec3(0.72, 0.74, 0.7), foam * 0.45);
+	// soft shade under the forest canopy edge
+	col *= 1.0 - smoothstep(0.1, 0.6, t.g) * 0.12;
 	col = mix(col, dirt, trail * (1.0 - t.a));
 
 	vec4 ov = texture(overlay_map, tile / map_tiles);

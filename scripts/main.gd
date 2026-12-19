@@ -121,7 +121,7 @@ func _screenshots(dir: String) -> void:
 	_on_start()
 	var c := sim.map.center
 	sim.res.gold = 4000; sim.res.wood = 4000; sim.res.stone = 1000; sim.res.mana = 600
-	for t in ["farm", "farm", "cottage", "cottage", "manawell", "barracks", "sanctum", "tower", "tower", "lantern", "woodcut", "quarry"]:
+	for t in ["fisher", "farm", "farm", "cottage", "cottage", "manawell", "barracks", "sanctum", "tower", "tower", "lantern", "woodcut", "quarry"]:
 		var done := false
 		for r in range(3, 12):
 			for y in range(c.y - r, c.y + r):
@@ -144,6 +144,10 @@ func _screenshots(dir: String) -> void:
 	for i in 5:
 		await get_tree().process_frame
 	await _shot(dir + "/2_placing_farm.png")
+	placing = "quarry"
+	for i in 5:
+		await get_tree().process_frame
+	await _shot(dir + "/2b_placing_quarry.png")
 	placing = ""
 	# a night battle right at the gates
 	for k in 60:
@@ -259,6 +263,19 @@ func _world_shots(dir: String) -> void:
 		for i in 6:
 			await get_tree().process_frame
 		await _shot("%s/world_%s_units.png" % [dir, wid])
+		# a clean picture of the world for the world picker, and a close look at the ground details
+		hud.visible = false
+		focus = Vector3(c.x + 7, 0, c.y - 4)
+		cam_dist = 24.0
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("%s/preview_%s.png" % [dir, wid])
+		focus = Vector3(c.x + 13, 0, c.y + 3)
+		cam_dist = 9.0
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("%s/detail_%s.png" % [dir, wid])
+		hud.visible = true
 		if wid == "vale":
 			for b in sim.buildings:
 				if b.type == "lorehall":
@@ -389,6 +406,10 @@ func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	if started:
 		_pan_camera(dt)
+	else:   # behind the menus the camera drifts slowly around the Hearth
+		var tt := Time.get_ticks_msec() / 1000.0
+		focus = Vector3(sim.map.center.x + 0.5 + sin(tt * 0.06) * 7.0, 0, sim.map.center.y + 0.5 + cos(tt * 0.045) * 5.0)
+		cam_dist = 22.0
 	_place_camera()
 	if not started:
 		return
