@@ -953,7 +953,9 @@ func chase(u: Unit, goal: Vector2, spd: float, dt: float) -> Dictionary:
 	u.los_t -= dt
 	if u.los_t <= 0:
 		u.los_t = 0.25 + rng.randf() * 0.1
-		u.los = clear_line(u.pos, goal, u.d.r)
+		# your troops respect walls (and walk through gates); the Gloam head straight on and
+		# break whatever is in the way
+		u.los = clear_walk(u.pos, goal, u.d.r) if u.team == PLAYER else clear_line(u.pos, goal, u.d.r)
 	if u.los:
 		u.path = PackedVector2Array()
 		return step_toward(u, goal, spd, dt)
