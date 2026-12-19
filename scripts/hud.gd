@@ -777,22 +777,12 @@ func _refresh_info() -> void:
 	elif sel.size() > 1 and sel.all(func(x): return x is Sim.Building):
 		_multi_building_info(sel, buttons)
 		html = _multi_html
-	elif sel.size() > 0:
-		var c := {}
-		for u in sel:
-			c[u.d.name] = c.get(u.d.name, 0) + 1
-		var lines := []
-		for k in c:
-			lines.append("%d× %s" % [c[k], k])
-		var vets := sel.filter(func(x): return x is Sim.Unit and x.rank > 0).size()
-		if vets > 0:
-			lines.append("[color=#ffd36a]%d veteran%s[/color]" % [vets, "s" if vets > 1 else ""])
-		html = "[color=#ffcf6a][b]%d selected[/b][/color]\n%s\n[i][font_size=14]Right-click: move · on an enemy: attack · Alt: attack-move · Ctrl/Shift: add a waypoint · Ctrl+1–9: make a group[/font_size][/i]" % [sel.size(), "  ·  ".join(lines)]
+	# a group of units: the portraits say it all (see _refresh_sel_grid)
 	_refresh_sel_grid(sel if sel.size() > 1 and main.placing == "" and not sel.all(func(x): return x is Sim.Building) else [])
 	var hp_f := -1.0
 	if sel.size() == 1 and main.placing == "":
 		hp_f = sel[0].hp / maxf(sel[0].max_hp, 1.0)
-	var show := html != ""
+	var show := html != "" or sel_grid.visible
 	if panels.info.visible != (show and started_hud()):
 		panels.info.visible = show and started_hud()
 	info_hp.visible = hp_f >= 0.0
@@ -806,6 +796,7 @@ func _refresh_info() -> void:
 		return
 	_last_info = key
 	info_text.text = html
+	info_text.visible = html != ""
 	for c in info_buttons.get_children():
 		c.queue_free()
 	for bt in buttons:
