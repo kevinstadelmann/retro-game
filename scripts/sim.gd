@@ -46,6 +46,10 @@ class Unit:
 	var face := 1
 	var anim := 0.0
 	var hit := 0.0
+	var path_goal := Vector2.ZERO
+	var path_t := 0.0
+	var los_t := 0.0
+	var los := true
 
 
 class Building:
@@ -86,6 +90,7 @@ var over := false
 var won := false
 var flow_dirty := true
 var econ_timer := 0.0
+var path_budget := 0  # A* searches allowed this tick (keeps big fights smooth)
 var deaths := 0  # units that died this tick (so we only compact the list when needed)
 var sfx_budget := 0
 var rng := RandomNumberGenerator.new()
@@ -395,6 +400,48 @@ func burst(p: Vector2, c: Color, n: int) -> void:
 		bursts.append({"p": p, "v": Vector2(rng.randf_range(-45, 45), rng.randf_range(-75, 15)), "t": 0.5 + rng.randf() * 0.4, "c": c})
 
 
+## Walk toward a moving goal the smart way: straight when nothing is in between,
+## otherwise follow an A* route around forests, rocks and water (refreshed about once a second).
+## If there is no route at all (the goal is walled in), push straight so walls get attacked.
+func chase(u: Unit, goal: Vector2, spd: float, dt: float) -> Dictionary:
+	u.los_t -= dt
+	if u.los_t <= 0:
+		u.los_t = 0.25 + rng.randf() * 0.1
+		u.los = clear_line(u.pos, goal, u.d.r)
+	if u.los:
+		u.path = PackedVector2Array()
+		return step_toward(u, goal, spd, dt)
+	u.path_t -= dt
+	if (u.path.is_empty() or u.path_t <= 0 or u.path_goal.distance_to(goal) > 2 * T) and path_budget > 0:
+		path_budget -= 1
+		u.path_t = 0.8 + rng.randf() * 0.4
+		u.path_goal = goal
+		u.path = map.find_path(u.pos, goal)
+	if u.path.size() > 0:
+		var r := step_toward(u, u.path[0], spd, dt)
+		if r.arrived or u.pos.distance_to(u.path[0]) < 4.0:
+			u.path.remove_at(0)
+		return r
+	return step_toward(u, goal, spd, dt)
+
+
+## True if a unit of radius r can walk the straight line from a to b without touching blocked terrain.
+func clear_line(a: Vector2, b: Vector2, r: float) -> bool:
+	var dv := b - a
+	var dl := dv.length()
+	if dl < 1.0:
+		return true
+	var side := Vector2(-dv.y, dv.x) / dl * r * 0.8
+	var steps := int(dl / 6.0) + 1
+	for i in range(1, steps + 1):
+		var p := a + dv * (float(i) / steps)
+		for o in [Vector2.ZERO, side, -side]:
+			var q: Vector2 = p + o
+			if map.blocked_t(int(q.x / T), int(q.y / T)):
+				return false
+	return true
+
+
 func step_toward(u: Unit, to: Vector2, spd: float, dt: float) -> Dictionary:
 	var delta := to - u.pos
 	var dl := delta.length()
@@ -543,6 +590,7 @@ func update(dt: float) -> void:
 	_update_economy(dt)
 	_update_training(dt)
 	_rebuild_grid()
+	path_budget = 40
 	_update_towers(dt)
 	tick += 1
 	var count := units.size()  # units spawned this tick start moving next tick
@@ -725,7 +773,7 @@ func _update_player(u: Unit, dt: float) -> void:
 					shoot(u.pos, u.target, d.dmg, Color("#ff9a3c") if splash > 0 else Color.WHITE, splash)
 			return
 		if not u.has_order or d.get("melee", false) or u.focus != null:
-			step_toward(u, u.target.pos, d.speed, dt)
+			chase(u, u.target.pos, d.speed, dt)
 			u.repath = true
 			return
 	_move_along(u, dt)
@@ -765,7 +813,7 @@ func _update_gloam(u: Unit, dt: float) -> void:
 				damage(u.target, d.dmg)
 				_sfx("bite")
 			return
-		var r := step_toward(u, u.target.pos, spd, dt)
+		var r := chase(u, u.target.pos, spd, dt)
 		if r.blocker != null:
 			u.target = r.blocker
 		return
@@ -782,7 +830,7 @@ func _update_gloam(u: Unit, dt: float) -> void:
 		if u.pos.distance_to(u.hunt) < 2 * T:
 			u.state = STATE_MARCH
 		else:
-			var r := step_toward(u, u.hunt, spd, dt)
+			var r := chase(u, u.hunt, spd, dt)
 			if r.blocker != null:
 				u.target = r.blocker
 			elif rng.randf() < dt * 0.3:

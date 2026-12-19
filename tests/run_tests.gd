@@ -18,6 +18,7 @@ func _init() -> void:
 	test_new_game()
 	test_build_rules()
 	test_shared_tiles()
+	test_gloam_walk_around_trees()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -79,6 +80,40 @@ func test_shared_tiles() -> void:
 	check(mine > 0 and m.free_near(c.x, c.y, Defs.Terrain.TREE).is_empty(), "the first cutter's trees are not free for anyone else")
 	sim.remove_building(a)
 	check(b.yield_amt == 6, "trees are freed when a woodcutter is torn down (%d)" % b.yield_amt)
+
+
+func test_gloam_walk_around_trees() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	var m := sim.map
+	for u in sim.units:
+		u.alive = false
+	sim.units = sim.units.filter(func(u): return u.alive)
+	var c := m.center + Vector2i(40, 0)
+	# an open 13x13 glade with a wall of trees down the middle, open only at the top
+	for y in range(-6, 7):
+		for x in range(-6, 7):
+			m.terr[(c.y + y) * Defs.MW + c.x + x] = Defs.Terrain.GRASS
+	for y in range(-4, 7):
+		m.terr[(c.y + y) * Defs.MW + c.x] = Defs.Terrain.TREE
+	m._setup_astar()
+	var sw := sim.spawn_unit("swordsman", Vector2((c.x + 3) * Defs.T + 8, (c.y + 3) * Defs.T + 8))
+	sw.hp = 99999
+	var husk := sim.spawn_unit("husk", Vector2((c.x - 3) * Defs.T + 8, (c.y + 3) * Defs.T + 8))
+	husk.state = Sim.STATE_HUNT
+	husk.target = sw
+	husk.hp = 99999
+	var hits := false
+	for i in 60 * 25:
+		sim.update(1.0 / 60.0)
+		husk.target = sw
+		sw.has_order = true   # the swordsman holds still, so the Gloam has to find its own way
+		sw.amove = false
+		sw.order_pos = sw.pos
+		if sw.hp < 99999:
+			hits = true
+			break
+	check(hits, "a Gloam walks around a tree line to reach its prey (ended %.1f tiles away)" % (husk.pos.distance_to(sw.pos) / Defs.T))
 
 
 func test_combat() -> void:
