@@ -20,6 +20,8 @@ func _init() -> void:
 	test_shared_tiles()
 	test_gloam_walk_around_trees()
 	test_ages_and_research()
+	test_keybinds()
+	test_kills_and_marks()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -115,6 +117,40 @@ func test_gloam_walk_around_trees() -> void:
 			hits = true
 			break
 	check(hits, "a Gloam walks around a tree line to reach its prey (ended %.1f tiles away)" % (husk.pos.distance_to(sw.pos) / Defs.T))
+
+
+func test_kills_and_marks() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	var c := sim.map.center
+	var e := sim.spawn_unit("husk", Vector2(c.x * Defs.T, (c.y + 6) * Defs.T))
+	sim.damage(e, 9999)
+	check(sim.kills == 1, "slaying a Gloam counts a kill")
+	check(sim.marks() == [false, false, false], "no marks before winning")
+	sim.won = true
+	check(sim.marks()[0] and sim.marks()[1] and not sim.marks()[2], "win with every Cottage earns two marks")
+	check(sim.score() > 3000, "a win scores well")
+
+
+func test_keybinds() -> void:
+	Keybinds.reset()
+	check(Keybinds.action_for(KEY_SPACE) == "pause", "space pauses by default")
+	check(Keybinds.key_of("build_farm") != KEY_NONE, "every building has a default key")
+	var old_pause := Keybinds.key_of("pause")
+	var old_speed := Keybinds.key_of("speed")
+	Keybinds.bind("pause", old_speed)
+	check(Keybinds.key_of("pause") == old_speed and Keybinds.key_of("speed") == old_pause, "taken key swaps")
+	Keybinds.bind("pan_up", KEY_I)
+	var cfg := ConfigFile.new()
+	Keybinds.save_to(cfg)
+	Keybinds.reset()
+	Keybinds.load_from(cfg)
+	check(Keybinds.key_of("pan_up") == KEY_I, "bindings survive save and load")
+	var used := {}
+	for a in Keybinds.actions():
+		used[Keybinds.key_of(a)] = true
+	check(used.size() == Keybinds.actions().size(), "no two actions share a key")
+	Keybinds.reset()
 
 
 func test_ages_and_research() -> void:

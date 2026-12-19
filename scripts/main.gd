@@ -17,7 +17,7 @@ var audio
 var night := 0.0            # 0 = golden day, 1 = horde night
 var show_fps := false
 var world_id := "vale"
-var settings := {"always_grid": false}
+var settings := {"always_grid": false, "worlds_unlocked": 1, "records": {}}   # worlds open in WORLD_ORDER; winning one opens the next
 const SETTINGS_PATH := "user://settings.cfg"
 
 var started := false
@@ -69,10 +69,11 @@ func _ready() -> void:
 	_load_settings()
 	hud.set_settings(settings)
 	hud.setting_changed.connect(_on_setting_changed)
+	hud.keys_changed.connect(_save_settings)
 
 	sim.message.connect(func(t, c): hud.say(t, c))
 	sim.sound.connect(func(n): audio.play(n))
-	sim.game_over.connect(func(_w): hud.show_end(sim.won))
+	sim.game_over.connect(func(_w): _on_game_over())
 	new_game()
 	var args := OS.get_cmdline_user_args()
 	if "--world-shots" in args:
@@ -131,6 +132,13 @@ func _screenshots(dir: String) -> void:
 	for i in 5:
 		await get_tree().process_frame
 	await _shot(dir + "/4_wide.png")
+	hud.settings_panel.visible = true
+	hud.capturing = "pan_up"
+	hud._refresh_keys()
+	for i in 5:
+		await get_tree().process_frame
+	await _shot(dir + "/5_key_bindings.png")
+	hud.capturing = ""
 	get_tree().quit()
 
 
@@ -206,6 +214,34 @@ func new_game() -> void:
 	selected.clear(); placing = ""; paused = false; speed = 1
 
 
+## Saves the run: unlocks the next world on a win, and keeps the best score and marks per world.
+func _on_game_over() -> void:
+	var unlocked_now := ""
+	var i := Defs.WORLD_ORDER.find(world_id)
+	if sim.won and i + 1 < Defs.WORLD_ORDER.size() and i + 1 >= int(settings.worlds_unlocked):
+		settings.worlds_unlocked = i + 2
+		unlocked_now = Defs.WORLD_ORDER[i + 1]
+	var rec: Dictionary = settings.records.get(world_id, {"score": 0, "marks": [false, false, false], "kills": 0})
+	var score := sim.score()
+	var new_best := score > int(rec.score)
+	var marks := sim.marks()
+	var new_marks := 0
+	for k in 3:
+		if marks[k] and not rec.marks[k]:
+			new_marks += 1
+		rec.marks[k] = rec.marks[k] or marks[k]
+	rec.score = maxi(int(rec.score), score)
+	rec.kills = maxi(int(rec.kills), sim.kills)
+	settings.records[world_id] = rec
+	_save_settings()
+	hud.set_settings(settings)
+	hud.show_end(sim.won, {"score": score, "best": rec.score, "new_best": new_best, "marks": marks,
+		"new_marks": new_marks, "unlocked": unlocked_now})
+	if unlocked_now != "":   # a click goes straight on to the new world
+		world_id = unlocked_now
+		hud.select_world(world_id)
+
+
 func _on_start() -> void:
 	if not started or sim.over:
 		if sim.over:
@@ -243,9 +279,14 @@ func _update_grid() -> void:
 
 func _on_setting_changed(key: String, value) -> void:
 	settings[key] = value
+	_save_settings()
+
+
+func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	for k in settings:
 		cfg.set_value("game", k, settings[k])
+	Keybinds.save_to(cfg)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -254,6 +295,7 @@ func _load_settings() -> void:
 	if cfg.load(SETTINGS_PATH) == OK:
 		for k in settings:
 			settings[k] = cfg.get_value("game", k, settings[k])
+	Keybinds.load_from(cfg)
 
 
 ## Golden afternoon by default; dusk falls as a horde approaches and night holds while it attacks.
@@ -269,10 +311,11 @@ func _update_atmosphere(dt: float) -> void:
 
 func _pan_camera(dt: float) -> void:
 	var v := Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): v.x += 1
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1
+	if hud.capturing == "":   # don't pan while the player is choosing a new key
+		if Input.is_key_pressed(Keybinds.key_of("pan_left")) or Input.is_key_pressed(KEY_LEFT): v.x -= 1
+		if Input.is_key_pressed(Keybinds.key_of("pan_right")) or Input.is_key_pressed(KEY_RIGHT): v.x += 1
+		if Input.is_key_pressed(Keybinds.key_of("pan_up")) or Input.is_key_pressed(KEY_UP): v.y -= 1
+		if Input.is_key_pressed(Keybinds.key_of("pan_down")) or Input.is_key_pressed(KEY_DOWN): v.y += 1
 	var m := get_viewport().get_mouse_position()
 	var vs := get_viewport().get_visible_rect().size
 	if not _dragging and DisplayServer.window_is_focused() and Rect2(Vector2.ZERO, vs).has_point(m):
@@ -369,23 +412,24 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _on_key(e: InputEventKey) -> void:
-	match e.keycode:
-		KEY_SPACE: paused = not paused; hud.say("Paused. Plan your defence." if paused else "Resumed.")
-		KEY_ESCAPE: placing = ""; selected.clear()
-		KEY_F: speed = 1 if speed >= 3 else speed + 1
-		KEY_M: hud.say("Music on" if audio.toggle_music() else "Music off")
-		KEY_F3: show_fps = not show_fps
-		KEY_G:
+	var action := Keybinds.action_for(e.keycode)
+	if e.keycode == KEY_BACKSPACE and action == "":
+		action = "demolish"
+	match action:
+		"pause": paused = not paused; hud.say("Paused. Plan your defence." if paused else "Resumed.")
+		"cancel": placing = ""; selected.clear()
+		"speed": speed = 1 if speed >= 3 else speed + 1
+		"music": hud.say("Music on" if audio.toggle_music() else "Music off")
+		"fps": show_fps = not show_fps
+		"grid":
 			_on_setting_changed("always_grid", not settings.always_grid)
 			hud.set_settings(settings)
 			hud.say("Tile grid: always shown" if settings.always_grid else "Tile grid: only when building")
-		KEY_Q: selected = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER)
-		KEY_DELETE, KEY_BACKSPACE: _demolish()
+		"all_troops": selected = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER)
+		"demolish": _demolish()
 		_:
-			var ch := OS.get_keycode_string(e.keycode).to_upper()
-			for t in Defs.BUILD_ORDER:
-				if Defs.BUILDINGS[t].key == ch:
-					start_placing(t)
+			if action.begins_with("build_"):
+				start_placing(action.substr(6))
 
 
 func _on_mouse_button(e: InputEventMouseButton) -> void:

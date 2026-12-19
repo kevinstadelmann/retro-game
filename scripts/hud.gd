@@ -4,6 +4,7 @@ extends CanvasLayer
 signal build_pressed(type: String)
 signal train_pressed(type: String)
 signal research_pressed(id: String)
+signal keys_changed
 signal demolish_pressed
 signal minimap_clicked(world_pos: Vector2)
 signal start_pressed
@@ -72,9 +73,9 @@ func _ready() -> void:
 
 	top = _rich(root, "top", 660)
 	clock = _rich(root, "clock", 230)
-	var help := _rich(root, "help", 300)
+	help = _rich(root, "help", 300)
 	help.add_theme_font_size_override("normal_font_size", 12)
-	help.text = "[color=#b9a888]WASD/arrows/edges: pan · wheel: zoom\nL-drag: select · double-click: all of a type\nR-click: move / attack\nCtrl+R-click: attack-move\n1-0, T: build · shift: keep building\nQ: all troops · Del: demolish · Esc: cancel\nSpace: pause · F: speed · M: music · G: grid · F3: fps[/color]"
+	help_refresh()
 
 	log_box = VBoxContainer.new()
 	log_box.custom_minimum_size = Vector2(600, 0)
@@ -155,7 +156,7 @@ func _ready() -> void:
 		b.toggle_mode = true
 		b.button_pressed = id == "vale"
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(150, 40)
+		b.custom_minimum_size = Vector2(170, 52)
 		b.pressed.connect(func():
 			for c in world_row.get_children():
 				c.button_pressed = c == b
@@ -270,13 +271,35 @@ func show_title() -> void:
 		world_desc.visible = true
 
 
-func show_end(win: bool) -> void:
+const MARK_NAMES := ["Survive the Gloamtide", "Lose no Cottage", "Reach the Age of Arcana"]
+
+
+func show_end(win: bool, r: Dictionary = {}) -> void:
 	overlay.visible = true
 	overlay_title.text = "Dawn" if win else "The Ember Dies"
 	overlay_title.add_theme_color_override("font_color", Color("#c9a868") if win else Color("#8e2a22"))
-	overlay_body.text = ("The Gloamtide broke against your walls and drained back into the marsh. The Ember-Hearth still burns. Survived %s with %d colonists." % [_fmt(sim.game_time), sim.stats().pop]) if win \
-		else "The Gloam smothered the Hearth after %s." % _fmt(sim.game_time)
+	var t := ("The Gloamtide broke against your walls and drained back into the marsh. The Ember-Hearth still burns. Survived %s with %d colonists." % [_fmt(sim.game_time), sim.stats().pop]) if win \
+		else "The Gloam smothered the Hearth after %s, in the %s." % [_fmt(sim.game_time), Defs.AGE_NAMES[sim.age]]
+	if not r.is_empty():
+		t += "\n\nGloam slain: %d    Score: %d%s    Best: %d" % [sim.kills, r.score, "  (new best!)" if r.new_best and r.score > 0 else "", r.best]
+		var m := []
+		for k in 3:
+			m.append(("[x] " if r.marks[k] else "[  ] ") + MARK_NAMES[k])
+		t += "\nMarks of honour (%d/3):  %s" % [r.marks.count(true), "   ".join(m)]
+		if r.new_marks > 0:
+			t += "\n%d new mark%s earned!" % [r.new_marks, "s" if r.new_marks > 1 else ""]
+		if r.unlocked != "":
+			t += "\n\nNew world unlocked: %s! Click to march on." % Defs.WORLDS[r.unlocked].name
+		elif not win:
+			t += "\n\nThe next horde would have come in %s." % _next_wave_text()
+	overlay_body.text = t
 	overlay_go.text = "[ click to found a new colony ]" if win else "[ click to try again ]"
+
+
+func _next_wave_text() -> String:
+	if sim.wave_idx >= Defs.WAVES.size():
+		return "no time at all: only the Gloamtide was left"
+	return _fmt(Defs.WAVES[sim.wave_idx].t - sim.game_time)
 
 
 func hide_overlay() -> void:
@@ -334,6 +357,8 @@ func refresh() -> void:
 		ct += ("[color=#ff6a5a]%s in %s[/color]" if left < 25 else "%s in %s") % [name, _fmt(left)]
 	else:
 		ct += "[color=#ff6a5a]Hold the line! %d Gloam left[/color]" % sim.marching_count()
+	if sim.kills > 0:
+		ct += "\n[color=#b9a888]Gloam slain: %d[/color]" % sim.kills
 	clock.text = ct + "[/right]"
 	for t in build_buttons:
 		var b: Button = build_buttons[t]
@@ -464,6 +489,43 @@ func _on_mini_input(e: InputEvent) -> void:
 
 var grid_check: CheckBox
 var settings_panel: PanelContainer
+var help: RichTextLabel
+
+
+## The help box always lists the keys as currently bound.
+func help_refresh() -> void:
+	if help == null:
+		return
+	var k := func(a): return Keybinds.key_name(Keybinds.key_of(a))
+	var pan: String = k.call("pan_up") + k.call("pan_left") + k.call("pan_down") + k.call("pan_right")
+	help.text = "[color=#b9a888]%s/arrows/edges: pan · wheel: zoom\nL-drag: select · double-click: all of a type\nR-click: move / attack\nCtrl+R-click: attack-move\nBuild keys on each button · shift: keep building\n%s: all troops · %s: demolish · %s: cancel\n%s: pause · %s: speed · %s: music · %s: grid · %s: fps[/color]" % [
+		pan, k.call("all_troops"), k.call("demolish"), k.call("cancel"), k.call("pause"),
+		k.call("speed"), k.call("music"), k.call("grid"), k.call("fps")]
+	if grid_check:
+		grid_check.text = "Always show the tile grid (%s)" % k.call("grid")
+var key_buttons := {}
+var capturing := ""   # action waiting for its new key
+
+
+func _refresh_keys() -> void:
+	for a in key_buttons:
+		key_buttons[a].text = "press a key…" if a == capturing else Keybinds.key_name(Keybinds.key_of(a))
+	for t in build_buttons:
+		var d: Dictionary = Defs.BUILDINGS[t]
+		build_buttons[t].text = "%s %s\n%s" % [Keybinds.key_name(Keybinds.key_of("build_" + t)), d.name, _cost_str(d.cost)]
+	help_refresh()
+
+
+## Grabs the next key press while rebinding, before the game sees it.
+func _input(e: InputEvent) -> void:
+	if capturing == "" or not e is InputEventKey or not e.pressed or e.echo:
+		return
+	get_viewport().set_input_as_handled()
+	if e.keycode != KEY_ESCAPE:
+		Keybinds.bind(capturing, e.keycode)
+		keys_changed.emit()
+	capturing = ""
+	_refresh_keys()
 
 
 func _build_settings(parent: Control) -> void:
@@ -490,14 +552,85 @@ func _build_settings(parent: Control) -> void:
 	grid_check.focus_mode = Control.FOCUS_NONE
 	grid_check.toggled.connect(func(on): setting_changed.emit("always_grid", on))
 	v.add_child(grid_check)
+	var kt := Label.new()
+	kt.text = "Key bindings"
+	kt.add_theme_font_override("font", title_font)
+	kt.add_theme_font_size_override("font_size", 15)
+	kt.add_theme_color_override("font_color", GOLD)
+	v.add_child(kt)
+	var hint := Label.new()
+	hint.text = "Click a key, then press the new one (Esc cancels).\nArrow keys always pan; Backspace always demolishes."
+	hint.add_theme_font_size_override("font_size", 12)
+	hint.add_theme_color_override("font_color", Color("#b9a888"))
+	v.add_child(hint)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(300, 300)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(grid)
+	for a in Keybinds.actions():
+		var l := Label.new()
+		l.text = Keybinds.label(a)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.add_theme_font_size_override("font_size", 14)
+		grid.add_child(l)
+		var kb := Button.new()
+		kb.custom_minimum_size = Vector2(96, 0)
+		kb.focus_mode = Control.FOCUS_NONE
+		kb.pressed.connect(func():
+			capturing = a
+			_refresh_keys())
+		grid.add_child(kb)
+		key_buttons[a] = kb
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	var reset := Button.new()
+	reset.text = "Reset keys"
+	reset.focus_mode = Control.FOCUS_NONE
+	reset.pressed.connect(func():
+		Keybinds.reset()
+		capturing = ""
+		_refresh_keys()
+		keys_changed.emit())
+	row.add_child(reset)
 	var close := Button.new()
 	close.text = "Close"
 	close.focus_mode = Control.FOCUS_NONE
-	close.pressed.connect(func(): settings_panel.visible = false)
-	v.add_child(close)
+	close.pressed.connect(func():
+		capturing = ""
+		settings_panel.visible = false)
+	row.add_child(close)
 	settings_panel.visible = false
+	_refresh_keys()
 	btn.pressed.connect(func(): settings_panel.visible = not settings_panel.visible)
 
 
 func set_settings(s: Dictionary) -> void:
 	grid_check.set_pressed_no_signal(s.get("always_grid", false))
+	set_worlds_unlocked(int(s.get("worlds_unlocked", 1)))
+
+
+## Worlds open one by one: a locked one says which world to win first.
+func set_worlds_unlocked(n: int) -> void:
+	var btns := world_row.get_children()
+	for k in btns.size():
+		var id: String = Defs.WORLD_ORDER[k]
+		var wd: Dictionary = Defs.WORLDS[id]
+		var open := k < n
+		btns[k].disabled = not open
+		var rec: Dictionary = main.settings.records.get(id, {}) if main else {}
+		var marks: int = rec.get("marks", []).count(true)
+		btns[k].text = ("%s\n%d/3 marks · best %d" % [wd.name, marks, rec.get("score", 0)]) if open else "Locked: " + wd.name
+		btns[k].tooltip_text = wd.desc if open else "Survive the Gloamtide in %s to unlock." % Defs.WORLDS[Defs.WORLD_ORDER[k - 1]].name
+		if not open and btns[k].button_pressed:
+			select_world("vale")
+
+
+func select_world(id: String) -> void:
+	for c in world_row.get_children():
+		c.set_pressed_no_signal(c.get_index() == Defs.WORLD_ORDER.find(id))
+	world_desc.text = Defs.WORLDS[id].desc
+	_refresh_keys()

@@ -18,6 +18,7 @@ const STATE_MARCH := 2
 
 const RED := Color("#ff6a5a")
 const AMBER := Color("#ff9a3c")
+const GOLD_C := Color("#ffd36a")
 
 
 class Unit:
@@ -97,6 +98,11 @@ var _flow_result := PackedInt32Array()
 var econ_timer := 0.0
 var path_budget := 0  # A* searches allowed this tick (keeps big fights smooth)
 var deaths := 0
+var kills := 0          # Gloam slain this game
+var cottages_lost := 0
+var _streak := 0        # kills in the current burst of fighting
+var _streak_t := 0.0
+const KILL_MILESTONES := [50, 100, 250, 500, 1000, 2000, 3500, 5000]
 var age := 1          # 1 timber, 2 stone, 3 arcana
 var techs := {}       # researched tech id -> true  # units that died this tick (so we only compact the list when needed)
 var sfx_budget := 0
@@ -122,6 +128,7 @@ func new_game(seed_value: int, world_id := "vale") -> void:
 	res = Defs.START_RES.duplicate()
 	units.clear(); buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
 	age = 1; techs.clear()
+	kills = 0; cottages_lost = 0; _streak = 0; _streak_t = 0.0
 	next_id = 1; game_time = 0.0; wave_idx = 0; alarm = 0.0; over = false; won = false
 	flow_dirty = true; flow_sync = true; econ_timer = 0.0
 	wave_warned.clear(); wave_side.clear()
@@ -700,6 +707,7 @@ func damage(t, amt: float) -> void:
 			_end(false)
 			return
 		if t.type == "cottage":  # infection: the colonists rise
+			cottages_lost += 1
 			for k in t.d.pop:
 				spawn_unit("husk", t.pos + Vector2(rng.randi_range(-10, 10), rng.randi_range(-10, 10)))
 			message.emit("A Cottage fell. Its people rise as Gloam!", RED)
@@ -710,10 +718,35 @@ func damage(t, amt: float) -> void:
 		t.alive = false
 		deaths += 1
 		burst(t.pos, Color("#a8bd7a") if t.team == GLOAM else Color("#c4472e"), 8)
+		if t.team == GLOAM and not over:
+			_on_kill()
 		if t.team == PLAYER:
 			sound.emit("die")
 			if rng.randf() < 0.5:
 				spawn_unit("husk", t.pos)
+
+
+## Feedback for the slaughter: milestones and streaks during a big fight.
+func _on_kill() -> void:
+	kills += 1
+	if kills in KILL_MILESTONES:
+		message.emit("%d Gloam slain!" % kills, GOLD_C)
+	_streak += 1
+	_streak_t = 4.0
+	if _streak in [15, 40, 100, 200]:
+		message.emit({15: "Killing spree! 15 Gloam in one fight", 40: "Rampage! 40 Gloam in one fight",
+			100: "Unbroken line! 100 Gloam in one fight", 200: "Legend of the Hearth! 200 in one fight"}[_streak], GOLD_C)
+		sound.emit("horn")
+
+
+## End-of-game marks: surviving, keeping every Cottage, and reaching the Age of Arcana.
+func marks() -> Array:
+	return [won, won and cottages_lost == 0, won and age >= 3]
+
+
+func score() -> int:
+	var m := marks().count(true)
+	return kills * 5 + stats().pop * 20 + int(game_time) + (3000 if won else 0) + m * 1500
 
 
 func shoot(from: Vector2, to, dmg: float, col: Color, splash := 0.0) -> void:
@@ -749,6 +782,10 @@ func update(dt: float) -> void:
 		return
 	game_time += dt
 	sfx_budget = 0
+	if _streak_t > 0.0:
+		_streak_t -= dt
+		if _streak_t <= 0.0:
+			_streak = 0
 	_update_flow()
 	_update_waves(dt)
 	if alarm > 0:
