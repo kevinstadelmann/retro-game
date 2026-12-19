@@ -39,7 +39,8 @@ const SIM_STEP := 1.0 / 30.0
 var _sim_acc := 0.0
 var sim_alpha := 1.0          # how far the screen is between the last two sim steps
 var groups := {}
-var _bark_t := 0             # control groups: digit -> Array of units/buildings
+var _bark_t := 0
+var _mood_t := 0.0             # control groups: digit -> Array of units/buildings
 var _last_group := -1
 var _last_group_t := 0
 
@@ -63,6 +64,7 @@ func _ready() -> void:
 
 	audio = load("res://scripts/audio.gd").new()
 	add_child(audio)
+	audio.start_music()
 	hud = load("res://scripts/hud.gd").new()
 	hud.sim = sim
 	hud.main = self
@@ -573,6 +575,7 @@ func _process(dt: float) -> void:
 		cam_dist = 22.0
 	_place_camera()
 	if not started:
+		audio.in_menu = true
 		return
 	if not paused and not sim.over:
 		# fixed-rate sim: steady and cheap whatever the frame rate; drawing interpolates between steps
@@ -641,9 +644,25 @@ func _update_atmosphere(dt: float) -> void:
 	if sim.wave_idx < Defs.WAVES.size():
 		var left: float = Defs.WAVES[sim.wave_idx].t - sim.game_time
 		dark = clampf(1.0 - (left - 5.0) / 30.0, 0.0, 1.0)
-	if sim.marching_count() > 6:
+	var marching := sim.marching_count()
+	if marching > 6:
 		dark = 1.0
 	night = move_toward(night, dark, dt * 0.25)
+	audio.night = night
+	audio.in_menu = not started or sim.over or paused
+	_mood_t -= dt
+	if _mood_t <= 0.0:   # the score follows the fight: battle when the Gloam are at the walls
+		_mood_t = 0.5
+		var close := 0
+		for u in sim.units_near(sim.hearth.pos, 24.0 * T):
+			if u.team == Defs.Team.GLOAM and u.alive and u.state != Sim.STATE_IDLE:
+				close += 1
+		if close >= 6 or (sim.boss != null and sim.boss.alive):
+			audio.mood = "battle"
+		elif marching > 0 or dark > 0.3 or close > 0:
+			audio.mood = "tense"
+		else:
+			audio.mood = "day"
 
 
 func _pan_camera(dt: float) -> void:

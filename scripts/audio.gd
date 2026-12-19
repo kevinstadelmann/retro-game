@@ -1,5 +1,5 @@
 extends Node
-## Synthesised chiptune music and sound effects. No audio files needed.
+## Synthesised sound effects and the adaptive score (see score.gd). No audio files needed.
 
 const RATE := 22050.0
 
@@ -7,17 +7,18 @@ var music_on := true
 var alarm := false
 var _sfx := {}
 var _players: Array[AudioStreamPlayer] = []
-var _music: AudioStreamPlayer
-var _gen: AudioStreamGeneratorPlayback
-var _sample := 0
-var _phase := [0.0, 0.0, 0.0]
-var _noise_seed := 1
 
-# An original 8-bar loop in D minor: pulsing bass, arpeggiated square, sparse lead.
-const PROG := [[50, 53, 57], [46, 50, 53], [48, 52, 55], [45, 49, 52], [50, 53, 57], [43, 46, 50], [45, 48, 52], [45, 49, 52]]
-const LEAD := [74, 0, 72, 74, 77, 0, 76, 0, 70, 0, 69, 70, 72, 0, 0, 0, 72, 0, 74, 72, 71, 0, 67, 0, 69, 0, 0, 0, 73, 0, 76, 0,
-	74, 0, 77, 0, 81, 0, 79, 77, 79, 0, 77, 74, 70, 0, 0, 0, 72, 0, 69, 72, 76, 0, 74, 72, 73, 0, 0, 0, 0, 0, 0, 0]
-const BPM := 112.0
+# adaptive score: one looping player per piece, crossfaded by mood
+const MUSIC := ["day", "tense", "battle"]
+const AMBIENCE := ["wind", "birds", "crickets"]
+var mood := "day"           # set by the game: day, tense or battle
+var night := 0.0            # 0 day .. 1 night (birds give way to crickets)
+var in_menu := true         # the menu gets the calm piece and quieter ambience
+var _tracks := {}           # name -> AudioStreamPlayer
+var _gain := {}             # name -> current linear gain
+var _render_task := -1
+var _rendered := {}         # name -> AudioStreamWAV, filled by the worker
+var _started := false
 
 
 func _ready() -> void:
@@ -55,24 +56,44 @@ func _ready() -> void:
 		p.volume_db = -8
 		add_child(p)
 		_players.append(p)
-	_music = AudioStreamPlayer.new()
-	var gen := AudioStreamGenerator.new()
-	gen.mix_rate = RATE
-	gen.buffer_length = 0.25
-	_music.stream = gen
-	_music.volume_db = -10
-	add_child(_music)
+	for n in MUSIC + AMBIENCE:
+		var pl := AudioStreamPlayer.new()
+		pl.volume_db = -80.0
+		add_child(pl)
+		_tracks[n] = pl
+		_gain[n] = 0.0
+	_render_task = WorkerThreadPool.add_task(_render_all)
+
+
+## Builds every loop, or loads it from the cache written on an earlier run.
+func _render_all() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://score"))
+	for n in MUSIC + AMBIENCE:
+		var path := "user://score/%s_v%d.wav" % [n, Score.VERSION]
+		var w: AudioStreamWAV = null
+		if FileAccess.file_exists(path):
+			w = AudioStreamWAV.load_from_file(path)
+		if w == null or w.data.is_empty():
+			w = Score.to_wav(Score.render(n))
+			w.save_to_wav(path)
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = w.data.size() / 2
+		_rendered[n] = w
 
 
 func start_music() -> void:
-	if not _music.playing:
-		_music.play()
-		_gen = _music.get_stream_playback()
+	_started = true
 
 
 func toggle_music() -> bool:
 	music_on = not music_on
 	return music_on
+
+
+func _exit_tree() -> void:
+	if _render_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_render_task)
 
 
 func play(name: String) -> void:
@@ -151,40 +172,24 @@ func _layers(voices: Array) -> AudioStreamWAV:
 	return st
 
 
-func _process(_dt: float) -> void:
-	if _gen == null:
-		return
-	var step_len := int(RATE * 60.0 / BPM / 2.0)
-	var frames := _gen.get_frames_available()
-	for i in frames:
-		var step := _sample / step_len
-		var t_in := float(_sample % step_len) / step_len
-		var bar := (step / 8) % 8
-		var s := step % 8
-		var ch: Array = PROG[bar]
-		var v := 0.0
-		if music_on:
-			v += _osc(0, _hz(ch[0] - 12), "tri") * 0.28 * (1.0 - t_in * 0.4)
-			v += _osc(1, _hz(ch[s % 3] + 12), "square") * 0.05 * maxf(0.0, 1.0 - t_in * 1.6)
-			var l: int = LEAD[step % 64]
-			if l == 0 and step % 64 > 0 and LEAD[(step - 1) % 64] != 0:
-				l = LEAD[(step - 1) % 64]  # notes ring for two steps
-			if l != 0 and step >= 64:
-				v += _osc(2, _hz(l), "square") * 0.07
-			if (s == 0 or s == 4) and t_in < 0.08:
-				_noise_seed = (_noise_seed * 1103515245 + 12345) & 0x7fffffff
-				v += (float(_noise_seed % 1000) / 500.0 - 1.0) * 0.08 * (1.0 - t_in / 0.08)
-		_gen.push_frame(Vector2(v, v))
-		_sample += 1
-
-
-func _hz(note: int) -> float:
-	return 440.0 * pow(2.0, (note - 69) / 12.0)
-
-
-func _osc(i: int, f: float, wave: String) -> float:
-	_phase[i] = fmod(_phase[i] + f / RATE, 1.0)
-	var ph: float = _phase[i]
-	if wave == "tri":
-		return 4.0 * absf(ph - 0.5) - 1.0
-	return 1.0 if ph < 0.5 else -1.0
+func _process(dt: float) -> void:
+	if _render_task >= 0:
+		if not WorkerThreadPool.is_task_completed(_render_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_render_task)
+		_render_task = -1
+		for n in _rendered:
+			_tracks[n].stream = _rendered[n]
+			_tracks[n].play()
+	var want := {}
+	for n in MUSIC:
+		var on: bool = music_on and _started and n == ("day" if in_menu else mood)
+		want[n] = 0.55 if on else 0.0
+	var amb := 0.35 if in_menu else 1.0
+	want["wind"] = 0.32 * amb
+	want["birds"] = 0.4 * (1.0 - night) * amb
+	want["crickets"] = 0.3 * night * amb
+	for n in want:
+		var rate := 0.35 if n in MUSIC else 0.5   # crossfades over a couple of seconds
+		_gain[n] = move_toward(_gain[n], want[n], dt * rate)
+		_tracks[n].volume_db = linear_to_db(maxf(_gain[n], 0.0001))
