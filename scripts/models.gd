@@ -724,6 +724,119 @@ func lorehall(pos: Vector3) -> void:
 	box(n, Vector3(0.06, 0.2, 0.2), Vector3(-2.08, 1.8, 1.17), gold)
 
 
+# ---------------------------------------------------------------- world decorations
+
+func palm(kind: int) -> void:
+	var n := node_at(Vector3.ZERO)
+	var trunk := mat("palmtrunk", Color("#7a5e3e"))
+	var ring := mat("palmring", Color("#5e4630"))
+	var lean := 8.0 + kind * 6.0
+	var top := Vector3.ZERO
+	for k in 6:
+		var seg := cyl(n, 0.15 - k * 0.012, 0.18 - k * 0.012, 0.6, Vector3(sin(deg_to_rad(lean)) * k * 0.6 * (0.3 + k * 0.1), 0.3 + k * 0.55, 0), trunk if k % 2 == 0 else ring, 6)
+		seg.rotation_degrees.z = -lean * (0.3 + k * 0.12)
+		top = seg.position + Vector3(0, 0.35, 0)
+	var leaf := mat("palmleaf" + str(kind), [Color("#4f6a2a"), Color("#5c7030")][kind])
+	for k in 7:
+		var a := TAU * k / 7.0
+		var fr := Node3D.new()
+		fr.position = top
+		fr.rotation = Vector3(0, a, 0)
+		n.add_child(fr)
+		var b := box(fr, Vector3(0.32, 0.05, 1.5), Vector3(0, -0.2, 0.7), leaf, Vector3(25, 0, 0))
+		b.scale = Vector3(1, 1, 1)
+	sphere(n, 0.12, top + Vector3(0.1, -0.15, 0.1), mat("coconut", Color("#4a3622")))
+
+
+func cactus(kind: int) -> void:
+	var n := node_at(Vector3.ZERO)
+	var g := mat("cactus", Color("#5a7a3c"))
+	var g2 := mat("cactusd", Color("#4a6a32"))
+	var h := 2.2 + kind * 0.6
+	cyl(n, 0.24, 0.28, h, Vector3(0, h / 2, 0), g, 8)
+	sphere(n, 0.24, Vector3(0, h, 0), g)
+	for side in [-1, 1]:
+		var y: float = h * (0.4 + 0.15 * (side + 1))
+		box(n, Vector3(0.5, 0.2, 0.2), Vector3(side * 0.35, y, 0), g2)
+		cyl(n, 0.13, 0.15, 0.8, Vector3(side * 0.55, y + 0.4, 0), g2, 7)
+		sphere(n, 0.13, Vector3(side * 0.55, y + 0.8, 0), g2)
+	if kind == 1:
+		sphere(n, 0.1, Vector3(0, h + 0.2, 0), mat("cflower", Color("#d0607a")))
+
+
+func deadbush() -> void:
+	var n := node_at(Vector3.ZERO)
+	var w := mat("deadwood", Color("#6a5a48"))
+	for k in 6:
+		var b := box(n, Vector3(0.06, 0.9, 0.06), Vector3(0, 0.3, 0), w, Vector3(rng.randf_range(25, 55), k * 60 + rng.randf() * 20, 0))
+		b.translate_object_local(Vector3(0, 0.3, 0))
+	sphere(n, 0.3, Vector3(0, 0.1, 0), mat("sandrock", Color("#a8865a")), Vector3(1.2, 0.4, 1))
+
+
+func mesa(kind: int) -> void:
+	var n := node_at(Vector3.ZERO)
+	var a := mat("mesa_a", Color("#a8603a"))
+	var b := mat("mesa_b", Color("#c07a4a"))
+	var c := mat("mesa_c", Color("#8a4a2e"))
+	var h := 1.2 + kind * 0.5
+	cyl(n, 0.9, 1.2, h * 0.5, Vector3(0, h * 0.25, 0), c, 7)
+	cyl(n, 0.8, 0.9, h * 0.3, Vector3(0, h * 0.65, 0), b, 7)
+	cyl(n, 0.7, 0.8, h * 0.2, Vector3(0, h * 0.9, 0), a, 7)
+	sphere(n, 0.35, Vector3(1.0, 0.15, 0.3), c, Vector3(1.2, 0.6, 1))
+
+
+func shroom(kind: int) -> void:
+	var n := node_at(Vector3.ZERO)
+	var stem := mat("shstem", Color("#cfc4a8"))
+	var cap: Material = [mat("shcap0", Color("#5a3a7a"), 0.6, Color("#8a5aff"), 0.6), mat("shcap1", Color("#2e6a6a"), 0.6, Color("#3affd0"), 0.6)][kind]
+	var h := 2.0 + kind * 0.7
+	cyl(n, 0.16, 0.26, h, Vector3(0, h / 2, 0), stem, 7)
+	sphere(n, 1.0, Vector3(0, h, 0), cap, Vector3(1.1, 0.45, 1.1))
+	for k in 5:
+		var a := TAU * k / 5.0
+		sphere(n, 0.09, Vector3(cos(a) * 0.6, h + 0.25, sin(a) * 0.6), mat("shspot", Color("#e8e0ff"), 0.5, Color("#c0b0ff"), 1.5))
+	cyl(n, 0.1, 0.14, 0.7, Vector3(0.5, 0.35, 0.3), stem, 6)
+	sphere(n, 0.35, Vector3(0.5, 0.72, 0.3), cap, Vector3(1.1, 0.5, 1.1))
+
+
+func crystal() -> void:
+	var n := node_at(Vector3.ZERO)
+	var m := mat("crystal", Color("#8ab8ff"), 0.15, Color("#4a8aff"), 1.8)
+	for k in 5:
+		var a := TAU * k / 5.0
+		var c := cyl(n, 0.0, 0.18 + k * 0.03, 1.2 + k * 0.35, Vector3(cos(a) * 0.25, 0.5 + k * 0.15, sin(a) * 0.25), m, 5)
+		c.rotation_degrees = Vector3(cos(a) * 18, 0, sin(a) * 18)
+	sphere(n, 0.4, Vector3(0, 0.1, 0), mat("cavestone", Color("#3e3c44")), Vector3(1.3, 0.5, 1.1))
+	var l := OmniLight3D.new()
+	l.light_color = Color("#6aa0ff")
+	l.light_energy = 0.8
+	l.omni_range = 3.0
+	l.position = Vector3(0, 1.2, 0)
+	n.add_child(l)
+
+
+func stalag(kind: int) -> void:
+	var n := node_at(Vector3.ZERO)
+	var m := mat("cavestone", Color("#3e3c44"))
+	var m2 := mat("cavestone2", Color("#55525a"))
+	var h := 2.5 + kind * 1.2
+	cyl(n, 0.0, 0.9, h, Vector3(0, h / 2, 0), m, 7)
+	cyl(n, 0.0, 0.45, h * 0.6, Vector3(0.6, h * 0.3, 0.2), m2, 6)
+	cyl(n, 0.0, 0.35, h * 0.4, Vector3(-0.4, h * 0.2, -0.4), m2, 6)
+
+
+func willow(kind: int) -> void:
+	var n := node_at(Vector3.ZERO)
+	var bark := mat("bark", Color("#3d2a1c"))
+	cyl(n, 0.14, 0.24, 1.6, Vector3(0, 0.8, 0), bark, 6)
+	var lc: Color = [Color("#5a7a3a"), Color("#6a843e")][kind]
+	var lm := mat("willow" + str(kind), lc)
+	sphere(n, 1.1, Vector3(0, 2.2, 0), lm, Vector3(1.1, 0.7, 1.1))
+	for k in 8:   # hanging curtains of leaves
+		var a := TAU * k / 8.0
+		box(n, Vector3(0.35, 1.4, 0.08), Vector3(cos(a) * 1.0, 1.5, sin(a) * 1.0), lm, Vector3(0, -rad_to_deg(a) + 90, 0))
+
+
 # ---------------------------------------------------------------- baking
 
 ## World size of each kind: buildings fit their footprint, units are small next to them.
@@ -765,8 +878,22 @@ func _build(kind: String) -> void:
 		"palisade_arm": palisade_arm()
 		"stonewall_post": stonewall_post()
 		"stonewall_arm": stonewall_arm()
+		"deadbush": deadbush()
+		"crystal": crystal()
 		_:
-			if kind.begins_with("tree"):
+			if kind.begins_with("palm"):
+				palm(int(kind.substr(4)))
+			elif kind.begins_with("cactus"):
+				cactus(int(kind.substr(6)))
+			elif kind.begins_with("mesa"):
+				mesa(int(kind.substr(4)))
+			elif kind.begins_with("shroom"):
+				shroom(int(kind.substr(6)))
+			elif kind.begins_with("stalag"):
+				stalag(int(kind.substr(6)))
+			elif kind.begins_with("willow"):
+				willow(int(kind.substr(6)))
+			elif kind.begins_with("tree"):
 				tree_kind(int(kind.substr(4)))
 			elif kind.begins_with("rock"):
 				rock(Vector3.ZERO, 0.8 + int(kind.substr(4)) * 0.35)
@@ -780,10 +907,12 @@ func get_baked(kind: String) -> Dictionary:
 	holder = Node3D.new()
 	_build(kind)
 	var s: float = SCALE.get(kind, 1.0)
-	if kind.begins_with("tree"):
-		s = 0.42
-	elif kind.begins_with("rock"):
-		s = 0.5
+	for p in ["tree", "palm", "cactus", "shroom", "willow", "deadbush", "crystal"]:
+		if kind.begins_with(p):
+			s = 0.42
+	for p in ["rock", "mesa", "stalag"]:
+		if kind.begins_with(p):
+			s = 0.5
 	var root := Transform3D(Basis.from_scale(Vector3.ONE * s), Vector3.ZERO)
 	var groups := {}
 	var lights := []

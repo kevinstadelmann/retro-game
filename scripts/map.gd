@@ -26,7 +26,12 @@ var blocked_mask := PackedByteArray()  # 1 = terrain blocks walking (terrain nev
 var center := Vector2i(MW / 2, MH / 2)
 
 
-func generate(seed_value: int) -> void:
+var world := "vale"
+
+
+func generate(seed_value: int, world_id := "vale") -> void:
+	world = world_id
+	var wd: Dictionary = Defs.WORLDS[world_id]
 	rng.seed = seed_value
 	terr.resize(MW * MH)
 	trail.resize(MW * MH)
@@ -49,12 +54,17 @@ func generate(seed_value: int) -> void:
 		for x in MW:
 			var d := Vector2(x - center.x, y - center.y).length()
 			var t := GRASS
-			if water.get_noise_2d(x, y) > 0.38:
+			if water.get_noise_2d(x, y) > wd.water:
 				t = WATER
-			elif rock.get_noise_2d(x, y) > 0.42:
+			elif rock.get_noise_2d(x, y) > wd.rock:
 				t = ROCK
-			elif forest.get_noise_2d(x, y) + rng.randf() * 0.15 > 0.22:
+			elif forest.get_noise_2d(x, y) + rng.randf() * 0.15 > wd.forest:
 				t = TREE
+			if wd.cave:
+				# the cavern wall: thick rock all round the map edge (the trails tunnel through it)
+				var edge_d := mini(mini(x, y), mini(MW - 1 - x, MH - 1 - y))
+				if edge_d < 6 + int((rock.get_noise_2d(x * 2.0, y * 2.0) + 0.5) * 6.0):
+					t = ROCK
 			# a wide, open clearing for the village, ragged at its edge
 			var edge := 13.0 + forest.get_noise_2d(x * 3.0, y * 3.0) * 4.0
 			if d < edge:
@@ -74,7 +84,7 @@ func generate(seed_value: int) -> void:
 	# forests and rocks block movement, so cut a few winding trails from the hearth to the map edges
 	for target in [Vector2i(center.x, 1), Vector2i(center.x, MH - 2), Vector2i(1, center.y), Vector2i(MW - 2, center.y)]:
 		_trail(center, target + Vector2i(rng.randi_range(-40, 40) * int(target.x == center.x), rng.randi_range(-40, 40) * int(target.y == center.y)))
-	_meadows(seed_value)
+	_meadows(seed_value, wd)
 	_compute_reach()
 	_setup_astar()
 
@@ -99,15 +109,29 @@ func _trail(from: Vector2i, to: Vector2i) -> void:
 
 ## Fertile grass grows in patches on open ground; bare ground stays in between.
 ## A few patches always sit inside the village clearing so the first farms have a home.
-func _meadows(seed_value: int) -> void:
+func _meadows(seed_value: int, wd: Dictionary) -> void:
 	var n := FastNoiseLite.new()
 	n.seed = seed_value + 5
 	n.frequency = 0.08
 	for y in MH:
 		for x in MW:
 			var i := y * MW + x
-			if terr[i] == GRASS and trail[i] == 0 and n.get_noise_2d(x, y) > 0.05:
+			if terr[i] == GRASS and trail[i] == 0 and n.get_noise_2d(x, y) > wd.meadow:
 				terr[i] = MEADOW
+	# oases: fertile ground hugs the water
+	var near: int = wd.meadow_by_water
+	if near > 0:
+		var src := terr.duplicate()
+		for y in MH:
+			for x in MW:
+				if src[y * MW + x] != WATER:
+					continue
+				for oy in range(-near, near + 1):
+					for ox in range(-near, near + 1):
+						var px := x + ox
+						var py := y + oy
+						if in_map(px, py) and terr[py * MW + px] == GRASS and trail[py * MW + px] == 0 and ox * ox + oy * oy <= near * near:
+							terr[py * MW + px] = MEADOW
 	for k in 3:
 		var a := rng.randf() * TAU
 		var r := 6.0 + rng.randf() * 4.0

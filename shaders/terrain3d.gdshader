@@ -9,6 +9,21 @@ uniform sampler2D overlay_map : filter_nearest;
 uniform vec2 map_tiles = vec2(224.0, 224.0);
 uniform float grid_alpha = 0.0;
 uniform float overlay_alpha = 0.0;
+// the world's palette (set per world by world3d.gd)
+uniform vec3 meadow_a : source_color = vec3(0.24, 0.33, 0.14);
+uniform vec3 meadow_b : source_color = vec3(0.34, 0.42, 0.18);
+uniform vec3 bare_a : source_color = vec3(0.36, 0.32, 0.22);
+uniform vec3 bare_b : source_color = vec3(0.42, 0.38, 0.26);
+uniform vec3 bare_c : source_color = vec3(0.33, 0.34, 0.21);
+uniform vec3 forest_a : source_color = vec3(0.11, 0.14, 0.09);
+uniform vec3 forest_b : source_color = vec3(0.17, 0.19, 0.12);
+uniform vec3 rock_a : source_color = vec3(0.30, 0.29, 0.27);
+uniform vec3 rock_b : source_color = vec3(0.41, 0.39, 0.36);
+uniform vec3 dirt_a : source_color = vec3(0.31, 0.24, 0.16);
+uniform vec3 dirt_b : source_color = vec3(0.40, 0.32, 0.22);
+uniform vec3 water_a : source_color = vec3(0.07, 0.11, 0.13);
+uniform vec3 water_b : source_color = vec3(0.13, 0.19, 0.22);
+uniform vec3 shore_c : source_color = vec3(0.30, 0.27, 0.20);
 
 global uniform sampler2D fog_vis_map : filter_linear;
 global uniform sampler2D fog_seen_map : filter_linear;
@@ -47,20 +62,20 @@ void fragment() {
 	float n = fbm(tile * 0.35);
 	float fine = fbm(tile * 3.1);
 
-	vec3 meadow = mix(vec3(0.24, 0.33, 0.14), vec3(0.34, 0.42, 0.18), n) * (0.86 + fine * 0.26);
-	vec3 bare = mix(vec3(0.36, 0.32, 0.22), vec3(0.42, 0.38, 0.26), n) * (0.88 + fine * 0.22);
-	bare = mix(bare, vec3(0.33, 0.34, 0.21), smoothstep(0.45, 0.75, fbm(tile * 0.6 + 3.0)) * 0.6);
-	vec3 forest = mix(vec3(0.11, 0.14, 0.09), vec3(0.17, 0.19, 0.12), n) * (0.85 + fine * 0.3);
-	vec3 rock = mix(vec3(0.30, 0.29, 0.27), vec3(0.41, 0.39, 0.36), fine);
-	vec3 dirt = mix(vec3(0.31, 0.24, 0.16), vec3(0.40, 0.32, 0.22), fine);
+	vec3 meadow = mix(meadow_a, meadow_b, n) * (0.86 + fine * 0.26);
+	vec3 bare = mix(bare_a, bare_b, n) * (0.88 + fine * 0.22);
+	bare = mix(bare, bare_c, smoothstep(0.45, 0.75, fbm(tile * 0.6 + 3.0)) * 0.6);
+	vec3 forest = mix(forest_a, forest_b, n) * (0.85 + fine * 0.3);
+	vec3 rock = mix(rock_a, rock_b, fine);
+	vec3 dirt = mix(dirt_a, dirt_b, fine);
 	float ripple = fbm(tile * 1.2 + vec2(TIME * 0.2, TIME * 0.1)) * fbm(tile * 2.0 - vec2(TIME * 0.15, 0.0));
-	vec3 water = mix(vec3(0.07, 0.11, 0.13), vec3(0.13, 0.19, 0.22), ripple * 1.6);
+	vec3 water = mix(water_a, water_b, ripple * 1.6);
 
 	float plain = clamp(1.0 - (t.r + t.g + t.b + t.a), 0.0, 1.0);
 	float sum = max(t.r + t.g + t.b + t.a + plain, 0.001);
 	vec3 col = (meadow * t.r + forest * t.g + rock * t.b + water * t.a + bare * plain) / sum;
 	float shore = smoothstep(0.15, 0.5, t.a) * (1.0 - smoothstep(0.5, 0.85, t.a));
-	col = mix(col, vec3(0.30, 0.27, 0.20), shore * 0.7);
+	col = mix(col, shore_c, shore * 0.7);
 	col = mix(col, dirt, trail * (1.0 - t.a));
 
 	vec4 ov = texture(overlay_map, tile / map_tiles);

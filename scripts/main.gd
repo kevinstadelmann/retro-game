@@ -16,6 +16,7 @@ var hud
 var audio
 var night := 0.0            # 0 = golden day, 1 = horde night
 var show_fps := false
+var world_id := "vale"
 var settings := {"always_grid": false}
 const SETTINGS_PATH := "user://settings.cfg"
 
@@ -61,6 +62,10 @@ func _ready() -> void:
 	hud.research_pressed.connect(func(id): sim.research(selected_building(), id))
 	hud.minimap_clicked.connect(func(p): focus = Vector3(p.x / T, 0, p.y / T))
 	hud.start_pressed.connect(_on_start)
+	hud.world_selected.connect(func(id):
+		world_id = id
+		started = false
+		new_game())
 	_load_settings()
 	hud.set_settings(settings)
 	hud.setting_changed.connect(_on_setting_changed)
@@ -70,7 +75,9 @@ func _ready() -> void:
 	sim.game_over.connect(func(_w): hud.show_end(sim.won))
 	new_game()
 	var args := OS.get_cmdline_user_args()
-	if "--screenshots" in args:
+	if "--world-shots" in args:
+		_world_shots.call_deferred(args[args.find("--world-shots") + 1])
+	elif "--screenshots" in args:
 		_screenshots.call_deferred(args[args.find("--screenshots") + 1] if args.size() > args.find("--screenshots") + 1 else "user://")
 
 
@@ -127,6 +134,61 @@ func _screenshots(dir: String) -> void:
 	get_tree().quit()
 
 
+## Dev helper for the catalog: `-- --world-shots <dir>` renders every world with a village
+## and every unit lined up, plus a close look at the Lorehall.
+func _world_shots(dir: String) -> void:
+	for wid in Defs.WORLD_ORDER:
+		world_id = wid
+		new_game()
+		_on_start()
+		paused = true
+		var c := sim.map.center
+		for t in ["cottage", "cottage", "farm", "farm", "woodcut", "quarry", "lantern", "barracks", "lorehall", "manawell", "sanctum", "tower", "tower"]:
+			var done := false
+			for r in range(4, 13):
+				for y in range(c.y - r, c.y + r):
+					for x in range(c.x - r, c.x + r):
+						if not done and sim.can_place(t, x, y) and absi(y - (c.y + 5)) > 2:
+							sim.place_building(t, x, y, true); done = true
+		for k in 9:
+			var wt := "stonewall" if k % 3 == 1 else "palisade"
+			if sim.can_place(wt, c.x - 4 + k, c.y + 9):
+				sim.place_building(wt, c.x - 4 + k, c.y + 9, true)
+		for u in sim.units.duplicate():
+			u.alive = false
+		sim.units = sim.units.filter(func(u): return u.alive)
+		var line := ["swordsman", "archer", "paladin", "mage", "cleric", "husk", "skitter", "brute"]
+		for i in line.size():
+			var x := c.x - 5.5 + i * 1.6
+			var u := sim.spawn_unit(line[i], Vector2(x * T, (c.y + 5.5) * T))
+			u.state = Sim.STATE_IDLE
+		sim._reveal(Vector2(c.x * T, c.y * T), 34.0)
+		sim._update_active(1.0)
+		sim._rebuild_grid()
+		sim.fog_version += 1
+		world.build_map()
+		night = 0.0
+		focus = Vector3(c.x, 0, c.y + 1)
+		cam_dist = 46.0
+		for i in 12:
+			await get_tree().process_frame
+		await _shot("%s/world_%s.png" % [dir, wid])
+		focus = Vector3(c.x + 0.3, 0, c.y + 5.5)
+		cam_dist = 11.0
+		for i in 6:
+			await get_tree().process_frame
+		await _shot("%s/world_%s_units.png" % [dir, wid])
+		if wid == "vale":
+			for b in sim.buildings:
+				if b.type == "lorehall":
+					focus = Vector3(b.tx + 1, 0, b.ty + 1)
+					cam_dist = 9.0
+			for i in 6:
+				await get_tree().process_frame
+			await _shot("%s/lorehall.png" % dir)
+	get_tree().quit()
+
+
 func _shot(path: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
@@ -134,7 +196,7 @@ func _shot(path: String) -> void:
 
 
 func new_game() -> void:
-	sim.new_game(randi())
+	sim.new_game(randi(), world_id)
 	world.build_map()
 	hud.mini_base = world.mini_base
 	hud.mini_tex = null

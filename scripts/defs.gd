@@ -76,6 +76,23 @@ const UNITS := {
 	"brute": {"name": "Brute", "team": Team.GLOAM, "hp": 468, "speed": 15, "range": 15, "dmg": 56, "rate": 1.7, "r": 8, "aggro": 5 * T},
 }
 
+## Worlds: map generation thresholds (higher = rarer) and the look of each place.
+const WORLDS := {
+	"vale": {"name": "Emberhold Vale", "desc": "Pine forests, meadows and a slow river. The classic start.",
+		"water": 0.38, "rock": 0.42, "forest": 0.22, "meadow": 0.05, "meadow_by_water": 0, "cave": false,
+		"trees": ["tree0", "tree1", "tree2", "tree3", "tree4"], "far_tree": "tree5", "rocks": ["rock0", "rock1", "rock2"]},
+	"desert": {"name": "Sunscar Desert", "desc": "Sand, red mesas and rare oases. Wood and fertile ground are scarce.",
+		"water": 0.5, "rock": 0.3, "forest": 0.38, "meadow": 0.55, "meadow_by_water": 4, "cave": false,
+		"trees": ["palm0", "palm1", "cactus0", "cactus1"], "far_tree": "deadbush", "rocks": ["mesa0", "mesa1", "mesa2"]},
+	"mountain": {"name": "Deepforge Hollow", "desc": "A vast cavern inside a mountain. Stone everywhere, glowing mushroom groves, dark pools.",
+		"water": 0.45, "rock": 0.2, "forest": 0.28, "meadow": 0.2, "meadow_by_water": 0, "cave": true,
+		"trees": ["shroom0", "shroom1", "shroom0", "crystal"], "far_tree": "crystal", "rocks": ["stalag0", "stalag1", "stalag2"]},
+	"lakes": {"name": "Mirrormere Lakes", "desc": "Wide lakes and islands joined by narrow land bridges. Lush, but the Gloam come along the shores.",
+		"water": 0.1, "rock": 0.5, "forest": 0.26, "meadow": -0.15, "meadow_by_water": 0, "cave": false,
+		"trees": ["willow0", "willow1", "tree3", "tree1"], "far_tree": "willow1", "rocks": ["rock0", "rock1", "rock2"]},
+}
+const WORLD_ORDER := ["vale", "desert", "mountain", "lakes"]
+
 const AGE_NAMES := ["", "Age of Timber", "Age of Stone", "Age of Arcana"]
 
 ## Research at the Lorehall. "to_age" techs advance the colony; the rest are upgrades.

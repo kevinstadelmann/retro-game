@@ -7,6 +7,7 @@ signal research_pressed(id: String)
 signal demolish_pressed
 signal minimap_clicked(world_pos: Vector2)
 signal start_pressed
+signal world_selected(id: String)
 signal setting_changed(key: String, value)
 
 const GOLD := Color("#c9a868")
@@ -32,6 +33,8 @@ var overlay: Control
 var overlay_title: Label
 var overlay_body: Label
 var overlay_go: Label
+var world_row: HBoxContainer
+var world_desc: Label
 var _ui_timer := 0.0
 var root: Control
 var panels := {}
@@ -140,6 +143,27 @@ func _ready() -> void:
 	overlay_body = _label(ov, 18, Color("#e6d6b4"))
 	overlay_body.custom_minimum_size = Vector2(640, 0)
 	overlay_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	world_row = HBoxContainer.new()
+	world_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	world_row.add_theme_constant_override("separation", 10)
+	ov.add_child(world_row)
+	for id in Defs.WORLD_ORDER:
+		var wd: Dictionary = Defs.WORLDS[id]
+		var b := Button.new()
+		b.text = wd.name
+		b.tooltip_text = wd.desc
+		b.toggle_mode = true
+		b.button_pressed = id == "vale"
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(150, 40)
+		b.pressed.connect(func():
+			for c in world_row.get_children():
+				c.button_pressed = c == b
+			world_desc.text = wd.desc
+			world_selected.emit(id))
+		world_row.add_child(b)
+	world_desc = _label(ov, 16, Color("#b9a888"))
+	world_desc.text = Defs.WORLDS.vale.desc
 	overlay_go = _label(ov, 22, GOLD)
 	overlay_go.add_theme_font_override("font", title_font)
 	_build_settings(root)
@@ -239,8 +263,11 @@ static func _fmt(t: float) -> String:
 func show_title() -> void:
 	overlay.visible = true
 	overlay_title.text = "Emberhold"
-	overlay_body.text = "The Gloam came up out of the salt marshes and swallowed the river towns. Your caravan carries the last Ember-Hearth. Light it, raise a stockade, and gather an order of swordsmen, paladins, archers, mages and clerics. Every few minutes the Gloam marches on the light. When the Gloamtide rolls in, everything left out there comes at once.\n\nBuild only inside the hearth's warm glow (Lanterns spread it). Cottages house colonists who pay taxes and staff your work-sheds. Farms feed them, Mana Wells feed your magic. If the Gloam breaks into a Cottage, the people inside rise as more of it."
-	overlay_go.text = "[ click to light the hearth ]"
+	overlay_body.text = "The Gloam came up out of the salt marshes and swallowed the river towns. Your caravan carries the last Ember-Hearth. Light it, raise a stockade, and gather an order of swordsmen, paladins, archers, mages and clerics. Every few minutes the Gloam marches on the light. When the Gloamtide rolls in, everything left out there comes at once.\n\nBuild only inside the hearth's warm glow (Lanterns spread it). Cottages house colonists who pay taxes and staff your work-sheds. Farms on fertile grass feed them. Research at a Lorehall to reach the Age of Stone and then the Age of Arcana, where magic awaits. If the Gloam breaks into a Cottage, the people inside rise as more of it."
+	overlay_go.text = "[ choose a world, then click to light the hearth ]"
+	if world_row:
+		world_row.visible = true
+		world_desc.visible = true
 
 
 func show_end(win: bool) -> void:

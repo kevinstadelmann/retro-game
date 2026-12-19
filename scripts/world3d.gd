@@ -155,18 +155,72 @@ static func w(p: Vector2, y := 0.0) -> Vector3:
 	return Vector3(p.x * K, y, p.y * K)
 
 
+# ---------------------------------------------------------------- worlds
+
+## Each world's ground palette, light and sky. Colors are linear-ish sRGB triples.
+const LOOKS := {
+	"vale": {"ground": {}, "bg": Color("#0b0c0d"), "amb": Color("#8a90a8"), "amb_e": 0.55,
+		"sun": Color("#ffd9a8"), "sun_e": 1.1, "sun_rot": Vector3(-50, -35, 0)},
+	"desert": {"ground": {
+			"meadow_a": Color(0.30, 0.36, 0.14), "meadow_b": Color(0.40, 0.44, 0.18),
+			"bare_a": Color(0.66, 0.52, 0.32), "bare_b": Color(0.76, 0.62, 0.40), "bare_c": Color(0.70, 0.50, 0.30),
+			"forest_a": Color(0.55, 0.42, 0.26), "forest_b": Color(0.62, 0.50, 0.30),
+			"rock_a": Color(0.55, 0.32, 0.20), "rock_b": Color(0.66, 0.40, 0.26),
+			"dirt_a": Color(0.56, 0.40, 0.24), "dirt_b": Color(0.62, 0.46, 0.28),
+			"water_a": Color(0.08, 0.20, 0.22), "water_b": Color(0.14, 0.32, 0.32), "shore_c": Color(0.50, 0.46, 0.28)},
+		"bg": Color("#120d08"), "amb": Color("#b0a08a"), "amb_e": 0.48,
+		"sun": Color("#ffe2b0"), "sun_e": 1.1, "sun_rot": Vector3(-62, -20, 0)},
+	"mountain": {"ground": {
+			"meadow_a": Color(0.16, 0.24, 0.16), "meadow_b": Color(0.20, 0.30, 0.20),
+			"bare_a": Color(0.20, 0.19, 0.20), "bare_b": Color(0.26, 0.25, 0.26), "bare_c": Color(0.22, 0.20, 0.18),
+			"forest_a": Color(0.14, 0.12, 0.18), "forest_b": Color(0.18, 0.15, 0.22),
+			"rock_a": Color(0.16, 0.15, 0.17), "rock_b": Color(0.22, 0.21, 0.24),
+			"dirt_a": Color(0.25, 0.20, 0.16), "dirt_b": Color(0.30, 0.24, 0.19),
+			"water_a": Color(0.03, 0.05, 0.09), "water_b": Color(0.06, 0.10, 0.18), "shore_c": Color(0.18, 0.17, 0.18)},
+		"bg": Color("#050506"), "amb": Color("#6070a0"), "amb_e": 0.42,
+		"sun": Color("#9ab0e0"), "sun_e": 0.45, "sun_rot": Vector3(-75, -10, 0)},
+	"lakes": {"ground": {
+			"meadow_a": Color(0.22, 0.36, 0.16), "meadow_b": Color(0.30, 0.46, 0.20),
+			"bare_a": Color(0.34, 0.34, 0.24), "bare_b": Color(0.40, 0.40, 0.28),
+			"water_a": Color(0.06, 0.13, 0.17), "water_b": Color(0.12, 0.24, 0.30), "shore_c": Color(0.40, 0.38, 0.28)},
+		"bg": Color("#0a0c0e"), "amb": Color("#8a98b0"), "amb_e": 0.58,
+		"sun": Color("#fff0d0"), "sun_e": 1.05, "sun_rot": Vector3(-45, -50, 0)},
+}
+var look: Dictionary = LOOKS.vale
+const GROUND_DEFAULTS := {
+	"meadow_a": Color(0.24, 0.33, 0.14), "meadow_b": Color(0.34, 0.42, 0.18),
+	"bare_a": Color(0.36, 0.32, 0.22), "bare_b": Color(0.42, 0.38, 0.26), "bare_c": Color(0.33, 0.34, 0.21),
+	"forest_a": Color(0.11, 0.14, 0.09), "forest_b": Color(0.17, 0.19, 0.12),
+	"rock_a": Color(0.30, 0.29, 0.27), "rock_b": Color(0.41, 0.39, 0.36),
+	"dirt_a": Color(0.31, 0.24, 0.16), "dirt_b": Color(0.40, 0.32, 0.22),
+	"water_a": Color(0.07, 0.11, 0.13), "water_b": Color(0.13, 0.19, 0.22), "shore_c": Color(0.30, 0.27, 0.20),
+}
+
+
+func apply_look(world_id: String) -> void:
+	look = LOOKS.get(world_id, LOOKS.vale)
+	for k in GROUND_DEFAULTS:
+		var c: Color = look.ground.get(k, GROUND_DEFAULTS[k])
+		ground_mat.set_shader_parameter(k, Vector3(c.r, c.g, c.b))
+	env.background_color = look.bg
+	sun.rotation_degrees = look.sun_rot
+
+
 # ---------------------------------------------------------------- new map
 
 func build_map() -> void:
 	var m := sim.map
+	apply_look(m.world)
 	var data := PackedByteArray()
 	data.resize(MW * MH * 4)
 	var trail := PackedByteArray()
 	trail.resize(MW * MH)
 	mini_base = Image.create(MW, MH, false, Image.FORMAT_RGBA8)
+	var gp := func(k: String) -> Color: return look.ground.get(k, GROUND_DEFAULTS[k])
 	var mini_cols := {
-		Defs.Terrain.GRASS: Color("#5e5638"), Defs.Terrain.MEADOW: Color("#4f6a2c"), Defs.Terrain.TREE: Color("#1f3320"),
-		Defs.Terrain.ROCK: Color("#6b6860"), Defs.Terrain.WATER: Color("#1c2c34"),
+		Defs.Terrain.GRASS: gp.call("bare_b"), Defs.Terrain.MEADOW: gp.call("meadow_b"),
+		Defs.Terrain.TREE: gp.call("forest_b").darkened(0.2).lerp(Color("#2a4a22"), 0.4),
+		Defs.Terrain.ROCK: gp.call("rock_b").lightened(0.15), Defs.Terrain.WATER: gp.call("water_b").lightened(0.1),
 	}
 	for i in MW * MH:
 		var t: int = m.terr[i]
@@ -177,7 +231,7 @@ func build_map() -> void:
 		trail[i] = 255 if m.trail[i] else 0
 		var c: Color = mini_cols[t]
 		if m.trail[i]:
-			c = Color("#6b5236")
+			c = gp.call("dirt_b")
 		mini_base.set_pixel(i % MW, i / MW, c)
 	ground_mat.set_shader_parameter("terrain_map", ImageTexture.create_from_image(Image.create_from_data(MW, MH, false, Image.FORMAT_RGBA8, data)))
 	ground_mat.set_shader_parameter("trail_map", ImageTexture.create_from_image(Image.create_from_data(MW, MH, false, Image.FORMAT_L8, trail)))
@@ -207,6 +261,7 @@ func _build_decorations() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1234
 	var m := sim.map
+	var wd: Dictionary = Defs.WORLDS[m.world]
 	var center := Vector2(m.center)
 	for cy in range(0, MH, CHUNK):
 		for cx in range(0, MW, CHUNK):
@@ -218,12 +273,10 @@ func _build_decorations() -> void:
 						var dist := Vector2(x, y).distance_to(center)
 						var n := 2 if rng.randf() < 0.35 else 1
 						for k in n:
-							var kind := "tree%d" % rng.randi_range(0, 2)
-							var r := rng.randf()
-							if dist > 50 and r < 0.12:
-								kind = "tree5"
-							elif r < 0.22:
-								kind = "tree%d" % rng.randi_range(3, 4)
+							var kinds: Array = wd.trees
+							var kind: String = kinds[rng.randi() % kinds.size()]
+							if dist > 50 and rng.randf() < 0.12:
+								kind = wd.far_tree
 							var s := rng.randf_range(0.85, 1.25) * (0.75 if k == 1 else 1.0)
 							var p := Vector3(x + 0.5 + rng.randf_range(-0.3, 0.3), 0, y + 0.5 + rng.randf_range(-0.3, 0.3))
 							_push(lists, kind, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p))
@@ -233,7 +286,8 @@ func _build_decorations() -> void:
 							_push(lists, "tuft", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.3)), p))
 					elif t == Defs.Terrain.ROCK:
 						var p := Vector3(x + 0.5 + rng.randf_range(-0.2, 0.2), 0, y + 0.5 + rng.randf_range(-0.2, 0.2))
-						_push(lists, "rock%d" % rng.randi_range(0, 2), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.2)), p))
+						var rk: Array = wd.rocks
+						_push(lists, rk[rng.randi() % rk.size()], Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.2)), p))
 			for kind in lists:
 				var xs: Array = lists[kind]
 				var mm := MultiMesh.new()
@@ -331,10 +385,10 @@ func _reveal_chunks() -> void:
 ## Golden afternoon by day; a cold blue night when a horde marches. Fires and lanterns take over.
 func _update_lighting() -> void:
 	var night: float = main.night
-	sun.light_energy = lerpf(1.1, 0.3, night)
-	sun.light_color = Color("#ffd9a8").lerp(Color("#7f90d0"), night)
-	env.ambient_light_energy = lerpf(0.55, 0.34, night)
-	env.ambient_light_color = Color("#8a90a8").lerp(Color("#4a5890"), night)
+	sun.light_energy = lerpf(look.sun_e, minf(0.3, look.sun_e), night)
+	sun.light_color = (look.sun as Color).lerp(Color("#7f90d0"), night)
+	env.ambient_light_energy = lerpf(look.amb_e, minf(0.34, look.amb_e), night)
+	env.ambient_light_color = (look.amb as Color).lerp(Color("#4a5890"), night)
 	var t := Time.get_ticks_msec() / 1000.0
 	# Every light costs an extra pass in this renderer, so only the few nearest the
 	# camera burn (more at night, when they matter); the rest stay dark.

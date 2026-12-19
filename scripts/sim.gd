@@ -115,10 +115,10 @@ const GH := MH * T / CELL
 var grid: Array = []
 
 
-func new_game(seed_value: int) -> void:
+func new_game(seed_value: int, world_id := "vale") -> void:
 	finish_background_work()
 	rng.seed = seed_value
-	map.generate(seed_value)
+	map.generate(seed_value, world_id)
 	res = Defs.START_RES.duplicate()
 	units.clear(); buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
 	age = 1; techs.clear()
