@@ -55,19 +55,32 @@ func _ready() -> void:
 	env.ambient_light_color = Color("#8a90a8")
 	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.08
+	env.tonemap_white = 5.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.45
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.2
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.88
-	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = 0.92
+	env.adjustment_contrast = 1.06
+	# a light haze far from the camera, so zoomed-out views get depth (colour set per world)
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 30.0
+	env.fog_depth_end = 140.0
+	env.fog_depth_curve = 1.6
+	env.fog_density = 0.25
+	env.fog_sky_affect = 0.0
 	we.environment = env
 	add_child(we)
 
 	sun.light_color = Color("#ffd9a8")
 	sun.light_energy = 1.1
 	sun.shadow_enabled = true
+	sun.shadow_blur = 1.6
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.2
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL  # one shadow pass
 	sun.directional_shadow_max_distance = 60.0
 	sun.rotation_degrees = Vector3(-50, -35, 0)
@@ -204,6 +217,7 @@ func apply_look(world_id: String) -> void:
 		var c: Color = look.ground.get(k, GROUND_DEFAULTS[k])
 		ground_mat.set_shader_parameter(k, Vector3(c.r, c.g, c.b))
 	env.background_color = look.bg
+	env.fog_light_color = look.amb.darkened(0.6).lerp(look.bg, 0.3)
 	sun.rotation_degrees = look.sun_rot
 
 

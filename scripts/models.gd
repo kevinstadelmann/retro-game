@@ -12,6 +12,25 @@ var holder: Node3D
 var baked := {}   # kind -> {"mesh": ArrayMesh, "lights": [[pos, color, energy, range]], "smoke": [pos]}
 
 
+## Which surface detail a material gets, from its name.
+const KIND_WORDS := [
+	[1, ["timber", "plank", "log", "bark", "door", "boat", "deck", "cutwood", "wood", "beam", "crate", "barrel", "fence", "post", "basket", "shaft", "handle", "palisade", "pole", "rail", "trunk", "flowerbox"]],
+	[2, ["stone", "rock", "pebble", "mesa", "sandrock", "stalag", "wall", "cobble", "brick", "slate", "base", "found", "plaster", "roof", "berm", "coal"]],
+	[3, ["steel", "gold", "armor", "iron", "metal", "bronze", "blade", "helm"]],
+	[4, ["team", "robe", "cape", "cloth", "tabard", "banner", "hood", "rags", "leather", "flag", "awning", "tent", "net", "belt", "leg", "boot"]],
+	[5, ["leaf", "foliage", "pine", "canopy", "bush", "palm", "frond", "moss", "willow", "grass", "tuft", "reed", "stem", "cactus", "shroomcap"]],
+	[6, ["thatch", "straw", "hay", "wheat", "crop", "field"]],
+	[7, ["husk", "flesh", "nest", "fung", "skin", "brute", "shcap", "shstem", "shspot"]],
+]
+static func _kind_of(key: String) -> int:
+	var k := key.to_lower()
+	for entry in KIND_WORDS:
+		for w in entry[1]:
+			if k.contains(w):
+				return entry[0]
+	return 0
+
+
 func mat(key: String, col: Color, rough := 0.85, emit := Color.BLACK, emit_e := 0.0) -> ShaderMaterial:
 	if mats.has(key):
 		return mats[key]
@@ -19,6 +38,7 @@ func mat(key: String, col: Color, rough := 0.85, emit := Color.BLACK, emit_e := 
 	m.shader = LOWPOLY
 	m.set_shader_parameter("albedo", col)
 	m.set_shader_parameter("roughness", rough)
+	m.set_shader_parameter("kind", _kind_of(key))
 	if emit_e > 0.0:
 		m.set_shader_parameter("emission", emit)
 		m.set_shader_parameter("emission_energy", emit_e)
@@ -66,8 +86,8 @@ func sphere(parent: Node3D, r: float, pos: Vector3, m: Material, scale := Vector
 	var sm := SphereMesh.new()
 	sm.radius = r
 	sm.height = r * 2
-	sm.radial_segments = 8
-	sm.rings = 5
+	sm.radial_segments = 10
+	sm.rings = 6
 	mi.mesh = sm
 	mi.material_override = m
 	mi.position = pos
@@ -274,14 +294,16 @@ func soldier(pos: Vector3, rot: float, kind: String) -> void:
 	n.scale = Vector3.ONE * s
 	# legs, boots, belt
 	for x in [-0.13, 0.13]:
-		box(n, Vector3(0.2, 0.42, 0.22), Vector3(x, 0.27, 0), mat("leg", Color("#3a3028")))
-		box(n, Vector3(0.22, 0.14, 0.28), Vector3(x, 0.07, 0.03), mat("boot", Color("#2a201a")))
+		cyl(n, 0.1, 0.085, 0.44, Vector3(x, 0.3, 0), mat("leg", Color("#3a3028")), 8)
+		var bt := cyl(n, 0.1, 0.11, 0.16, Vector3(x, 0.08, 0.02), mat("boot", Color("#2a201a")), 8)
+		bt.scale = Vector3(1, 1, 1.3)
 	if kind == "mage":
 		cyl(n, 0.24, 0.42, 1.0, Vector3(0, 0.5, 0), mat("robe", Color("#4a3a7a")), 8)
 		cyl(n, 0.3, 0.3, 0.06, Vector3(0, 0.95, 0), gold, 8)
 		box(n, Vector3(0.48, 0.42, 0.32), Vector3(0, 1.12, 0), mat("robe", Color("#4a3a7a")))
 	else:
-		box(n, Vector3(0.52, 0.58, 0.34), Vector3(0, 0.78, 0), armor if kind != "archer" else leather)
+		var torso := cyl(n, 0.28, 0.23, 0.6, Vector3(0, 0.79, 0), armor if kind != "archer" else leather, 10)
+		torso.scale = Vector3(1, 1, 0.68)
 		box(n, Vector3(0.56, 0.1, 0.38), Vector3(0, 0.52, 0), mat("belt", Color("#2a1e14")))
 		box(n, Vector3(0.12, 0.1, 0.04), Vector3(0, 0.52, 0.2), gold)
 		box(n, Vector3(0.4, 0.4, 0.04), Vector3(0, 0.78, 0.17), team)  # tabard
@@ -295,8 +317,10 @@ func soldier(pos: Vector3, rot: float, kind: String) -> void:
 			sphere(n, 0.17, Vector3(x, 1.02, 0), dsteel if kind == "swordsman" else armor, Vector3(1.1, 0.8, 1.1))
 			if kind != "swordsman":
 				sphere(n, 0.08, Vector3(x * 1.05, 1.12, 0), gold)
-		box(n, Vector3(0.14, 0.48, 0.16), Vector3(x, 0.75, 0.02), skin if kind == "archer" else armor)
+		cyl(n, 0.075, 0.065, 0.5, Vector3(x, 0.76, 0.02), skin if kind == "archer" else armor, 8)
+		sphere(n, 0.07, Vector3(x, 0.5, 0.04), skin if kind != "mage" else mat("robe", Color("#4a3a7a")))   # hands
 	sphere(n, 0.19, Vector3(0, 1.3, 0), skin)
+	box(n, Vector3(0.1, 0.1, 0.1), Vector3(0, 1.12, 0), skin)   # neck
 	match kind:
 		"swordsman":
 			sphere(n, 0.215, Vector3(0, 1.36, 0), steel, Vector3(1, 0.85, 1))
@@ -331,13 +355,14 @@ func soldier(pos: Vector3, rot: float, kind: String) -> void:
 			aura.position = Vector3(0, 1.0, 0.4)
 			n.add_child(aura)
 		"warden":
-			# crowned helm with an ember in the brow, and a burning greatsword
-			sphere(n, 0.225, Vector3(0, 1.36, 0), armor, Vector3(1, 0.95, 1))
+			# open-faced crowned helm with an ember in the brow, and a burning greatsword
+			sphere(n, 0.215, Vector3(0, 1.4, -0.06), armor, Vector3(1, 0.85, 0.95))
+			box(n, Vector3(0.05, 0.14, 0.05), Vector3(0, 1.3, 0.18), armor)   # nose guard
 			for k in 5:
 				var a := -0.9 + k * 0.45
 				cyl(n, 0.0, 0.045, 0.2, Vector3(sin(a) * 0.2, 1.58, cos(a) * 0.2 - 0.02), gold, 4)
 			var ember := mat("ember", Color("#ffb050"), 0.3, Color("#ff7a20"), 5.0)
-			sphere(n, 0.06, Vector3(0, 1.42, 0.21), ember)
+			sphere(n, 0.055, Vector3(0, 1.47, 0.15), ember)
 			var gs := Node3D.new()
 			gs.position = Vector3(0.38, 0.6, 0.18)
 			gs.rotation_degrees = Vector3(40, 0, 0)
@@ -467,22 +492,39 @@ func tree_kind(kind: int) -> void:
 			var b := box(n, Vector3(0.08, 1.1, 0.08), Vector3(0, 1.6 + k * 0.4, 0), dm, Vector3(rng.randf_range(35, 60), k * 120 + rng.randf() * 40, 0))
 			b.translate_object_local(Vector3(0, 0.5, 0))
 		return
-	cyl(n, 0.12, 0.2, 1.0, Vector3(0, 0.5, 0), bark, 6)
-	if kind >= 3:
+	# trunk with a root flare
+	cyl(n, 0.11, 0.2, 1.1, Vector3(0, 0.55, 0), bark, 7)
+	for k in 4:
+		var ra := TAU * k / 4.0 + rng.randf() * 0.6
+		box(n, Vector3(0.34, 0.1, 0.1), Vector3(cos(ra) * 0.17, 0.05, sin(ra) * 0.17), bark, Vector3(0, -rad_to_deg(ra), rng.randf_range(-12, -4)))
+	if kind >= 3:   # broadleaf: forked trunk, a dome of leaf clumps in two shades
 		var lc: Color = [Color("#4a5a2a"), Color("#3f522a")][kind - 3]
 		var lm := mat("leaf" + str(lc), lc)
-		cyl(n, 0.1, 0.14, 1.0, Vector3(0, 1.3, 0), bark, 6)
-		for k in 4:
-			var a := TAU * k / 4.0 + rng.randf() * 0.8
-			sphere(n, rng.randf_range(0.7, 1.0), Vector3(cos(a) * 0.5, 2.2 + rng.randf() * 0.6, sin(a) * 0.5), lm, Vector3(1, 0.8, 1))
+		var lm2 := mat("leafd" + str(lc), lc.darkened(0.22))
+		var lm3 := mat("leafl" + str(lc), lc.lightened(0.12))
+		cyl(n, 0.09, 0.13, 1.0, Vector3(0, 1.4, 0), bark, 6)
+		for k in 2:
+			var br := box(n, Vector3(0.08, 0.8, 0.08), Vector3(0, 1.5, 0), bark, Vector3(rng.randf_range(28, 40), k * 180 + rng.randf() * 40, 0))
+			br.translate_object_local(Vector3(0, 0.35, 0))
+		for k in 9:
+			var a2 := TAU * k / 9.0 + rng.randf() * 0.5
+			var rr := 0.35 + rng.randf() * 0.45 if k < 7 else 0.1
+			var hh := 2.0 + rng.randf() * 0.5 + (0.6 if k >= 7 else 0.0)
+			var mm: Material = lm2 if hh < 2.25 else (lm3 if hh > 2.6 else lm)
+			sphere(n, rng.randf_range(0.5, 0.78), Vector3(cos(a2) * rr, hh, sin(a2) * rr), mm, Vector3(1, rng.randf_range(0.7, 0.85), 1))
 		return
+	# conifer: six jittered tiers, darker underneath, lighter toward the tip
 	var g: Color = [Color("#2c4a26"), Color("#36552a"), Color("#26402a")][kind]
-	var m := mat("pine" + str(g), g)
-	var m2 := mat("pined" + str(g), g.darkened(0.25))
-	cyl(n, 0.0, 1.15, 1.5, Vector3(0, 1.45, 0), m2, 7)
-	cyl(n, 0.0, 0.95, 1.4, Vector3(0, 2.1, 0), m, 7)
-	cyl(n, 0.0, 0.7, 1.2, Vector3(0, 2.75, 0), m, 7)
-	cyl(n, 0.0, 0.42, 0.9, Vector3(0, 3.35, 0), m, 7)
+	var tiers := 6
+	for k in tiers:
+		var t := float(k) / (tiers - 1)
+		var col := g.darkened(0.28 * (1.0 - t)).lightened(0.08 * t)
+		var tm := mat("pine%d_%s" % [k, str(g)], col)
+		var r := lerpf(1.2, 0.3, t) * rng.randf_range(0.92, 1.06)
+		var c := cyl(n, 0.0, r, lerpf(1.25, 0.75, t), Vector3(rng.randf_range(-0.04, 0.04), 1.2 + k * 0.42, rng.randf_range(-0.04, 0.04)), tm, 9)
+		c.rotation = Vector3(rng.randf_range(-0.05, 0.05), rng.randf() * TAU, rng.randf_range(-0.05, 0.05))
+	cyl(n, 0.0, 0.12, 0.45, Vector3(0, 3.85, 0), mat("pine5_" + str(g), g.lightened(0.08)), 6)
+
 
 func cleric(pos: Vector3, rot: float) -> void:
 	var n := node_at(pos, rot)

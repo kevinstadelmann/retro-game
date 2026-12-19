@@ -62,12 +62,21 @@ void fragment() {
 	float n = fbm(tile * 0.35);
 	float fine = fbm(tile * 3.1);
 
-	vec3 meadow = mix(meadow_a, meadow_b, n) * (0.86 + fine * 0.26);
-	vec3 bare = mix(bare_a, bare_b, n) * (0.88 + fine * 0.22);
+	// micro detail: grass blades in meadows, grit and small stones in soil
+	vec2 rt = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * tile;
+	float blades = noise(rt * 9.0) * 0.6 + noise(rt * 17.0 + 5.0) * 0.4;
+	float grit = noise(tile * 14.0);
+	float stones = smoothstep(0.78, 0.86, noise(tile * 7.0 + 31.0));
+	vec3 meadow = mix(meadow_a, meadow_b, n) * (0.88 + fine * 0.22 + (blades - 0.5) * 0.14);
+	meadow = mix(meadow, meadow * vec3(1.15, 1.1, 0.75), smoothstep(0.55, 0.8, fbm(tile * 0.25 + 9.0)) * 0.5);   // sun-dried patches
+	vec3 bare = mix(bare_a, bare_b, n) * (0.84 + fine * 0.22 + grit * 0.12);
+	bare = mix(bare, bare * 1.2, stones * 0.35);
 	bare = mix(bare, bare_c, smoothstep(0.45, 0.75, fbm(tile * 0.6 + 3.0)) * 0.6);
 	vec3 forest = mix(forest_a, forest_b, n) * (0.85 + fine * 0.3);
-	vec3 rock = mix(rock_a, rock_b, fine);
-	vec3 dirt = mix(dirt_a, dirt_b, fine);
+	vec3 rock = mix(rock_a, rock_b, fine) * (0.85 + grit * 0.25);
+	vec3 dirt = mix(dirt_a, dirt_b, fine) * (0.85 + grit * 0.2);
+	// wheel ruts and footprints along trails
+	dirt *= 1.0 - smoothstep(0.6, 0.9, noise(vec2(tile.x * 3.0, tile.y * 3.0) + fine)) * 0.15;
 	float ripple = fbm(tile * 1.2 + vec2(TIME * 0.2, TIME * 0.1)) * fbm(tile * 2.0 - vec2(TIME * 0.15, 0.0));
 	// deeper water (further from any shore) is darker; sun glints sparkle on the ripples
 	float depth = smoothstep(0.75, 1.0, t.a);
@@ -96,6 +105,17 @@ void fragment() {
 	vec2 edge = min(f, 1.0 - f) / max(px, vec2(0.0001));
 	float line = 1.0 - smoothstep(0.0, 1.2, min(edge.x, edge.y));
 	col = mix(col, col * 0.45, line * grid_alpha);
+
+	// relief: a bump from the same noise, stronger on rough ground, none on water
+	float hgt = fbm(tile * 1.7) * 0.6 + fine * 0.25 + stones * plain * 0.4;
+	hgt *= (1.0 - t.a);
+	vec3 dpdx = dFdx(VERTEX), dpdy = dFdy(VERTEX);
+	float dhx = dFdx(hgt), dhy = dFdy(hgt);
+	vec3 r1 = cross(dpdy, NORMAL), r2 = cross(NORMAL, dpdx);
+	float det = dot(dpdx, r1);
+	NORMAL = normalize(abs(det) * NORMAL - sign(det) * (dhx * r1 + dhy * r2) * 0.004);
+	// soft cavity shading in the dips
+	col *= 0.9 + hgt * 0.22;
 
 	float fog = fog_at(wpos.xz / fog_world);
 	ALBEDO = col * fog;
