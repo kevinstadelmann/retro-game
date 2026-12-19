@@ -40,12 +40,12 @@ void rig(inout vec3 v, inout vec3 n, vec2 uv2, vec4 ic) {
 				if (variant < 0.5) { a += -0.6 * aim - 2.5 * r; yw = -0.5 * (1.0 - r) * aim; }
 				else { a += -1.3 * aim - 0.3 * r; yw = (-0.9 + 2.0 * r) * aim; }   // out wide, then across
 			}
-			if (code == 3.0) { a += -0.9 * aim; yw = 0.35 * aim; }   // shield up and in front
+			if (code == 3.0) { a += -0.45 * aim; yw = 0.3 * aim; }   // shield up and in front, still upright
 		} else if (style == 2.0) {   // bow, body side-on: bow arm straight at the target,
 			// string hand draws back towards the shoulder and flies back on the loose
 			if (code == 3.0) { a += -1.52 * aim; yw = -1.2 * aim; }
 			// string hand: starts at the bow, draws back past the shoulder, away from the target
-			if (code == 4.0) { a += -1.5 * aim; yw = (-1.1 + 1.6 * min(r, 1.25)) * aim; }
+			if (code == 4.0) { a += -1.5 * aim; yw = (-1.25 + 1.2 * min(r, 1.25)) * aim; }
 		} else if (style == 3.0) {   // staff: thrust it up at the cast
 			if (code == 4.0) a += -0.4 * aim - 1.7 * r;
 		} else if (style == 4.0) {   // Gloam: both claws rake
