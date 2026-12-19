@@ -757,7 +757,7 @@ func order_move(troops: Array, p: Vector2, attack := false, queue := false) -> v
 		u.waypoints = PackedVector2Array()
 		u.march = slow if n > 1 else 0.0
 		u.stuck_t = 0.0
-		u.path = _join_path(u, g, shared) if n > 1 else plan_path(u, g)
+		u.path = _join_path(u, g, shared, p) if n > 1 else plan_path(u, g)
 	bursts.append({"p": p, "v": Vector2.ZERO, "t": 0.3, "c": Color("#ff6a5a") if attack else (Color("#6fc8ff") if queue else Color("#6fd34a"))})
 	sound.emit("click")
 
@@ -806,19 +806,22 @@ func formation(troops: Array, p: Vector2) -> Array:
 
 ## A unit's way onto the group's shared route: straight to its own spot if it can see it,
 ## else to the farthest point of the shared route it can see, then along it to its spot.
-func _join_path(u: Unit, g: Vector2, shared: PackedVector2Array) -> PackedVector2Array:
+func _join_path(u: Unit, g: Vector2, shared: PackedVector2Array, p: Vector2) -> PackedVector2Array:
 	var r: float = u.d.r
-	if clear_walk(u.pos, g, r):
+	if u.pos.distance_to(g) < 14 * T and clear_walk(u.pos, g, r):
 		return PackedVector2Array([g])
-	for k in range(shared.size() - 1, -1, -1):
-		if clear_walk(u.pos, shared[k], r):
-			var out := shared.slice(k)
-			out[out.size() - 1] = g
-			if out.size() >= 2 and clear_walk(out[out.size() - 2], g, r):
-				return out
-			out.remove_at(out.size() - 1)
-			out.append_array(plan_path_from(out[out.size() - 1] if out.size() > 0 else u.pos, g, r))
-			return out
+	# walk the shared route in its own lane: each point shifted by the unit's place in the
+	# formation (where that's open ground), so the group doesn't funnel into one file
+	var off := (g - p) * 0.8
+	var lane := PackedVector2Array()
+	for k in shared.size() - 1:
+		var q: Vector2 = shared[k] + off
+		var sol = solid_at(q)
+		lane.append(q if (sol is bool and not sol) else shared[k])
+	lane.append(g)
+	for k in range(lane.size() - 2, -1, -1):
+		if u.pos.distance_to(lane[k]) < 12 * T and clear_walk(u.pos, lane[k], r):
+			return lane.slice(k)
 	return plan_path(u, g)
 
 
@@ -1862,6 +1865,8 @@ func _separate() -> void:
 					dd = dv.length()
 				if dd < mn:
 					var push := dv / dd * (mn - dd) / 2.0
+					if a.has_order and b.has_order and a.order_id == b.order_id and a.team == PLAYER:
+						push *= 0.45   # marching together: give way gently instead of shoving
 					if a.state == STATE_NEST and a.team == GLOAM:
 						push *= 2.0
 					elif b.state == STATE_NEST and b.team == GLOAM:

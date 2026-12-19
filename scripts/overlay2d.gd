@@ -122,9 +122,11 @@ func _draw_orders() -> void:
 			if u.pos.distance_squared_to(start) < lead.pos.distance_squared_to(start):
 				lead = u
 		var pts := [start]
+		var bends := 0
 		for i in maxi(0, lead.path.size() - 1):
 			pts.append(lead.path[i])
-		pts.append(goal)
+			bends += 1
+		pts.append(lead.order_pos if lead.path.size() > 1 else goal)
 		for wi in g[0].waypoints.size():
 			var w := Vector2.ZERO
 			for u in g:
@@ -132,7 +134,7 @@ func _draw_orders() -> void:
 			pts.append(w / g.size())
 		for i in pts.size() - 1:
 			_ground_line(pts[i], pts[i + 1], col)
-		for i in range(1, pts.size()):
+		for i in range(1 + bends, pts.size()):   # markers on the stops, not on the bends
 			var mk: Vector2i = Vector2i(int(pts[i].x / 24), int(pts[i].y / 24))
 			marks[mk] = [pts[i], col, i == pts.size() - 1]
 	for s in main.selected:
