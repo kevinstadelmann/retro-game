@@ -324,7 +324,9 @@ func _refresh_info() -> void:
 		var b: Sim.Building = sel[0]
 		html = "[color=#ffcf6a][b]%s[/b][/color]\nHP %d/%d\n%s" % [b.d.name, ceili(b.hp), b.max_hp, b.d.desc]
 		if b.d.has("gather"):
-			html += "\nYield +%d %s / 2s" % [b.yield_amt, b.d.res]
+			html += "\nYield +%d %s / %ds" % [b.yield_amt, b.d.res, int(Defs.ECON_TICK)]
+		if b.d.has("field"):
+			html += "\nFeeds +%d food (from its fertile grass)" % b.yield_amt
 		if b.d.has("trains"):
 			var q := []
 			for x in b.queue:

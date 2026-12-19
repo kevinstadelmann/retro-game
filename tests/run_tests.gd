@@ -17,6 +17,7 @@ func _init() -> void:
 	print("Emberhold tests")
 	test_new_game()
 	test_build_rules()
+	test_shared_tiles()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -51,9 +52,33 @@ func test_build_rules() -> void:
 	check(sim.why_not("cottage").begins_with("Not enough"), "blocked when broke")
 	# economy tick adds mana
 	var mana_before: float = sim.res.mana
-	for i in 130:
+	for i in 200:
 		sim.update(1.0 / 60.0)
 	check(sim.res.mana > mana_before, "hearth produces mana")
+
+
+func test_shared_tiles() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	var m := sim.map
+	# carve a test forest: a 7x7 block of trees with two grass gaps for the cutters
+	var c := m.center + Vector2i(30, 0)
+	for y in range(-4, 5):
+		for x in range(-5, 6):
+			m.terr[(c.y + y) * Defs.MW + c.x + x] = Defs.Terrain.TREE
+	m.terr[c.y * Defs.MW + c.x] = Defs.Terrain.GRASS
+	m.terr[c.y * Defs.MW + c.x + 1] = Defs.Terrain.GRASS
+	var a := sim.place_building("woodcut", c.x, c.y, true)
+	var alone: int = a.yield_amt
+	var b := sim.place_building("woodcut", c.x + 1, c.y, true)
+	check(alone == 6 and b.yield_amt < alone, "a second woodcutter next door gets only unclaimed trees (%d vs %d)" % [b.yield_amt, alone])
+	var mine := 0
+	for i in m.claim.size():
+		if m.claim[i] == a.id:
+			mine += 1
+	check(mine > 0 and m.free_near(c.x, c.y, Defs.Terrain.TREE).is_empty(), "the first cutter's trees are not free for anyone else")
+	sim.remove_building(a)
+	check(b.yield_amt == 6, "trees are freed when a woodcutter is torn down (%d)" % b.yield_amt)
 
 
 func test_combat() -> void:

@@ -86,12 +86,15 @@ var over := false
 var won := false
 var flow_dirty := true
 var econ_timer := 0.0
+var deaths := 0  # units that died this tick (so we only compact the list when needed)
 var sfx_budget := 0
 var rng := RandomNumberGenerator.new()
 var hearth: Building
 var by_id := {}
 var tick := 0
 const IDLE_SLICES := 6   # idle Gloam think on one tick in six (they're just shuffling about)
+const FAR_SLICES := 18   # ...and sleepers deep in the wilds one tick in eighteen
+const FAR_IDLE_SQ := (40.0 * Defs.T) * (40.0 * Defs.T)
 
 # spatial hash for units, rebuilt every tick
 const CELL := 32
@@ -122,14 +125,14 @@ func new_game(seed_value: int) -> void:
 	# the wilds teem with Gloam: lurkers just past the clearing, bigger packs and Brutes further out
 	var packs := 0
 	var tries := 0
-	while packs < 170 and tries < 12000:
+	while packs < 400 and tries < 30000:
 		tries += 1
 		var x := rng.randi_range(2, MW - 3)
 		var y := rng.randi_range(2, MH - 3)
 		var dist := Vector2(x - c.x, y - c.y).length()
 		if dist < 21 or map.blocked_t(x, y) or not map.reach[y * MW + x]:
 			continue
-		var n := rng.randi_range(3, 5) + int(dist / 12.0) + (rng.randi_range(2, 6) if dist > 34 else 0)
+		var n := rng.randi_range(3, 5) + mini(8, int(dist / 14.0)) + (rng.randi_range(2, 6) if dist > 34 else 0)
 		for k in n:
 			var e := spawn_unit("skitter" if rng.randf() < 0.18 else "husk",
 				Vector2(x * T + 8 + rng.randi_range(-12, 12), y * T + 8 + rng.randi_range(-12, 12)))
@@ -171,18 +174,44 @@ func place_building(type: String, tx: int, ty: int, free := false) -> Building:
 	b.type = type; b.d = d; b.tx = tx; b.ty = ty
 	b.pos = Vector2((tx + d.w / 2.0) * T, (ty + d.h / 2.0) * T)
 	b.hp = d.hp; b.max_hp = d.hp
-	if d.has("gather"):
-		b.yield_amt = gather_yield(type, tx, ty)
 	buildings.append(b)
 	by_id[b.id] = b
 	map.set_occupied(tx, ty, d.w, d.h, b.id)
 	flow_dirty = true
+	if d.has("gather") or d.has("field"):
+		recompute_gather()
 	return b
 
 
+## Each tree or rock tile feeds at most one gatherer. Older buildings keep their
+## tiles; a new one only counts what is still unclaimed.
+## Farms work the same way with fertile grass: each grass tile feeds one farm only.
 func gather_yield(type: String, tx: int, ty: int) -> int:
 	var d: Dictionary = Defs.BUILDINGS[type]
-	return mini(6, int(map.count_near(tx, ty, d.gather) / 2.5))
+	return _yield_of(d, _claimable(d, tx, ty).size())
+
+
+func _claimable(d: Dictionary, tx: int, ty: int) -> Array:
+	if d.has("field"):
+		return map.free_field(tx, ty, d.w, d.h, d.field)
+	return map.free_near(tx, ty, d.gather)
+
+
+func _yield_of(d: Dictionary, tiles: int) -> int:
+	if d.has("field"):
+		return mini(10, int(round(tiles * 10.0 / 16.0)))
+	return mini(6, int(tiles / 2.5))
+
+
+## Rebuilds every gatherer's claim in build order (after a gatherer is added or lost).
+func recompute_gather() -> void:
+	map.claim.fill(0)
+	for b in buildings:
+		if b.alive and (b.d.has("gather") or b.d.has("field")):
+			var tiles: Array = _claimable(b.d, b.tx, b.ty)
+			for i in tiles:
+				map.claim[i] = b.id
+			b.yield_amt = _yield_of(b.d, tiles.size())
 
 
 func remove_building(b: Building) -> void:
@@ -191,6 +220,8 @@ func remove_building(b: Building) -> void:
 	buildings.erase(b)
 	by_id.erase(b.id)
 	flow_dirty = true
+	if b.d.has("gather") or b.d.has("field"):
+		recompute_gather()
 
 
 func demolish(b: Building) -> void:
@@ -208,6 +239,8 @@ func stats() -> Dictionary:
 		s.workers += b.d.get("workers", 0)
 		s.used += b.d.get("need_workers", 0)
 		s.food += b.d.get("food", 0)
+		if b.d.has("field"):
+			s.food += b.yield_amt
 		s.eat += b.d.get("need_food", 0)
 		s.pop += b.d.get("pop", 0)
 	for u in units:
@@ -249,7 +282,7 @@ func can_place(type: String, tx: int, ty: int) -> bool:
 	var d: Dictionary = Defs.BUILDINGS[type]
 	for y in range(ty, ty + d.h):
 		for x in range(tx, tx + d.w):
-			if not map.in_map(x, y) or map.t_at(x, y) != Defs.Terrain.GRASS or map.occ_at(x, y) != 0:
+			if not map.in_map(x, y) or map.blocked_t(x, y) or map.occ_at(x, y) != 0:
 				return false
 	var r := Rect2(tx * T - 4, ty * T - 4, d.w * T + 8, d.h * T + 8)
 	for u in units:
@@ -460,6 +493,7 @@ func damage(t, amt: float) -> void:
 			message.emit(t.d.name + " destroyed.", AMBER)
 	else:
 		t.alive = false
+		deaths += 1
 		burst(t.pos, Color("#a8bd7a") if t.team == GLOAM else Color("#c4472e"), 8)
 		if t.team == PLAYER:
 			sound.emit("die")
@@ -511,14 +545,18 @@ func update(dt: float) -> void:
 	_rebuild_grid()
 	_update_towers(dt)
 	tick += 1
-	for u in units.duplicate():
+	var count := units.size()  # units spawned this tick start moving next tick
+	for k in count:
+		var u: Unit = units[k]
 		if not u.alive:
 			continue
 		var udt := dt
 		if u.team == GLOAM and u.state == STATE_IDLE:
-			if (u.id + tick) % IDLE_SLICES != 0:
+			# far-off sleepers think even more rarely; the map is big
+			var slices := IDLE_SLICES if u.home.distance_squared_to(hearth.pos) < FAR_IDLE_SQ else FAR_SLICES
+			if (u.id + tick) % slices != 0:
 				continue
-			udt = dt * IDLE_SLICES
+			udt = dt * slices
 		u.cd -= udt
 		if u.hit > 0:
 			u.hit -= udt
@@ -528,7 +566,9 @@ func update(dt: float) -> void:
 			_update_gloam(u, udt)
 	_separate()
 	_update_shots(dt)
-	units = units.filter(func(u): return u.alive)
+	if deaths > 0:
+		units = units.filter(func(u): return u.alive)
+		deaths = 0
 	for b in buildings:
 		if b.hit > 0:
 			b.hit -= dt
@@ -767,6 +807,15 @@ func _update_gloam(u: Unit, dt: float) -> void:
 func _separate() -> void:
 	for cell in grid:
 		var n: int = cell.size()
+		if n < 2:
+			continue
+		var awake := false
+		for u in cell:
+			if u.team != GLOAM or u.state != STATE_IDLE:
+				awake = true
+				break
+		if not awake:
+			continue  # a cell of sleepers: nothing to push
 		for i in n:
 			var a: Unit = cell[i]
 			var a_idle := a.team == GLOAM and a.state == STATE_IDLE
@@ -857,8 +906,8 @@ func _reveal(p: Vector2, r: float) -> void:
 			var dx := x + 0.5 - cx
 			var dy := y + 0.5 - cy
 			if dx * dx + dy * dy <= r * r:
-				fog_vis[y * MW + x] = 1
-				fog_seen[y * MW + x] = 1
+				fog_vis[y * MW + x] = 255   # 255 so the arrays upload straight into fog textures
+				fog_seen[y * MW + x] = 255
 
 
 func marching_count() -> int:

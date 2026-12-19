@@ -4,14 +4,15 @@ extends RefCounted
 ## Tune balance here; nothing else hard-codes these numbers.
 
 const T := 16          # tile size in pixels
-const MW := 128        # map width in tiles
-const MH := 128        # map height in tiles
+const MW := 224        # map width in tiles
+const MH := 224        # map height in tiles
 
-enum Terrain { GRASS, TREE, ROCK, WATER }
+## GRASS is bare, plain ground; MEADOW is fertile grass, the only land farms can grow food on.
+enum Terrain { GRASS, TREE, ROCK, WATER, MEADOW }
 enum Team { PLAYER, GLOAM }
 
-const ECON_TICK := 2.0     # seconds between income ticks
-const TRAIN_TIME := 8.0    # seconds to train one unit
+const ECON_TICK := 3.0     # seconds between income ticks
+const TRAIN_TIME := 14.0   # seconds to train one unit
 
 const START_RES := {"gold": 120, "wood": 60, "stone": 10, "mana": 20}
 const RES_SHORT := {"gold": "g", "wood": "w", "stone": "s", "mana": "m"}
@@ -24,7 +25,8 @@ const BUILDINGS := {
 		"need_food": 3, "workers": 4, "pop": 5, "gold": 3, "vision": 4,
 		"desc": "+5 colonists, +4 workers, +3 gold. Eats 3 food. Falls = its people rise as Gloam."},
 	"farm": {"name": "Farm", "key": "2", "w": 2, "h": 2, "hp": 180, "cost": {"wood": 15, "gold": 25},
-		"need_workers": 1, "food": 8, "vision": 3, "flat": true, "desc": "+8 food. Needs 1 worker."},
+		"need_workers": 1, "field": Terrain.MEADOW, "vision": 3, "flat": true,
+		"desc": "Grows food only on fertile grass: up to +10 food from the grass under and around it. Needs 1 worker."},
 	"woodcut": {"name": "Woodcutter", "key": "3", "w": 1, "h": 1, "hp": 150, "cost": {"wood": 8, "gold": 20},
 		"need_workers": 1, "gather": Terrain.TREE, "res": "wood", "vision": 4,
 		"desc": "Cuts nearby trees (radius 3) for wood."},
@@ -52,23 +54,23 @@ const BUILDINGS := {
 const BUILD_ORDER := ["cottage", "farm", "woodcut", "quarry", "manawell", "lantern", "palisade", "stonewall", "tower", "barracks", "sanctum"]
 
 const UNITS := {
-	"swordsman": {"name": "Swordsman", "team": Team.PLAYER, "hp": 170, "speed": 46, "range": 13, "acq": 4 * T, "melee": true,
-		"dmg": 12, "rate": 0.8, "cost": {"gold": 25, "wood": 5}, "food": 1, "vision": 6, "r": 5,
+	"swordsman": {"name": "Swordsman", "team": Team.PLAYER, "hp": 128, "speed": 46, "range": 13, "acq": 4 * T, "melee": true,
+		"dmg": 10, "rate": 0.8, "cost": {"gold": 25, "wood": 5}, "food": 1, "vision": 6, "r": 5,
 		"desc": "Sturdy melee fighter."},
-	"paladin": {"name": "Paladin", "team": Team.PLAYER, "hp": 460, "speed": 40, "range": 14, "acq": 4 * T, "melee": true,
-		"dmg": 15, "rate": 1.0, "armor": 0.5, "regen": 4.0, "taunt": 3.5 * T,
+	"paladin": {"name": "Paladin", "team": Team.PLAYER, "hp": 345, "speed": 40, "range": 14, "acq": 4 * T, "melee": true,
+		"dmg": 12, "rate": 1.0, "armor": 0.5, "regen": 4.0, "taunt": 3.5 * T,
 		"cost": {"gold": 80, "stone": 10, "mana": 20}, "food": 2, "vision": 6, "r": 6,
 		"desc": "Tank. Takes half damage, regenerates, and draws nearby Gloam onto himself."},
-	"archer": {"name": "Archer", "team": Team.PLAYER, "hp": 70, "speed": 42, "range": 6 * T, "dmg": 17, "rate": 1.0,
+	"archer": {"name": "Archer", "team": Team.PLAYER, "hp": 52, "speed": 42, "range": 6 * T, "dmg": 14, "rate": 1.0,
 		"cost": {"gold": 35, "wood": 10}, "food": 1, "vision": 8, "r": 5, "desc": "Long-range single-target damage."},
-	"mage": {"name": "Mage", "team": Team.PLAYER, "hp": 60, "speed": 36, "range": 5 * T, "dmg": 20, "splash": 1.6 * T, "rate": 2.2,
+	"mage": {"name": "Mage", "team": Team.PLAYER, "hp": 45, "speed": 36, "range": 5 * T, "dmg": 16, "splash": 1.6 * T, "rate": 2.2,
 		"cost": {"gold": 60, "mana": 30}, "food": 1, "vision": 7, "r": 5, "desc": "Fireballs that hit everything in an area."},
-	"cleric": {"name": "Cleric", "team": Team.PLAYER, "hp": 75, "speed": 40, "range": 4.5 * T, "dmg": 0, "heal": 22, "heal_cost": 2,
+	"cleric": {"name": "Cleric", "team": Team.PLAYER, "hp": 56, "speed": 40, "range": 4.5 * T, "dmg": 0, "heal": 18, "heal_cost": 2,
 		"rate": 1.3, "cost": {"gold": 50, "mana": 25}, "food": 1, "vision": 6, "r": 5,
 		"desc": "Heals the most wounded ally nearby. Each heal costs 2 mana."},
-	"husk": {"name": "Husk", "team": Team.GLOAM, "hp": 42, "speed": 20, "range": 11, "dmg": 9, "rate": 1.0, "r": 5, "aggro": 5 * T},
-	"skitter": {"name": "Skitter", "team": Team.GLOAM, "hp": 22, "speed": 58, "range": 10, "dmg": 5, "rate": 0.55, "r": 4, "aggro": 7 * T},
-	"brute": {"name": "Brute", "team": Team.GLOAM, "hp": 360, "speed": 15, "range": 15, "dmg": 45, "rate": 1.7, "r": 8, "aggro": 5 * T},
+	"husk": {"name": "Husk", "team": Team.GLOAM, "hp": 55, "speed": 20, "range": 11, "dmg": 11, "rate": 1.0, "r": 5, "aggro": 5 * T},
+	"skitter": {"name": "Skitter", "team": Team.GLOAM, "hp": 29, "speed": 58, "range": 10, "dmg": 6, "rate": 0.55, "r": 4, "aggro": 7 * T},
+	"brute": {"name": "Brute", "team": Team.GLOAM, "hp": 468, "speed": 15, "range": 15, "dmg": 56, "rate": 1.7, "r": 8, "aggro": 5 * T},
 }
 
 ## Hordes: time in seconds and how many of each Gloam. The last one is the Gloamtide from every side.

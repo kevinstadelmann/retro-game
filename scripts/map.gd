@@ -9,12 +9,14 @@ const GRASS := Defs.Terrain.GRASS
 const TREE := Defs.Terrain.TREE
 const ROCK := Defs.Terrain.ROCK
 const WATER := Defs.Terrain.WATER
+const MEADOW := Defs.Terrain.MEADOW
 
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
 
 var terr := PackedByteArray()
 var occ := PackedInt32Array()     # building id per tile, 0 = empty
+var claim := PackedInt32Array()   # gatherer id that harvests this tile, 0 = free
 var trail := PackedByteArray()   # 1 = dirt trail (cosmetic)
 var reach := PackedByteArray()   # 1 = can walk to the hearth from here
 var flow := PackedInt32Array()    # Gloam distance-to-hearth (integer costs, 10 per straight step)
@@ -30,6 +32,8 @@ func generate(seed_value: int) -> void:
 	trail.fill(0)
 	occ.resize(MW * MH)
 	occ.fill(0)
+	claim.resize(MW * MH)
+	claim.fill(0)
 	flow.resize(MW * MH)
 	var forest := FastNoiseLite.new()
 	forest.seed = seed_value
@@ -68,7 +72,8 @@ func generate(seed_value: int) -> void:
 		_clump(center.x + int(cos(a) * r), center.y + int(sin(a) * r), ROCK, 1)
 	# forests and rocks block movement, so cut a few winding trails from the hearth to the map edges
 	for target in [Vector2i(center.x, 1), Vector2i(center.x, MH - 2), Vector2i(1, center.y), Vector2i(MW - 2, center.y)]:
-		_trail(center, target + Vector2i(rng.randi_range(-20, 20) * int(target.x == center.x), rng.randi_range(-20, 20) * int(target.y == center.y)))
+		_trail(center, target + Vector2i(rng.randi_range(-40, 40) * int(target.x == center.x), rng.randi_range(-40, 40) * int(target.y == center.y)))
+	_meadows(seed_value)
 	_compute_reach()
 	_setup_astar()
 
@@ -89,6 +94,32 @@ func _trail(from: Vector2i, to: Vector2i) -> void:
 					terr[y * MW + x] = GRASS
 					if Vector2(x - center.x, y - center.y).length() > 4:
 						trail[y * MW + x] = 1
+
+
+## Fertile grass grows in patches on open ground; bare ground stays in between.
+## A few patches always sit inside the village clearing so the first farms have a home.
+func _meadows(seed_value: int) -> void:
+	var n := FastNoiseLite.new()
+	n.seed = seed_value + 5
+	n.frequency = 0.08
+	for y in MH:
+		for x in MW:
+			var i := y * MW + x
+			if terr[i] == GRASS and trail[i] == 0 and n.get_noise_2d(x, y) > 0.05:
+				terr[i] = MEADOW
+	for k in 3:
+		var a := rng.randf() * TAU
+		var r := 6.0 + rng.randf() * 4.0
+		var c := center + Vector2i(int(cos(a) * r), int(sin(a) * r))
+		for y in range(-3, 4):
+			for x in range(-3, 4):
+				if x * x + y * y <= 9 + rng.randi() % 3 and in_map(c.x + x, c.y + y) and terr[(c.y + y) * MW + c.x + x] == GRASS:
+					terr[(c.y + y) * MW + c.x + x] = MEADOW
+	# keep the hearth's own patch bare
+	for y in range(-3, 4):
+		for x in range(-3, 4):
+			if terr[(center.y + y) * MW + center.x + x] == MEADOW:
+				terr[(center.y + y) * MW + center.x + x] = GRASS
 
 
 func _compute_reach() -> void:
@@ -141,7 +172,11 @@ func t_at(x: int, y: int) -> int:
 ## Water, rock and forest all block movement (for your troops and for the Gloam).
 func blocked_t(x: int, y: int) -> bool:
 	var t := t_at(x, y)
-	return t != GRASS
+	return t != GRASS and t != MEADOW
+
+
+func open_t(x: int, y: int) -> bool:
+	return in_map(x, y) and not blocked_t(x, y)
 
 
 func occ_at(x: int, y: int) -> int:
@@ -164,6 +199,28 @@ func count_near(tx: int, ty: int, t: int) -> int:
 	return n
 
 
+## Indices of fertile tiles a farm at (tx, ty) would work: its 2x2 plot plus one ring, unclaimed only.
+func free_field(tx: int, ty: int, w: int, h: int, t: int) -> Array:
+	var out := []
+	for y in range(ty - 1, ty + h + 1):
+		for x in range(tx - 1, tx + w + 1):
+			if in_map(x, y) and terr[y * MW + x] == t and claim[y * MW + x] == 0:
+				out.append(y * MW + x)
+	return out
+
+
+## Indices of tiles of type t within gather radius that no gatherer has claimed yet.
+func free_near(tx: int, ty: int, t: int) -> Array:
+	var out := []
+	for y in range(-3, 4):
+		for x in range(-3, 4):
+			var px := tx + x
+			var py := ty + y
+			if x * x + y * y <= 10 and in_map(px, py) and t_at(px, py) == t and claim[py * MW + px] == 0:
+				out.append(py * MW + px)
+	return out
+
+
 ## Dijkstra from the hearth. Buildings are passable at a high cost: the Gloam chews through them.
 ## wall_cost(id) returns the extra cost of stepping onto a building tile.
 func build_flow(hearth_rect: Rect2i, wall_cost: Callable) -> void:
@@ -175,8 +232,8 @@ func build_flow(hearth_rect: Rect2i, wall_cost: Callable) -> void:
 			_heap_push(heap, y * MW + x)  # dist 0
 	while not heap.is_empty():
 		var top := _heap_pop(heap)
-		var dist := top >> 14
-		var i := top & 16383
+		var dist := top >> 16
+		var i := top & 65535
 		if dist > flow[i]:
 			continue
 		var x := i % MW
@@ -195,7 +252,7 @@ func build_flow(hearth_rect: Rect2i, wall_cost: Callable) -> void:
 				nd += wall_cost.call(occ[ni])
 			if nd < flow[ni]:
 				flow[ni] = nd
-				_heap_push(heap, (nd << 14) | ni)
+				_heap_push(heap, (nd << 16) | ni)
 
 
 func _heap_push(h: Array[int], v: int) -> void:
