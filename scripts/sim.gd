@@ -62,6 +62,8 @@ class Unit:
 	var last_hp := 0.0    # nests: hp at the last check, to notice attacks
 	var prev := Vector2.ZERO   # position one sim step ago (for smooth drawing)
 	var waypoints := PackedVector2Array()   # queued moves after order_pos (Ctrl/Shift+right-click)
+	var post := Vector2.ZERO   # where an idle troop stands guard: it won't chase far from here
+	var planted := false       # trading blows right now: the crowd can't shove it about
 
 
 class Building:
@@ -85,6 +87,14 @@ class Building:
 	var tech_t := 0.0
 	var repairing := false
 	var repair_debt := {}   # fractions of resources owed while repairing
+	var build_left := 0.0   # seconds of construction still to go (0: finished)
+	var build_time := 0.0
+
+	func built() -> bool:
+		return build_left <= 0.0
+
+	func progress() -> float:
+		return 1.0 if build_time <= 0.0 else clampf(1.0 - build_left / build_time, 0.0, 1.0)
 
 	func rect() -> Rect2:
 		return Rect2(tx * Defs.T, ty * Defs.T, d.w * Defs.T, d.h * Defs.T)
@@ -98,6 +108,7 @@ var units: Array[Unit] = []
 var sleep_cells: Array = []   # one Array of sleeping Gloam per activity cell
 var sleeper_count := 0
 var buildings: Array[Building] = []
+var build_mult := 1.0   # scales every construction time (tests and the screenshot tour use 0)
 var shots: Array[Dictionary] = []
 var bursts: Array[Dictionary] = []
 var next_id := 1
@@ -352,6 +363,7 @@ func spawn_unit(type: String, p: Vector2) -> Unit:
 	u.team = u.d.team
 	u.pos = p
 	u.prev = p
+	u.post = p
 	u.hp = u.d.hp; u.max_hp = u.d.hp
 	if u.team == GLOAM:
 		u.hp *= diff.gloam_hp; u.max_hp = u.hp
@@ -373,6 +385,10 @@ func place_building(type: String, tx: int, ty: int, free := false) -> Building:
 	b.type = type; b.d = d; b.tx = tx; b.ty = ty
 	b.pos = Vector2((tx + d.w / 2.0) * T, (ty + d.h / 2.0) * T)
 	b.hp = d.hp * hp_mult(d); b.max_hp = b.hp
+	if not free and Defs.BUILD_TIME.get(type, 0.0) * build_mult > 0.0:
+		b.build_time = Defs.BUILD_TIME[type] * build_mult
+		b.build_left = b.build_time
+		b.hp = b.max_hp * Defs.BUILD_HP_START
 	buildings.append(b)
 	by_id[b.id] = b
 	map.set_occupied(tx, ty, d.w, d.h, b.id)
@@ -456,6 +472,8 @@ func repair_cost(b: Building) -> Dictionary:
 func why_not_repair(b: Building) -> String:
 	if b == null or not b.alive:
 		return "Nothing to repair"
+	if not b.built():
+		return "Still being built"
 	if b.hp >= b.max_hp - 0.5:
 		return "Already at full health"
 	for k in repair_cost(b):
@@ -471,6 +489,23 @@ func set_repair(b: Building, on: bool) -> bool:
 		return false
 	b.repairing = on
 	return true
+
+
+## Building sites go up on their own; health grows with them. Done: the building starts working.
+func _update_construction(dt: float) -> void:
+	for b in buildings:
+		if b.build_left <= 0.0 or not b.alive:
+			continue
+		b.build_left -= dt
+		b.hp = minf(b.max_hp, b.hp + b.max_hp * (1.0 - Defs.BUILD_HP_START) * dt / b.build_time)
+		if b.build_left <= 0.0:
+			b.build_left = 0.0
+			burst(b.pos, AMBER, 14)
+			sound.emit("build")
+			if not b.d.has("wall"):
+				message.emit("%s finished." % b.d.name, AMBER)
+			_open_gate(b)
+			flow_dirty = true
 
 
 func _update_repairs(dt: float) -> void:
@@ -508,8 +543,10 @@ func _update_repairs(dt: float) -> void:
 func stats() -> Dictionary:
 	var s := {"workers": 0, "used": 0, "food": 0, "eat": 0, "pop": 0}
 	for b in buildings:
+		s.used += b.d.get("need_workers", 0)   # a building site already has its workers
+		if not b.built():
+			continue
 		s.workers += b.d.get("workers", 0)
-		s.used += b.d.get("need_workers", 0)
 		s.food += b.d.get("food", 0)
 		if b.d.has("field") or b.d.get("res", "") == "food":
 			s.food += b.yield_amt
@@ -559,12 +596,12 @@ func can_place(type: String, tx: int, ty: int) -> bool:
 			if not map.in_map(x, y) or map.blocked_t(x, y) or map.occ_at(x, y) != 0:
 				return false
 	var r := Rect2(tx * T - 4, ty * T - 4, d.w * T + 8, d.h * T + 8)
-	for u in units:
-		if r.has_point(u.pos):
+	for u in units:   # your own troops step aside; the Gloam don't
+		if u.team != PLAYER and r.has_point(u.pos):
 			return false
 	var c := Vector2(tx + d.w / 2.0, ty + d.h / 2.0)
 	for b in buildings:
-		if b.d.has("warm") and Vector2(b.tx + b.d.w / 2.0, b.ty + b.d.h / 2.0).distance_to(c) <= b.d.warm:
+		if b.d.has("warm") and b.built() and Vector2(b.tx + b.d.w / 2.0, b.ty + b.d.h / 2.0).distance_to(c) <= b.d.warm:
 			return true
 	return false
 
@@ -576,13 +613,43 @@ func try_build(type: String, tx: int, ty: int) -> bool:
 		return false
 	if not can_place(type, tx, ty):
 		return false
-	place_building(type, tx, ty)
+	var b := place_building(type, tx, ty)
+	_clear_site(b)
 	sound.emit("build")
 	return true
 
 
+## Your troops standing where a building goes up step just outside it.
+func _clear_site(b: Building) -> void:
+	var r := b.rect()
+	for u in units:
+		if u.team != PLAYER or not r.grow(u.d.r).has_point(u.pos):
+			continue
+		var best := Vector2.INF
+		var pad: float = u.d.r + 1.0
+		var cands := [Vector2(r.position.x - pad, u.pos.y), Vector2(r.end.x + pad, u.pos.y),
+			Vector2(u.pos.x, r.position.y - pad), Vector2(u.pos.x, r.end.y + pad)]
+		# corners and a ring further out, for a site boxed in by other buildings
+		for k in 16:
+			var a := k * TAU / 16.0
+			cands.append(b.pos + Vector2(cos(a), sin(a)) * (maxf(r.size.x, r.size.y) * 0.5 + pad + T * (k % 2)))
+		for q in cands:
+			var sol = solid_at(q)
+			if sol is bool and not sol and q.distance_to(u.pos) < best.distance_to(u.pos):
+				best = q
+		if best != Vector2.INF:
+			u.pos = best
+			u.prev = best
+			u.path = PackedVector2Array()
+			if u.has_order:
+				u.repath = true
+
+
 func train(b: Building, type: String) -> bool:
 	if b == null or not b.alive or not type in b.d.get("trains", []):
+		return false
+	if not b.built():
+		message.emit("The %s is still being built." % b.d.name, AMBER); sound.emit("no")
 		return false
 	var why := why_not(type)
 	if why != "":
@@ -662,6 +729,8 @@ func researching(id: String) -> bool:
 ## Why this tech can't be started right now, or "" if it can.
 func why_not_tech(b: Building, id: String) -> String:
 	var t: Dictionary = Defs.TECHS[id]
+	if b != null and not b.built():
+		return "Still being built."
 	if techs.has(id):
 		return "Already known."
 	if researching(id):
@@ -882,7 +951,7 @@ func clear_walk(a: Vector2, b: Vector2, r: float) -> bool:
 		var q0 := a + dv * (float(i) / steps)
 		for o in [Vector2.ZERO, side, -side]:
 			var sol = solid_at(q0 + o)
-			if not (sol is bool and not sol) and not (sol is Building and sol.d.has("gate")):
+			if not (sol is bool and not sol) and not (sol is Building and sol.d.has("gate") and sol.built()):
 				return false
 	return true
 
@@ -993,7 +1062,7 @@ func clear_line(a: Vector2, b: Vector2, r: float) -> bool:
 ## Gates stay walkable in the route grid, so your troops plan through them; the Gloam
 ## follow the same routes but bump into the doors and have to break them.
 func _open_gate(b: Building) -> void:
-	if b.d.has("gate"):
+	if b.d.has("gate") and b.built():   # a gate still being built stays shut
 		for y in b.d.h:
 			for x in b.d.w:
 				map.astar.set_point_solid(Vector2i(b.tx + x, b.ty + y), false)
@@ -1002,7 +1071,7 @@ func _open_gate(b: Building) -> void:
 func _passable(sol, u: Unit) -> bool:
 	if sol is bool:
 		return not sol
-	return u.team == PLAYER and sol is Building and sol.d.has("gate")
+	return u.team == PLAYER and sol is Building and sol.d.has("gate") and sol.built()
 
 
 func step_toward(u: Unit, to: Vector2, spd: float, dt: float) -> Dictionary:
@@ -1184,6 +1253,8 @@ func damage(t, amt: float, src = null) -> void:
 		return
 	if t is Unit and t.d.has("armor"):
 		amt *= 1.0 - t.d.armor
+	elif t is Building and not t.built():
+		amt *= Defs.BUILD_DAMAGE_MULT
 	t.hp -= amt
 	t.hit = 0.12
 	if t.hp > 0:
@@ -1381,7 +1452,7 @@ func _objective_done(id: String) -> bool:
 	match id:
 		"cottage", "woodcut", "quarry", "barracks", "lorehall":
 			for b in buildings:
-				if b.type == id:
+				if b.type == id and b.built():
 					return true
 			return false
 		"farm":
@@ -1456,14 +1527,14 @@ func shoot(from: Vector2, to, dmg: float, col: Color, splash := 0.0, src = null)
 func colony_noise() -> int:
 	var n := 0
 	for b in buildings:
-		n += Defs.NOISE.get(b.type, 0)
+		n += Defs.NOISE.get(b.type, 0) if b.built() else 0
 	return n
 
 
 ## Busy buildings draw the Gloam: now and then the sleepers within earshot wake and come to look.
 func _update_noise() -> void:
 	for b in buildings:
-		var n: int = Defs.NOISE.get(b.type, 0)
+		var n: int = Defs.NOISE.get(b.type, 0) if b.built() else 0
 		if n > 0 and rng.randf() < n * 0.1:
 			wake_gloam(b.pos, Defs.noise_radius(n) * T, 0)
 
@@ -1507,6 +1578,7 @@ func update(dt: float) -> void:
 	_update_training(dt)
 	_update_research(dt)
 	_update_repairs(dt)
+	_update_construction(dt)
 	_update_active(dt)
 	_rebuild_grid()
 	path_budget = 40
@@ -1642,6 +1714,8 @@ func _update_economy(dt: float) -> void:
 	_update_noise()
 	max_pop = maxi(max_pop, stats().pop)
 	for b in buildings:
+		if not b.built():
+			continue
 		res.gold += b.d.get("gold", 0)
 		res.mana += b.d.get("mana", 0)
 		if b.d.has("gather") and b.d.res != "food":
@@ -1670,7 +1744,7 @@ func _update_training(dt: float) -> void:
 
 func _update_towers(dt: float) -> void:
 	for b in buildings:
-		if not b.d.has("range"):
+		if not b.d.has("range") or not b.built():
 			continue
 		b.cd -= dt
 		if b.cd > 0:
@@ -1721,11 +1795,25 @@ func _update_player(u: Unit, dt: float) -> void:
 	var rng_px := range_of(u)
 	var acq: float = maxf(rng_px, d.get("acq", 0.0))
 	var valid: bool = u.target != null and u.target.alive
+	u.planted = false
 	if u.focus == null and (not valid or u.pos.distance_to(u.target.pos) > acq * 1.6):
 		u.target = nearest_foe(u, acq + (0.0 if u.has_order else 2.0 * T))
+	elif u.focus == null and valid and u.pos.distance_to(u.target.pos) > rng_px + u.target.d.r:
+		# swarmed: don't walk after a far target while others claw at you, hit what is in reach
+		var near = nearest_foe(u, rng_px + 8.0)
+		if near != null and u.pos.distance_to(near.pos) <= rng_px + near.d.r:
+			u.target = near
+	# an idle troop guards its post: it won't run off after a Gloam far from it (out through a
+	# gate, say), and walks back once the fight there is over
+	var guarding: bool = not u.has_order and u.focus == null
+	var leash: float = acq + 3.0 * T
+	if guarding and u.target != null and u.target.pos.distance_to(u.post) > leash \
+			and u.pos.distance_to(u.target.pos) > rng_px + u.target.d.r:
+		u.target = null
 	if u.target != null:
 		var reach: float = rng_px + u.target.d.r
 		if u.pos.distance_to(u.target.pos) <= reach:
+			u.planted = true
 			u.face = -1 if u.target.pos.x < u.pos.x else 1
 			if u.cd <= 0:
 				u.cd = d.rate
@@ -1742,6 +1830,9 @@ func _update_player(u: Unit, dt: float) -> void:
 			chase(u, u.target.pos, d.speed, dt)
 			u.repath = true
 			return
+	if guarding and u.pos.distance_to(u.post) > T:
+		chase(u, u.post, d.speed * 0.8, dt)   # back to its post
+		return
 	_move_along(u, dt)
 
 
@@ -1781,6 +1872,7 @@ func _next_stop(u: Unit) -> void:
 	else:
 		u.has_order = false
 		u.march = 0.0
+		u.post = u.pos
 
 
 func _move_step(u: Unit, spd: float, dt: float) -> void:
@@ -1902,6 +1994,8 @@ func _separate() -> void:
 					var push := dv / dd * (mn - dd) / 2.0
 					if a.has_order and b.has_order and a.order_id == b.order_id and a.team == PLAYER:
 						push *= 0.45   # marching together: give way gently instead of shoving
+					if a.planted != b.planted:   # a troop trading blows holds its ground
+						push *= 0.25 if a.planted else 1.75
 					if a.state == STATE_NEST and a.team == GLOAM:
 						push *= 2.0
 					elif b.state == STATE_NEST and b.team == GLOAM:
@@ -1966,7 +2060,8 @@ func save_state() -> Dictionary:
 		if b.alive:
 			d.buildings.append({"id": b.id, "type": b.type, "tx": b.tx, "ty": b.ty, "hp": b.hp, "max_hp": b.max_hp,
 				"queue": Array(b.queue), "qt": b.qt, "rally": [b.rally.x, b.rally.y], "has_rally": b.has_rally,
-				"tech": b.tech, "tech_t": b.tech_t, "repairing": b.repairing})
+				"tech": b.tech, "tech_t": b.tech_t, "repairing": b.repairing,
+				"build_left": b.build_left, "build_time": b.build_time})
 	for u in units + sleeping():
 		if u.alive:
 			d.units.append(_unit_data(u))
@@ -2026,6 +2121,7 @@ func load_state(d: Dictionary) -> bool:
 		b.queue.assign(bd.queue)
 		b.qt = bd.qt; b.rally = Vector2(bd.rally[0], bd.rally[1]); b.has_rally = bd.has_rally
 		b.tech = bd.tech; b.tech_t = bd.tech_t; b.repairing = bd.repairing
+		b.build_left = float(bd.get("build_left", 0.0)); b.build_time = float(bd.get("build_time", 0.0))
 		if b.type == "hearth":
 			hearth = b
 	recompute_gather()

@@ -159,6 +159,7 @@ func _screenshots(dir: String) -> void:
 	_begin()
 	var c := sim.map.center
 	sim.res.gold = 4000; sim.res.wood = 4000; sim.res.stone = 1000; sim.res.mana = 600
+	sim.build_mult = 0.0   # the tour village stands at once
 	for t in ["fisher", "farm", "farm", "cottage", "cottage", "manawell", "barracks", "sanctum", "tower", "tower", "lantern", "woodcut", "quarry"]:
 		var done := false
 		for r in range(3, 12):
@@ -170,6 +171,17 @@ func _screenshots(dir: String) -> void:
 		var wt := "gate" if k == 5 else "palisade"
 		if sim.can_place(wt, c.x - 5 + k, c.y + 7):
 			sim.place_building(wt, c.x - 5 + k, c.y + 7)
+	# one building half-way up, to show a construction site
+	var site_done := false
+	for r in range(4, 12):
+		for y in range(c.y - r, c.y + r):
+			for x in range(c.x - r, c.x + r):
+				if not site_done and sim.can_place("lorehall", x, y):
+					sim.build_mult = 1.0
+					var sb := sim.place_building("lorehall", x, y)
+					sb.build_left = sb.build_time * 0.55
+					sb.hp = sb.max_hp * 0.5
+					site_done = true
 	for t in ["mage", "cleric", "paladin", "archer", "swordsman"]:
 		sim.spawn_unit(t, Vector2((c.x + randi_range(-3, 3)) * T, (c.y + 4) * T))
 	sim.update_fog()

@@ -117,6 +117,13 @@ const BUILDINGS := {
 		"cost": {"wood": 30, "stone": 20, "gold": 80, "mana": 20}, "need_workers": 2, "vision": 5,
 		"trains": ["mage", "cleric"], "desc": "Trains Mages and Clerics. Needs 2 workers."},
 }
+## Seconds to put each building up. Until it's done it does nothing, starts at a tenth of its
+## health (growing as it goes up) and takes extra damage: no walls finished, no defence.
+const BUILD_TIME := {"cottage": 18.0, "farm": 14.0, "fisher": 14.0, "woodcut": 16.0, "quarry": 20.0, "lantern": 10.0,
+	"palisade": 4.0, "gate": 10.0, "gate_v": 10.0, "gate_small": 8.0, "stonewall": 8.0, "tower": 24.0,
+	"barracks": 32.0, "lorehall": 36.0, "manawell": 28.0, "sanctum": 42.0}
+const BUILD_HP_START := 0.1      # share of full health a fresh building site has
+const BUILD_DAMAGE_MULT := 1.5   # damage taken while under construction
 const BUILD_ORDER := ["cottage", "farm", "fisher", "woodcut", "quarry", "lantern", "palisade", "gate", "barracks", "lorehall", "stonewall", "tower", "manawell", "sanctum"]
 ## build menu tabs, in display order (the hotkeys work whichever tab is open)
 const BUILD_TABS := [

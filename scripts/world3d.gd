@@ -505,6 +505,38 @@ func _sync_buildings() -> void:
 		for b in sim.buildings:
 			if b.d.has("wall"):
 				_build_wall(b)
+	_sync_sites()
+
+
+var sites := {}   # building id -> [ShaderMaterial, model height] while it's being built
+var site_shader: Shader = preload("res://shaders/construction.gdshader")
+
+
+## Buildings under construction wear a milky veil that clears from the ground up.
+func _sync_sites() -> void:
+	for b in sim.buildings:
+		var n: Node3D = bnodes.get(b.id)
+		if n == null:
+			continue
+		if not b.built():
+			if not sites.has(b.id) or not is_instance_valid(sites[b.id][2]) or sites[b.id][3] != n.get_child_count():
+				var m := ShaderMaterial.new()
+				m.shader = site_shader
+				m.set_shader_parameter("t_off", float(b.id))
+				var h := 0.4
+				for mi in n.find_children("*", "MeshInstance3D", true, false):
+					mi.material_overlay = m
+					h = maxf(h, mi.get_aabb().end.y)
+				sites[b.id] = [m, h, n, n.get_child_count()]
+			var st: Array = sites[b.id]
+			st[0].set_shader_parameter("cut", st[1] * b.progress())
+		elif sites.has(b.id):
+			for mi in n.find_children("*", "MeshInstance3D", true, false):
+				mi.material_overlay = null
+			sites.erase(b.id)
+	for id in sites.keys():
+		if not bnodes.has(id):
+			sites.erase(id)
 
 
 func _add_building(b: Sim.Building) -> void:
@@ -617,7 +649,7 @@ func _sync_gates(dt: float) -> void:
 			continue
 		var want := 0.0
 		for u in sim.units_near(b.pos, 40):
-			if u.team == Defs.Team.PLAYER and u.alive and u.pos.distance_to(b.pos) < 36:
+			if b.built() and u.team == Defs.Team.PLAYER and u.alive and u.pos.distance_to(b.pos) < 36:
 				want = 1.0
 				break
 		g[2] = move_toward(g[2], want, dt * 2.5)
@@ -631,14 +663,17 @@ func _face(u: Sim.Unit, dt_hint: float, ip: Vector2) -> Array:
 	var yaw: float = f[1]
 	var moved: Vector2 = ip - f[0]
 	var want := yaw
-	if u.target != null and u.target.alive and u.pos.distance_to(u.target.pos) < 40:
+	var aim: float = f[4] if f.size() > 4 else 0.0
+	var archer: bool = ANIM_STYLE.get(u.type, 0) == 2
+	if u.target != null and u.target.alive and (u.pos.distance_to(u.target.pos) < 40 or (archer and aim > 0.05)):
 		var d: Vector2 = u.target.pos - u.pos
-		want = atan2(d.x, d.y)
+		want = atan2(d.x, d.y) + (1.2 * aim if archer else 0.0)   # archers stand side-on to shoot
 	elif moved.length() > 0.02:
 		want = atan2(moved.x, moved.y)
 	yaw = lerp_angle(yaw, want, clampf(dt_hint * 12.0, 0.0, 1.0))
 	var step := moved.length()
-	var walking := step > 0.02
+	# a troop trading blows stands its ground: the crowd nudging it doesn't start a walk cycle
+	var walking := step > (0.06 if u.planted else 0.02)
 	# stride: one full step cycle per STRIDE world units, scaled with the body
 	var stride: float = STRIDE * STRIDE_SCALE.get(u.type, 1.0)
 	var phase: float = fmod(f[2] + step * K * TAU / stride, TAU * 8.0)
@@ -666,10 +701,21 @@ func _walk_of(u: Sim.Unit) -> Color:
 		var rate: float = u.d.rate
 		var since: float = rate - u.cd          # seconds since the last blow
 		match style:
-			1, 4:   # wind up just before the blow, strike through right after it
+			1:      # raise over 0.35 s, hold a beat, cut down so the blade lands on the blow
+				if u.cd > 0.09:
+					r = smoothstep(0.0, 1.0, clampf((0.45 - u.cd) / 0.35, 0.0, 1.0))
+				else:
+					r = u.cd / 0.09
+				# alternate an overhead chop with a sideways slash, blow by blow
+				var n := int(round((sim.game_time + u.cd) / maxf(rate, 0.1))) + u.id
+				r += 2.0 * float(n % 2)
+			4:   # wind up just before the blow, strike through right after it
 				r = maxf(clampf(1.0 - u.cd / 0.3, 0.0, 1.0), clampf(1.0 - since / 0.16, 0.0, 1.0))
-			2:      # draw over the last 0.7 s, loose on the shot
-				r = clampf(1.0 - u.cd / 0.7, 0.0, 1.0) if since > 0.08 else 0.0
+			2:      # nock, draw over the last 0.8 s, hold; on the loose the hand flies back, then nock again
+				if since < 0.3:
+					r = 1.25 - since / 0.3 * 1.25
+				else:
+					r = smoothstep(0.0, 1.0, clampf(1.0 - (u.cd - 0.1) / 0.8, 0.0, 1.0))
 			3:
 				r = maxf(clampf(1.0 - u.cd / 0.35, 0.0, 1.0), clampf(1.0 - since / 0.3, 0.0, 1.0))
 	return Color(f[2], f[3], r, style + aim * 0.98)
@@ -683,10 +729,21 @@ func _unit_xform(u: Sim.Unit, dt: float) -> Transform3D:
 	var yaw: float = fw[0]
 	var p := w(ip)
 	p.y = absf(sin(fw[2])) * 0.04 * fw[3]   # a small bob on every step
-	if u.target != null and u.target.alive and u.cd > u.d.rate - 0.18:
+	var lean := 0.0
+	if u.target != null and u.target.alive and u.d.get("melee", false) and u.planted:
+		# step into the blow and lean over it, easing out after
+		var since: float = u.d.rate - u.cd
+		var k: float = clampf(1.0 - since / 0.28, 0.0, 1.0) if since < 0.28 else clampf(1.0 - u.cd / 0.1, 0.0, 1.0) * 0.6
+		k = k * k * (3.0 - 2.0 * k)
 		var d: Vector2 = (u.target.pos - u.pos).normalized()
-		p += Vector3(d.x, 0, d.y) * 0.12   # strike!
-	return Transform3D(Basis(Vector3.UP, yaw), p)
+		p += Vector3(d.x, 0, d.y) * 0.1 * k
+		lean = 0.16 * k
+	elif u.team == Defs.Team.GLOAM and u.hit > 0.0:
+		lean = -0.25 * u.hit / 0.12   # flinch back when struck
+	var basis := Basis(Vector3.UP, yaw)
+	if lean != 0.0:
+		basis = basis * Basis(Vector3.RIGHT, lean)
+	return Transform3D(basis, p)
 
 
 ## Nests stay on the map once you have seen them, like buildings, with a green glow.
@@ -803,9 +860,10 @@ func _sync_fx() -> void:
 			p.y += sin(f * PI) * 1.2
 			fires.append(Transform3D(Basis(), p))
 		else:
-			p.y += sin(f * PI) * 0.3
-			var dir := (b - a)
-			if dir.length() > 0.01:
+			var arc := 0.25 + a.distance_to(b) * 0.04   # longer shots fly higher
+			p.y += sin(f * PI) * arc
+			var dir := (b - a) + Vector3(0, arc * PI * cos(f * PI), 0)   # nose follows the arc
+			if dir.length() > 0.01 and absf(dir.normalized().y) < 0.99:
 				arrows.append(Transform3D(Basis.looking_at(dir.normalized(), Vector3.UP), p))
 	_fill(arrow_mm.multimesh, arrows)
 	_fill(fire_mm.multimesh, fires)

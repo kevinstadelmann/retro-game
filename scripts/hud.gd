@@ -366,8 +366,7 @@ func _layout() -> void:
 			"settings": p.position = ((vs - sz) / 2).floor()
 			"overlay_box": p.position = (vs - sz) / 2
 			"ach": p.position = (vs - sz) / 2
-			"settings_btn": p.position = Vector2(vs.x - sz.x - 6, 6 + panels.clock.get_combined_minimum_size().y + 6)
-			"menu_btn": p.position = Vector2(vs.x - sz.x - 6 - panels.settings_btn.get_combined_minimum_size().x - 6, 6 + panels.clock.get_combined_minimum_size().y + 6)
+			"menu_btn": p.position = Vector2(vs.x - sz.x - 6, 6 + panels.clock.get_combined_minimum_size().y + 6)
 	# the selection panel fills the bottom left, between the hero portrait and the build menu
 	var ip: Control = panels.info
 	var left: float = 6 + panels.hero.get_combined_minimum_size().x + 6
@@ -735,12 +734,14 @@ func _refresh_info() -> void:
 			html += "\nYield +%d %s / %ds" % [b.yield_amt, b.d.res, int(Defs.ECON_TICK)]
 		if b.d.has("field"):
 			html += "\nFeeds +%d food (from its fertile grass)" % b.yield_amt
-		if b.d.has("trains"):
+		if not b.built():
+			html += "\n[color=#9fd0ff]Under construction: %d%% · %ds left[/color]\nDoes nothing until it's finished, and takes extra damage." % [int(b.progress() * 100), ceili(b.build_left)]
+		elif b.d.has("trains"):
 			for t in b.d.trains:
 				var why_t := sim.why_not(t)
 				buttons.append(["%s\n%s" % [Defs.UNITS[t].name, _cost_str(Defs.UNITS[t].cost)], t,
 					Defs.UNITS[t].desc + ("\n" + why_t if why_t != "" else ""), why_t != ""])
-		if b.d.get("research", false):
+		if b.d.get("research", false) and b.built():
 			if b.tech != "":
 				var t: Dictionary = Defs.TECHS[b.tech]
 				html += "\nResearching: %s (%d%%)" % [t.name, int(b.tech_t / t.time * 100)]
@@ -752,7 +753,9 @@ func _refresh_info() -> void:
 					continue
 				var why := sim.why_not_tech(b, id)
 				buttons.append(["%s %s" % [t.name, _cost_str(t.cost)], "__tech:" + id, t.desc + ("\n" + why if why != "" else "")])
-		if b.repairing:
+		if not b.built():
+			pass
+		elif b.repairing:
 			html += "\n[color=#9fdc7a]Repairing… (%d%%)[/color]" % int(b.hp / b.max_hp * 100)
 			buttons.append(["Stop repair (%s)" % Keybinds.key_name(Keybinds.key_of("repair")), "__repair", "Stop the repairs."])
 		elif b.hp < b.max_hp - 0.5:
@@ -1133,8 +1136,25 @@ func _refresh_keys() -> void:
 	help_refresh()
 
 
+## Escape in the menus: closes Settings or Achievements first, otherwise steps back a page
+## (world picker -> main menu). The pause menu is resumed by the game itself.
+func _on_escape() -> void:
+	if settings_panel.visible:
+		settings_panel.visible = false
+	elif ach_panel.visible:
+		ach_panel.visible = false
+	elif overlay.visible and page == "play":
+		show_title()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
 ## Grabs the next key press while rebinding, before the game sees it.
 func _input(e: InputEvent) -> void:
+	if capturing == "" and e is InputEventKey and e.pressed and not e.echo and (e.keycode == KEY_ESCAPE or Keybinds.action_for(e.keycode) == "cancel"):
+		_on_escape()
+		return
 	if capturing == "" or not e is InputEventKey or not e.pressed or e.echo:
 		return
 	get_viewport().set_input_as_handled()
@@ -1164,14 +1184,7 @@ func achievement_toast(id: String) -> void:
 
 
 func _build_settings(parent: Control) -> void:
-	var holder := Control.new()  # sized wrapper so the button sits in the layout like a panel
-	var btn := Button.new()
-	btn.text = "Settings"
-	btn.focus_mode = Control.FOCUS_NONE
-	holder.add_child(btn)
-	holder.custom_minimum_size = btn.get_combined_minimum_size()
-	parent.add_child(holder)
-	panels["settings_btn"] = holder
+	# settings open from the main and pause menus (no corner button)
 	var mh := Control.new()
 	var mb := Button.new()
 	mb.text = "Menu"
@@ -1269,9 +1282,6 @@ func _build_settings(parent: Control) -> void:
 	row.add_child(close)
 	settings_panel.visible = false
 	_refresh_keys()
-	btn.pressed.connect(func():
-		settings_panel.visible = not settings_panel.visible
-		_layout())
 
 
 func set_settings(s: Dictionary) -> void:

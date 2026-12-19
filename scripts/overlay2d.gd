@@ -39,7 +39,11 @@ func _draw() -> void:
 			var top := Vector3(b.tx + b.d.w / 2.0, _height(b.type), b.ty + b.d.h / 2.0)
 			var sp = _screen(top)
 			if sp != null:
-				_bar(sp, clampf(b.d.w * 700.0 / main.cam_dist, 24, 120), b.hp / b.max_hp)
+				var wd := clampf(b.d.w * 700.0 / main.cam_dist, 24, 120)
+				_bar(sp, wd, b.hp / b.max_hp)
+				if not b.built():   # construction progress under the health bar
+					draw_rect(Rect2(sp.x - wd / 2 - 1, sp.y + 6, wd + 2, 5), Color(0.05, 0.03, 0.06, 0.85))
+					draw_rect(Rect2(sp.x - wd / 2, sp.y + 7, wd * b.progress(), 3), Color("#7fc4ff"))
 		if sel and Defs.NOISE.get(b.type, 0) > 0:
 			_circle(Vector3(b.tx + b.d.w / 2.0, 0.05, b.ty + b.d.h / 2.0), Defs.noise_radius(Defs.NOISE[b.type]), Color(1.0, 0.35, 0.25, 0.4))
 		if sel and b.d.has("range"):

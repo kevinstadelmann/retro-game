@@ -17,6 +17,7 @@ func _init() -> void:
 	print("Emberhold tests")
 	test_new_game()
 	test_build_rules()
+	test_construction()
 	test_shared_tiles()
 	test_gloam_walk_around_trees()
 	test_ages_and_research()
@@ -75,6 +76,29 @@ func test_build_rules() -> void:
 	for i in 200:
 		sim.update(1.0 / 60.0)
 	check(sim.res.mana > mana_before, "hearth produces mana")
+
+
+func test_construction() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	sim.res.gold = 999; sim.res.wood = 999; sim.res.stone = 999
+	var c := sim.map.center
+	var spot := _find_spot(sim, "barracks", c, 10)
+	# your own troop stands right on the site: it may still go up, and the troop steps aside
+	var u: Sim.Unit = sim.spawn_unit("swordsman", Vector2((spot.x + 1) * Defs.T, (spot.y + 1) * Defs.T))
+	check(sim.can_place("barracks", spot.x, spot.y), "you can build where your own troops stand")
+	check(sim.try_build("barracks", spot.x, spot.y), "the site is laid out")
+	var b: Sim.Building = sim.building_at_px(Vector2((spot.x + 1) * Defs.T, (spot.y + 1) * Defs.T))
+	check(b != null and not b.rect().has_point(u.pos), "the troop stepped off the site")
+	check(b != null and not b.built() and b.hp < b.max_hp * 0.2, "a fresh site is weak and unfinished")
+	check(not sim.train(b, "swordsman"), "an unfinished barracks can't train")
+	var hp0: float = b.hp
+	sim.damage(b, 10.0)
+	check(absf(hp0 - b.hp - 10.0 * Defs.BUILD_DAMAGE_MULT) < 0.01, "a site takes extra damage")
+	for i in int(Defs.BUILD_TIME.barracks * 30) + 30:
+		sim.update(1.0 / 30.0)
+	check(b.built() and b.hp > b.max_hp * 0.9, "it finishes on its own with its health grown (%d/%d)" % [b.hp, b.max_hp])
+	check(sim.train(b, "swordsman"), "a finished barracks trains")
 
 
 func test_shared_tiles() -> void:
@@ -169,6 +193,7 @@ func test_siege_and_sleepers() -> void:
 func test_repair() -> void:
 	var sim := Sim.new()
 	sim.new_game(5)
+	sim.build_mult = 0.0   # buildings stand at once here
 	var c := sim.map.center
 	var p := _find_spot(sim, "barracks", c, 10)
 	sim.res.gold = 999; sim.res.wood = 999; sim.res.stone = 999
@@ -202,6 +227,7 @@ func test_repair() -> void:
 func test_train_queue() -> void:
 	var sim := Sim.new()
 	sim.new_game(9)
+	sim.build_mult = 0.0   # buildings stand at once here
 	var c := sim.map.center
 	var p := _find_spot(sim, "barracks", c, 10)
 	sim.res.gold = 999; sim.res.wood = 999; sim.res.stone = 999
@@ -220,6 +246,7 @@ func test_train_queue() -> void:
 func test_save_load() -> void:
 	var sim := Sim.new()
 	sim.new_game(21, "desert", "brutal")
+	sim.build_mult = 0.0   # buildings stand at once here
 	var c := sim.map.center
 	sim.res.gold = 999; sim.res.wood = 999; sim.res.stone = 999
 	var p := _find_spot(sim, "barracks", c, 10)
@@ -585,6 +612,7 @@ func test_achievements() -> void:
 func test_ranks_goals_difficulty() -> void:
 	var sim := Sim.new()
 	sim.new_game(7)
+	sim.build_mult = 0.0   # buildings stand at once here
 	var c := sim.map.center
 	var sw: Sim.Unit = sim.units.filter(func(u): return u.type == "swordsman")[0]
 	var base_dmg := sim.dmg_of(sw)
