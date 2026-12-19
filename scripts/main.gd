@@ -73,6 +73,7 @@ func _ready() -> void:
 	hud.train_pressed.connect(_train)
 	hud.demolish_pressed.connect(_demolish)
 	hud.repair_pressed.connect(_repair)
+	hud.selection_cell_clicked.connect(_on_selection_cell)
 	hud.cancel_pressed.connect(func(bid, idx):
 		var b = sim.by_id.get(bid)
 		if b is Sim.Building:
@@ -449,6 +450,19 @@ func _on_game_over() -> void:
 
 
 ## Selects the hero; asking again while he is selected jumps the camera to him.
+## A click on a portrait in the selection panel.
+func _on_selection_cell(i: int, shift: bool, ctrl: bool) -> void:
+	if i >= selected.size():
+		return
+	var x = selected[i]
+	if shift:
+		selected.remove_at(i)
+	elif ctrl:
+		selected = selected.filter(func(s): return s.type == x.type)
+	else:
+		selected = [x]
+
+
 func select_hero() -> void:
 	if sim.hero == null or not sim.hero.alive:
 		hud.say("The Warden rises again in %d s." % ceili(sim.hero_dead_t), Color("#ff6a5a"))

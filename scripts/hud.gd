@@ -17,6 +17,7 @@ signal continue_pressed
 signal begin_pressed
 signal save_quit_pressed
 signal cancel_pressed(building_id: int, index: int)
+signal selection_cell_clicked(index: int, shift: bool, ctrl: bool)
 signal minimap_clicked(world_pos: Vector2)
 signal start_pressed
 signal world_selected(id: String)
@@ -45,6 +46,12 @@ var queue_bar: ProgressBar
 var _queue_key := ""
 var info_hp_fill: StyleBoxFlat
 var build_buttons := {}
+var build_grid: GridContainer
+var tab_buttons: Array[Button] = []
+var build_tab := 0
+var sel_grid: HFlowContainer
+var _sel_key := ""
+const SEL_MAX := 36   # portraits shown for a big selection; the rest is a "+N" cell
 var log_box: VBoxContainer
 var mini_rect: TextureRect
 var mini_tex: ImageTexture
@@ -114,27 +121,54 @@ func _ready() -> void:
 	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(log_box)
 
-	# build bar
+	# build menu: bottom right, next to the minimap, one tab per kind of building
 	var bar_panel := _panel(root, "bar")
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 2)
-	bar_panel.add_child(bar)
+	var bvb := VBoxContainer.new()
+	bvb.add_theme_constant_override("separation", 4)
+	bar_panel.add_child(bvb)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 3)
+	bvb.add_child(tabs)
+	var group := ButtonGroup.new()
+	for i in Defs.BUILD_TABS.size():
+		var tb := Button.new()
+		tb.text = Defs.BUILD_TABS[i][0]
+		tb.toggle_mode = true
+		tb.button_group = group
+		tb.button_pressed = i == 0
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.add_theme_font_size_override("font_size", 13)
+		tb.pressed.connect(func(): show_build_tab(i))
+		tabs.add_child(tb)
+		tab_buttons.append(tb)
+	build_grid = GridContainer.new()
+	build_grid.columns = 4
+	build_grid.add_theme_constant_override("h_separation", 2)
+	build_grid.add_theme_constant_override("v_separation", 2)
+	bvb.add_child(build_grid)
+	var bw := 60.0
+	for t in Defs.BUILD_ORDER:
+		var d: Dictionary = Defs.BUILDINGS[t]
+		# wide enough for the longest word, so names never break mid-word ("Woodcut-ter")
+		for word in ("%s %s" % [d.key, d.name]).split(" "):
+			bw = maxf(bw, ceilf(body_font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x) + 16.0)
 	for t in Defs.BUILD_ORDER:
 		var d: Dictionary = Defs.BUILDINGS[t]
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(60, 58)
 		b.text = "%s %s\n%s" % [d.key, d.name, _cost_str(d.cost)]
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD
-		# wide enough for the longest word, so names never break mid-word ("Woodcut-ter")
-		var widest := 0.0
-		for word in ("%s %s" % [d.key, d.name]).split(" "):
-			widest = maxf(widest, body_font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
-		b.custom_minimum_size = Vector2(maxf(60.0, ceilf(widest) + 16.0), 66)
+		b.custom_minimum_size = Vector2(bw, 66)
 		b.tooltip_text = d.desc + ("\nNeeds the %s." % Defs.AGE_NAMES[d.age] if d.get("age", 1) > 1 else "")
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func(): build_pressed.emit(t))
-		bar.add_child(b)
 		build_buttons[t] = b
+	# the grid is two rows tall whatever the tab, so the panel never jumps
+	var rows := 1
+	for tab in Defs.BUILD_TABS:
+		rows = maxi(rows, ceili(tab[1].size() / float(build_grid.columns)))
+	build_grid.custom_minimum_size = Vector2(0, rows * 66 + (rows - 1) * 2)
+	show_build_tab(0)
 
 	# boss bar
 	var bp := _panel(root, "boss")
@@ -181,6 +215,12 @@ func _ready() -> void:
 	info_text.add_theme_font_size_override("normal_font_size", 16)
 	info_text.add_theme_font_size_override("bold_font_size", 20)
 	iv.add_child(info_text)
+	# a portrait per selected unit with its health, like the big RTS games
+	sel_grid = HFlowContainer.new()
+	sel_grid.add_theme_constant_override("h_separation", 3)
+	sel_grid.add_theme_constant_override("v_separation", 3)
+	sel_grid.visible = false
+	iv.add_child(sel_grid)
 	info_hp = ProgressBar.new()
 	info_hp.show_percentage = false
 	info_hp.custom_minimum_size = Vector2(564, 10)
@@ -283,6 +323,24 @@ func _ready() -> void:
 
 
 ## Places every panel by hand from the viewport size (robust at any window size).
+## Shows one tab of the build menu.
+func show_build_tab(i: int) -> void:
+	build_tab = i
+	for c in build_grid.get_children():
+		build_grid.remove_child(c)
+	for t in Defs.BUILD_TABS[i][1]:
+		build_grid.add_child(build_buttons[t])
+	for j in tab_buttons.size():
+		tab_buttons[j].set_pressed_no_signal(j == i)
+
+
+func _tab_of(t: String) -> int:
+	for i in Defs.BUILD_TABS.size():
+		if t in Defs.BUILD_TABS[i][1]:
+			return i
+	return -1
+
+
 func _layout() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	root.position = Vector2.ZERO
@@ -301,10 +359,7 @@ func _layout() -> void:
 			"clock": p.position = Vector2(vs.x - sz.x - 6, 6)
 			"help": p.position = Vector2(6, 44)
 			"goal": p.position = Vector2(6, 44 + panels.help.get_combined_minimum_size().y + 6)
-			"bar":
-				var left: float = 6 + panels.hero.get_combined_minimum_size().x + 6
-				var right: float = vs.x - 6 - panels.mini.get_combined_minimum_size().x - 6
-				p.position = Vector2(maxf(left, left + (right - left - sz.x) / 2), vs.y - sz.y - 6)
+			"bar": p.position = Vector2(vs.x - 6 - panels.mini.get_combined_minimum_size().x - 6 - sz.x, vs.y - sz.y - 6)
 			"hero": p.position = Vector2(6, vs.y - sz.y - 6)
 			"mini": p.position = Vector2(vs.x - sz.x - 6, vs.y - sz.y - 6)
 			"settings": p.position = ((vs - sz) / 2).floor()
@@ -312,12 +367,18 @@ func _layout() -> void:
 			"ach": p.position = (vs - sz) / 2
 			"settings_btn": p.position = Vector2(vs.x - sz.x - 6, 6 + panels.clock.get_combined_minimum_size().y + 6)
 			"menu_btn": p.position = Vector2(vs.x - sz.x - 6 - panels.settings_btn.get_combined_minimum_size().x - 6, 6 + panels.clock.get_combined_minimum_size().y + 6)
-	# the command panel sits centred right above the build bar (placed after the bar)
+	# the selection panel fills the bottom left, between the hero portrait and the build menu
 	var ip: Control = panels.info
+	var left: float = 6 + panels.hero.get_combined_minimum_size().x + 6
+	var room: float = panels.bar.position.x - 6 - left
+	var w := clampf(room - 16, 380, 564)
+	if absf(info_text.custom_minimum_size.x - w) > 0.5:
+		info_text.custom_minimum_size.x = w
+		info_hp.custom_minimum_size.x = w
+		ip.custom_minimum_size.x = w + 16
+		ip.reset_size()
 	var isz := ip.get_combined_minimum_size()
-	var bar_top: float = panels.bar.position.y
-	var max_x: float = vs.x - 6 - panels.mini.get_combined_minimum_size().x - 6 - isz.x
-	ip.position = Vector2(clampf((vs.x - isz.x) / 2, 6, maxf(6, max_x)), bar_top - isz.y - 6).floor()
+	ip.position = Vector2(left, vs.y - isz.y - 6).floor()
 	log_box.position = Vector2((vs.x - 600) / 2, 56 + (64 if panels.boss.visible else 0))
 
 
@@ -599,6 +660,8 @@ func refresh() -> void:
 		var b: Button = build_buttons[t]
 		b.modulate = Color(1, 1, 1, 0.45) if sim.why_not(t) != "" else Color.WHITE
 		b.button_pressed = main.placing == t
+	if main.placing != "" and _tab_of(main.placing) not in [-1, build_tab]:
+		show_build_tab(_tab_of(main.placing))
 	_refresh_info()
 	_mini_tick += 1
 	if _mini_tick % 3 == 0:   # the minimap walks every unit: every 0.6 s is plenty
@@ -725,6 +788,7 @@ func _refresh_info() -> void:
 		if vets > 0:
 			lines.append("[color=#ffd36a]%d veteran%s[/color]" % [vets, "s" if vets > 1 else ""])
 		html = "[color=#ffcf6a][b]%d selected[/b][/color]\n%s\n[i][font_size=14]Right-click: move · on an enemy: attack · Alt: attack-move · Ctrl/Shift: add a waypoint · Ctrl+1–9: make a group[/font_size][/i]" % [sel.size(), "  ·  ".join(lines)]
+	_refresh_sel_grid(sel if sel.size() > 1 and main.placing == "" and not sel.all(func(x): return x is Sim.Building) else [])
 	var hp_f := -1.0
 	if sel.size() == 1 and main.placing == "":
 		hp_f = sel[0].hp / maxf(sel[0].max_hp, 1.0)
@@ -844,6 +908,84 @@ func _refresh_boss() -> void:
 
 
 var _icons := {}
+## One portrait per selected unit, with a health bar under it. Click: select only that one;
+## Shift-click: drop it; Ctrl-click: keep only that type.
+func _refresh_sel_grid(sel: Array) -> void:
+	sel_grid.visible = not sel.is_empty()
+	var key := ""
+	for x in sel:
+		key += str(x.get_instance_id()) + ","
+	if key != _sel_key:
+		_sel_key = key
+		for c in sel_grid.get_children():
+			c.queue_free()
+		for i in mini(sel.size(), SEL_MAX):
+			sel_grid.add_child(_sel_cell(sel[i], i))
+		if sel.size() > SEL_MAX:
+			var more := Label.new()
+			more.text = "+%d" % (sel.size() - SEL_MAX)
+			more.custom_minimum_size = Vector2(44, 52)
+			more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			more.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			more.add_theme_color_override("font_color", Color("#c9b48a"))
+			sel_grid.add_child(more)
+	# health changes every tick: only the bars are updated
+	var cells := sel_grid.get_children()
+	for i in mini(sel.size(), SEL_MAX):
+		if i >= cells.size() or not cells[i].has_meta("bar"):
+			break
+		var f: float = sel[i].hp / maxf(sel[i].max_hp, 1.0)
+		var bar: ProgressBar = cells[i].get_meta("bar")
+		bar.value = f * 100.0
+		var fill: StyleBoxFlat = bar.get_theme_stylebox("fill")
+		fill.bg_color = Color("#7bea5a") if f > 0.5 else (Color("#ffcf6a") if f > 0.25 else Color("#ff4a3a"))
+
+
+func _sel_cell(x, i: int) -> Control:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(44, 52)
+	b.focus_mode = Control.FOCUS_NONE
+	var icon: Texture2D = _unit_icon(x.type)
+	if icon:
+		b.icon = icon
+		b.expand_icon = true
+		b.add_theme_constant_override("icon_max_width", 36)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	else:
+		b.text = x.d.name.substr(0, 2)
+		b.add_theme_font_size_override("font_size", 14)
+	var rank: int = x.rank if x is Sim.Unit else 0
+	b.tooltip_text = x.d.name + ((" (%s)" % Defs.RANKS[rank].name) if rank > 0 else "")
+	if rank > 0:
+		b.add_theme_color_override("font_color", Color("#ffd36a"))
+		b.add_theme_stylebox_override("normal", _box(Color(0.16, 0.12, 0.06, 0.95), Color("#c9a040")))
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.custom_minimum_size = Vector2(0, 5)
+	bar.anchor_left = 0.0
+	bar.anchor_right = 1.0
+	bar.anchor_top = 1.0
+	bar.anchor_bottom = 1.0
+	bar.offset_left = 4
+	bar.offset_right = -4
+	bar.offset_top = -9
+	bar.offset_bottom = -4
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color("#1a1512")
+	bar.add_theme_stylebox_override("background", bg)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color("#7bea5a")
+	bar.add_theme_stylebox_override("fill", fill)
+	b.add_child(bar)
+	b.set_meta("bar", bar)
+	b.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			selection_cell_clicked.emit(i, e.shift_pressed, e.ctrl_pressed))
+	return b
+
+
 func _unit_icon(t: String) -> Texture2D:
 	if not _icons.has(t):
 		var path := "res://art/units/%s.png" % t
@@ -1290,3 +1432,10 @@ func select_difficulty(id: String) -> void:
 	for c in diff_row.get_children():
 		c.set_pressed_no_signal(c.get_index() == Defs.DIFF_ORDER.find(id))
 
+
+
+func _exit_tree() -> void:
+	# build buttons of the hidden tabs are out of the tree: free them with the HUD
+	for b in build_buttons.values():
+		if is_instance_valid(b) and b.get_parent() == null:
+			b.free()

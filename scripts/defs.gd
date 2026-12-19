@@ -110,6 +110,12 @@ const BUILDINGS := {
 		"trains": ["mage", "cleric"], "desc": "Trains Mages and Clerics. Needs 2 workers."},
 }
 const BUILD_ORDER := ["cottage", "farm", "fisher", "woodcut", "quarry", "lantern", "palisade", "gate", "barracks", "lorehall", "stonewall", "tower", "manawell", "sanctum"]
+## build menu tabs, in display order (the hotkeys work whichever tab is open)
+const BUILD_TABS := [
+	["Economy", ["cottage", "farm", "fisher", "woodcut", "quarry", "manawell", "lantern"]],
+	["Military", ["palisade", "gate", "stonewall", "tower", "barracks", "sanctum"]],
+	["Research", ["lorehall"]],
+]
 
 const UNITS := {
 	# the hero: one per game, levels up from kills nearby, revives at the Hearth when slain
