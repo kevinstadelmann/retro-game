@@ -70,7 +70,7 @@ func _ready() -> void:
 	hud.main = self
 	add_child(hud)
 	hud.build_pressed.connect(start_placing)
-	hud.train_pressed.connect(func(t): sim.train(selected_building(), t))
+	hud.train_pressed.connect(_train)
 	hud.demolish_pressed.connect(_demolish)
 	hud.repair_pressed.connect(_repair)
 	hud.cancel_pressed.connect(func(bid, idx):
@@ -819,6 +819,10 @@ func _control_group(n: int, e: InputEventKey) -> void:
 
 
 func _repair() -> void:
+	var bs := selected_buildings()
+	if bs.size() > 1:
+		_repair_many(bs)
+		return
 	var b := selected_building()
 	if b == null:
 		hud.say("Select a damaged building to repair it.")
@@ -835,6 +839,44 @@ func _repair() -> void:
 	sim.set_repair(b, true)
 	hud.say("Repairing the %s." % b.d.name)
 	audio.play("build")
+
+
+## Repair every damaged building in the selection (or stop them all if they're all repairing).
+func _repair_many(bs: Array) -> void:
+	var damaged := bs.filter(func(b): return b.alive and b.hp < b.max_hp - 0.5)
+	if damaged.is_empty():
+		hud.say("They're all at full health.")
+		return
+	if damaged.all(func(b): return b.repairing):
+		for b in damaged:
+			sim.set_repair(b, false)
+		hud.say("Repairs stopped on %d buildings." % damaged.size())
+		return
+	var started := 0
+	var why := ""
+	for b in damaged:
+		if b.repairing:
+			continue
+		if sim.set_repair(b, true):
+			started += 1
+		else:
+			why = sim.why_not_repair(b)
+	if started == 0:
+		hud.say(why if why != "" else "Can't repair these now.", Color("#ff6a5a"))
+		audio.play("no")
+		return
+	hud.say("Repairing %d buildings." % started)
+	audio.play("build")
+
+
+## Train a troop. With several barracks selected, it goes to the one with the shortest queue,
+## so pressing the button repeatedly spreads the training across them.
+func _train(t: String) -> void:
+	var bs := selected_buildings().filter(func(b): return b.alive and t in b.d.get("trains", []))
+	if bs.is_empty():
+		return
+	bs.sort_custom(func(a, b): return a.queue.size() < b.queue.size() or (a.queue.size() == b.queue.size() and a.qt > b.qt))
+	sim.train(bs[0], t)
 
 
 func _on_key(e: InputEventKey) -> void:
@@ -942,17 +984,20 @@ func _select(release_pos: Vector2) -> void:
 			_bark(troops)
 
 
-## Double-click a unit: select every unit of that type currently on screen.
+## Double-click a unit or building: select everything of that type currently on screen.
 func _select_same_type() -> void:
-	if selected.size() != 1 or not selected[0] is Sim.Unit:
+	if selected.size() != 1:
 		return
 	var type: String = selected[0].type
 	var vs := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
-	selected = sim.units.filter(func(u):
-		if u.team != Defs.Team.PLAYER or u.type != type:
+	var pool: Array = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER) if selected[0] is Sim.Unit else sim.buildings
+	selected = pool.filter(func(x):
+		if x.type != type or not x.alive:
 			return false
-		var sp = _unit_screen(u)
+		var sp = _unit_screen(x)
 		return sp != null and vs.has_point(sp))
+	if selected.size() > 1 and selected[0] is Sim.Building:
+		hud.say("%d %s selected" % [selected.size(), selected[0].d.name])
 
 
 func _try_place(keep: bool) -> void:
@@ -1019,6 +1064,16 @@ func selected_building() -> Sim.Building:
 	return null
 
 
+func selected_buildings() -> Array:
+	return selected.filter(func(x): return x is Sim.Building and x.alive)
+
+
 func _demolish() -> void:
-	sim.demolish(selected_building())
+	var bs := selected_buildings()
+	if bs.size() > 1:
+		for b in bs:
+			if b.type != "hearth":
+				sim.demolish(b)
+	else:
+		sim.demolish(selected_building())
 	selected = selected.filter(func(s): return s.alive)

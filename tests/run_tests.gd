@@ -31,6 +31,7 @@ func _init() -> void:
 	test_siege_and_sleepers()
 	test_repair()
 	test_waypoints()
+	test_group_move()
 	test_train_queue()
 	test_save_load()
 	test_new_gloam()
@@ -316,6 +317,35 @@ func test_waypoints() -> void:
 	sim.order_move([u], b, false, true)
 	sim.order_move([u], c)
 	check(u.waypoints.is_empty(), "a plain order replaces the route")
+
+
+func test_group_move() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	for cell in sim.sleep_cells:
+		cell.clear()
+	sim.units = sim.units.filter(func(x): return x.team == Defs.Team.PLAYER)
+	var troops: Array = sim.units.duplicate()
+	for i in 10:   # a bigger group
+		troops.append(sim.spawn_unit("swordsman", sim.hearth.pos + Vector2(40 + i * 6, 40)))
+	var goal := sim.hearth.pos + Vector2(0, 9 * Defs.T)
+	var slots := sim.formation(troops, goal)
+	var uniq := {}
+	for g in slots:
+		uniq[Vector2i(g)] = true
+	check(uniq.size() >= troops.size() - 2, "a group gets its own spot for each unit")
+	sim.order_move(troops, goal)
+	check(troops.all(func(u): return u.path.size() <= 6), "routes are pulled taut (few corners)")
+	var ids := {}
+	for u in troops:
+		ids[u.order_id] = true
+	check(ids.size() == 1, "units ordered together share one route")
+	for i in 30 * 30:
+		sim.update(1.0 / 30.0)
+		if troops.all(func(u): return not u.has_order):
+			break
+	var far := troops.filter(func(u): return u.pos.distance_to(goal) > 4 * Defs.T)
+	check(far.is_empty(), "the whole group arrives together (%d stragglers)" % far.size())
 
 
 func test_noise() -> void:

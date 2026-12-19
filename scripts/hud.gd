@@ -711,6 +711,9 @@ func _refresh_info() -> void:
 				var cd: float = sim.burst_cd if ab[0] == "burst" else sim.rally_cd
 				buttons.append(["%s (%s) %dm%s" % [ab[1], Keybinds.key_name(Keybinds.key_of(ab[3])), ab[2].mana, (" · %ds" % ceili(cd)) if cd > 0 else ""],
 					"__ab:" + ab[0], why if why != "" else ("Emberburst: scorch every Gloam around the Warden." if ab[0] == "burst" else "Rallying Cry: heal nearby troops and spur them to strike harder.")])
+	elif sel.size() > 1 and sel.all(func(x): return x is Sim.Building):
+		_multi_building_info(sel, buttons)
+		html = _multi_html
 	elif sel.size() > 0:
 		var c := {}
 		for u in sel:
@@ -771,6 +774,61 @@ func _refresh_info() -> void:
 			btn.pressed.connect(func(): demolish_pressed.emit() if id == "__demolish" else train_pressed.emit(id))
 		info_buttons.add_child(btn)
 	_layout.call_deferred()
+
+
+var _multi_html := ""
+## Several buildings selected (double-click one): totals, plus the actions they share:
+## train (spread across barracks), repair all with the total cost, demolish all.
+func _multi_building_info(sel: Array, buttons: Array) -> void:
+	var c := {}
+	var hp := 0.0
+	var mx := 0.0
+	var queued := 0
+	for b in sel:
+		c[b.d.name] = c.get(b.d.name, 0) + 1
+		hp += b.hp
+		mx += b.max_hp
+		queued += b.queue.size()
+	var lines := []
+	for k in c:
+		lines.append("%d× %s" % [c[k], k])
+	_multi_html = "[color=#ffcf6a][b]%s[/b][/color]\nHP %d/%d in total" % ["  ·  ".join(lines), ceili(hp), int(mx)]
+	var trains := []
+	for b in sel:
+		for t in b.d.get("trains", []):
+			if not t in trains:
+				trains.append(t)
+	if not trains.is_empty():
+		var n_tr := sel.filter(func(b): return b.d.has("trains")).size()
+		_multi_html += "\nTraining %d · new troops go to the barracks with the shortest queue (%d buildings)" % [queued, n_tr]
+		for t in trains:
+			var why_t := sim.why_not(t)
+			buttons.append(["%s\n%s" % [Defs.UNITS[t].name, _cost_str(Defs.UNITS[t].cost)], t,
+				Defs.UNITS[t].desc + ("\n" + why_t if why_t != "" else ""), why_t != ""])
+	var damaged := sel.filter(func(b): return b.hp < b.max_hp - 0.5)
+	var rkey := Keybinds.key_name(Keybinds.key_of("repair"))
+	if not damaged.is_empty():
+		if damaged.all(func(b): return b.repairing):
+			_multi_html += "\n[color=#9fdc7a]Repairing %d…[/color]" % damaged.size()
+			buttons.append(["Stop repairs (%s)" % rkey, "__repair", "Stop repairing all of them."])
+		else:
+			var total := {}
+			for b in damaged:
+				if b.repairing:
+					continue
+				var rc: Dictionary = sim.repair_cost(b)
+				for k in rc:
+					total[k] = total.get(k, 0) + rc[k]
+			var short := ""
+			for k in total:
+				if sim.res.get(k, 0) < total[k]:
+					short = "\nNot enough %s for all of them: as many as you can afford get repaired." % k
+			buttons.append(["Repair %d (%s) %s" % [damaged.size(), rkey, _cost_str(total)], "__repair",
+				"Builders patch every damaged one back to full health over %ds.%s" % [int(Defs.REPAIR_TIME), short]])
+	else:
+		_multi_html += "\nAll at full health."
+	if not sel.any(func(b): return b.type == "hearth"):
+		buttons.append(["Demolish %d" % sel.size(), "__demolish", "Tear them all down. Refunds half the cost of each."])
 
 
 ## The boss bar: the final horde's leader, its name and health, across the top of the screen.

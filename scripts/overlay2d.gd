@@ -95,23 +95,42 @@ func _draw() -> void:
 ## stop, the rally flag of selected barracks, and the tiles a selected gatherer works.
 func _draw_orders() -> void:
 	var marks := {}
+	# troops ordered together share one route: drawn once, from the group's centre through the
+	# centre of each stop (units whose routes differ, like separate orders, get their own line)
+	var groups := {}
 	for s in main.selected:
 		if s is Sim.Unit and s.alive and s.has_order:
-			var col: Color = Color(1.0, 0.42, 0.35, 0.55) if s.amove else Color(0.45, 0.95, 0.4, 0.5)
-			var pts := [s.prev.lerp(s.pos, main.sim_alpha), s.order_pos]
-			for w in s.waypoints:
-				pts.append(w)
-			for i in pts.size() - 1:
-				_ground_line(pts[i], pts[i + 1], col)
-			for i in range(1, pts.size()):
-				var key: Vector2i = Vector2i(int(pts[i].x / 24), int(pts[i].y / 24))
-				marks[key] = [pts[i], col, i == pts.size() - 1]
-		elif s is Sim.Building and s.alive:
+			var key := "%d|%d" % [s.order_id, s.waypoints.size()]
+			if not groups.has(key):
+				groups[key] = []
+			groups[key].append(s)
+	for key in groups:
+		var g: Array = groups[key]
+		var amove: bool = g.any(func(u): return u.amove)
+		var col: Color = Color(1.0, 0.42, 0.35, 0.55) if amove else Color(0.45, 0.95, 0.4, 0.5)
+		var start := Vector2.ZERO
+		var goal := Vector2.ZERO
+		for u in g:
+			start += u.prev.lerp(u.pos, main.sim_alpha)
+			goal += u.order_pos
+		var pts := [start / g.size(), goal / g.size()]
+		for wi in g[0].waypoints.size():
+			var w := Vector2.ZERO
+			for u in g:
+				w += u.waypoints[wi]
+			pts.append(w / g.size())
+		for i in pts.size() - 1:
+			_ground_line(pts[i], pts[i + 1], col)
+		for i in range(1, pts.size()):
+			var mk: Vector2i = Vector2i(int(pts[i].x / 24), int(pts[i].y / 24))
+			marks[mk] = [pts[i], col, i == pts.size() - 1]
+	for s in main.selected:
+		if s is Sim.Building and s.alive:
 			if s.has_rally:
 				var c: Vector2 = s.pos
 				_ground_line(c, s.rally, Color(1.0, 0.83, 0.42, 0.75), 2.5)
 				_flag(s.rally, Color("#ffd36b"))
-			elif s.d.has("trains"):
+			elif s.d.has("trains") and main.selected.size() == 1:
 				_hint(s.pos, "Right-click to set a rally point")
 	for k in marks:
 		var m: Array = marks[k]
