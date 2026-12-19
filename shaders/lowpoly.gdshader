@@ -41,7 +41,42 @@ float fbm3(vec3 p) {
 	return v;
 }
 
+// Walk cycle: limbs (UV2.x = limb code) swing about their hip or shoulder. The MultiMesh passes
+// each unit's stride phase in INSTANCE_CUSTOM.x and swing strength (radians) in .y.
+vec3 swing(vec3 v, float a, float py) {
+	v.y -= py;
+	float c = cos(a), s = sin(a);
+	v = vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c);
+	v.y += py;
+	return v;
+}
+
 void vertex() {
+	if (UV2.x > 0.5) {
+		float code = floor(UV2.x + 0.5);
+		float side = (code == 1.0 || code == 4.0) ? 1.0 : -1.0;   // left leg moves with the right arm
+		float arm = code > 2.5 ? 0.5 : 1.0;
+		// fighting: INSTANCE_CUSTOM.z is the strike (0..1), .w the style plus how engaged (fraction)
+		float style = floor(INSTANCE_CUSTOM.w);
+		float aim = clamp(fract(INSTANCE_CUSTOM.w) / 0.98, 0.0, 1.0);
+		float r = INSTANCE_CUSTOM.z;
+		float a = sin(INSTANCE_CUSTOM.x) * INSTANCE_CUSTOM.y * side * arm * (code > 2.5 ? 1.0 - aim * 0.8 : 1.0);
+		if (style == 1.0) {          // sword or hammer: right arm chops, shield comes up
+			if (code == 4.0) a += -0.5 * aim - 2.2 * r;
+			if (code == 3.0) a += -0.6 * aim;
+		} else if (style == 2.0) {   // bow: bow arm out, string hand draws back
+			if (code == 3.0) a += -1.35 * aim;
+			if (code == 4.0) a += -1.35 * aim * (1.0 - 0.55 * r);
+		} else if (style == 3.0) {   // staff: thrust it up at the cast
+			if (code == 4.0) a += -0.4 * aim - 1.7 * r;
+		} else if (style == 4.0) {   // Gloam: both claws rake
+			if (code == 3.0) a += -0.7 * aim - 1.9 * r;
+			if (code == 4.0) a += -0.7 * aim - 1.9 * (1.0 - r) * aim;
+		}
+		float py = UV2.y;
+		VERTEX = swing(VERTEX, a, py);
+		NORMAL = swing(NORMAL, a, 0.0);
+	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// pattern space: the model's own space, shifted per instance so copies don't look stamped
 	vec3 inst = MODEL_MATRIX[3].xyz;

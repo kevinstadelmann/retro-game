@@ -13,6 +13,7 @@ signal abandon_pressed
 signal quit_pressed
 signal demolish_pressed
 signal repair_pressed
+signal cancel_pressed(building_id: int, index: int)
 signal minimap_clicked(world_pos: Vector2)
 signal start_pressed
 signal world_selected(id: String)
@@ -32,6 +33,11 @@ var clock: RichTextLabel
 var info_text: RichTextLabel
 var info_buttons: HFlowContainer
 var info_hp: ProgressBar
+var queue_box: VBoxContainer
+var queue_label: Label
+var queue_slots: HBoxContainer
+var queue_bar: ProgressBar
+var _queue_key := ""
 var info_hp_fill: StyleBoxFlat
 var build_buttons := {}
 var log_box: VBoxContainer
@@ -111,8 +117,12 @@ func _ready() -> void:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(60, 58)
 		b.text = "%s %s\n%s" % [d.key, d.name, _cost_str(d.cost)]
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.custom_minimum_size = Vector2(60, 66)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD
+		# wide enough for the longest word, so names never break mid-word ("Woodcut-ter")
+		var widest := 0.0
+		for word in ("%s %s" % [d.key, d.name]).split(" "):
+			widest = maxf(widest, body_font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
+		b.custom_minimum_size = Vector2(maxf(60.0, ceilf(widest) + 16.0), 66)
 		b.tooltip_text = d.desc + ("\nNeeds the %s." % Defs.AGE_NAMES[d.age] if d.get("age", 1) > 1 else "")
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func(): build_pressed.emit(t))
@@ -153,6 +163,17 @@ func _ready() -> void:
 	info_hp_fill.set_corner_radius_all(3)
 	info_hp.add_theme_stylebox_override("fill", info_hp_fill)
 	iv.add_child(info_hp)
+	queue_box = VBoxContainer.new()
+	queue_box.add_theme_constant_override("separation", 4)
+	queue_label = Label.new()
+	queue_label.add_theme_font_size_override("font_size", 14)
+	queue_label.add_theme_color_override("font_color", Color("#c9b48a"))
+	queue_box.add_child(queue_label)
+	queue_slots = HBoxContainer.new()
+	queue_slots.add_theme_constant_override("separation", 6)
+	queue_box.add_child(queue_slots)
+	queue_box.visible = false
+	iv.add_child(queue_box)
 	info_buttons = HFlowContainer.new()
 	info_buttons.add_theme_constant_override("h_separation", 6)
 	info_buttons.add_theme_constant_override("v_separation", 6)
@@ -589,12 +610,10 @@ func _refresh_info() -> void:
 		if b.d.has("field"):
 			html += "\nFeeds +%d food (from its fertile grass)" % b.yield_amt
 		if b.d.has("trains"):
-			var q := []
-			for x in b.queue:
-				q.append(Defs.UNITS[x].name)
-			html += "\nQueue: %s%s" % [", ".join(q) if q.size() else "empty", (" (%d%%)" % int(b.qt / Defs.TRAIN_TIME * 100)) if q.size() else ""]
 			for t in b.d.trains:
-				buttons.append(["%s %s" % [Defs.UNITS[t].name, _cost_str(Defs.UNITS[t].cost)], t, Defs.UNITS[t].desc])
+				var why_t := sim.why_not(t)
+				buttons.append(["%s\n%s" % [Defs.UNITS[t].name, _cost_str(Defs.UNITS[t].cost)], t,
+					Defs.UNITS[t].desc + ("\n" + why_t if why_t != "" else ""), why_t != ""])
 		if b.d.get("research", false):
 			if b.tech != "":
 				var t: Dictionary = Defs.TECHS[b.tech]
@@ -641,7 +660,7 @@ func _refresh_info() -> void:
 		var vets := sel.filter(func(x): return x is Sim.Unit and x.rank > 0).size()
 		if vets > 0:
 			lines.append("[color=#ffd36a]%d veteran%s[/color]" % [vets, "s" if vets > 1 else ""])
-		html = "[color=#ffcf6a][b]%d selected[/b][/color]\n%s\n[i]Right-click: move · on an enemy: attack · Alt: attack-move · Ctrl/Shift: add a waypoint · Ctrl+1–9: make a group[/i]" % [sel.size(), "\n".join(lines)]
+		html = "[color=#ffcf6a][b]%d selected[/b][/color]\n%s\n[i][font_size=14]Right-click: move · on an enemy: attack · Alt: attack-move · Ctrl/Shift: add a waypoint · Ctrl+1–9: make a group[/font_size][/i]" % [sel.size(), "  ·  ".join(lines)]
 	var hp_f := -1.0
 	if sel.size() == 1 and main.placing == "":
 		hp_f = sel[0].hp / maxf(sel[0].max_hp, 1.0)
@@ -652,6 +671,8 @@ func _refresh_info() -> void:
 	if hp_f >= 0.0:
 		info_hp.value = hp_f * 100.0
 		info_hp_fill.bg_color = Color("#7bea5a") if hp_f > 0.5 else (Color("#ffcf6a") if hp_f > 0.25 else Color("#ff4a3a"))
+	var qb: Sim.Building = sel[0] if sel.size() == 1 and sel[0] is Sim.Building and sel[0].d.has("trains") and main.placing == "" else null
+	_refresh_queue(qb)
 	var key := html + str(buttons) + str(hp_f >= 0.0)
 	if key == _last_info:
 		return
@@ -667,6 +688,16 @@ func _refresh_info() -> void:
 		btn.custom_minimum_size = Vector2(0, 40)
 		btn.add_theme_font_size_override("font_size", 15)
 		var id: String = bt[1]
+		if not id.begins_with("__") and Defs.UNITS.has(id):   # a troop to train: portrait on top
+			btn.icon = _unit_icon(id)
+			btn.expand_icon = false
+			btn.add_theme_constant_override("icon_max_width", 46)
+			btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+			btn.custom_minimum_size = Vector2(96, 92)
+			btn.add_theme_font_size_override("font_size", 13)
+			if bt.size() > 3 and bt[3]:
+				btn.modulate = Color(1, 1, 1, 0.55)
 		if id == "__repair":
 			btn.pressed.connect(func(): repair_pressed.emit())
 			info_buttons.add_child(btn)
@@ -679,6 +710,64 @@ func _refresh_info() -> void:
 			btn.pressed.connect(func(): demolish_pressed.emit() if id == "__demolish" else train_pressed.emit(id))
 		info_buttons.add_child(btn)
 	_layout.call_deferred()
+
+
+var _icons := {}
+func _unit_icon(t: String) -> Texture2D:
+	if not _icons.has(t):
+		var path := "res://art/units/%s.png" % t
+		_icons[t] = load(path) if ResourceLoader.exists(path) else null
+	return _icons[t]
+
+
+## The training queue: five slots with portraits; the first shows its progress. Click a slot to
+## cancel it and get the full price back.
+func _refresh_queue(b: Sim.Building) -> void:
+	queue_box.visible = b != null
+	if b == null:
+		_queue_key = ""
+		return
+	var key := "%d:%s" % [b.id, ",".join(b.queue)]
+	if key != _queue_key:
+		_queue_key = key
+		for c in queue_slots.get_children():
+			c.queue_free()
+		queue_bar = null
+		for i in Defs.QUEUE_MAX:
+			var slot := Button.new()
+			slot.focus_mode = Control.FOCUS_NONE
+			slot.custom_minimum_size = Vector2(58, 58)
+			slot.expand_icon = true
+			if i < b.queue.size():
+				var t: String = b.queue[i]
+				slot.icon = _unit_icon(t)
+				slot.tooltip_text = "%s%s\nClick to cancel (full refund)." % [Defs.UNITS[t].name, " (training)" if i == 0 else ""]
+				var bid := b.id
+				var idx := i
+				slot.pressed.connect(func(): cancel_pressed.emit(bid, idx))
+				if i == 0:
+					var pb := ProgressBar.new()
+					pb.show_percentage = false
+					pb.custom_minimum_size = Vector2(50, 6)
+					pb.position = Vector2(4, 48)
+					pb.size = Vector2(50, 6)
+					pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					var bg := StyleBoxFlat.new()
+					bg.bg_color = Color(0, 0, 0, 0.6)
+					var fill := StyleBoxFlat.new()
+					fill.bg_color = GOLD
+					pb.add_theme_stylebox_override("background", bg)
+					pb.add_theme_stylebox_override("fill", fill)
+					slot.add_child(pb)
+					queue_bar = pb
+			else:
+				slot.disabled = true
+				slot.modulate = Color(1, 1, 1, 0.35)
+			queue_slots.add_child(slot)
+		queue_label.text = "Training queue  %d/%d" % [b.queue.size(), Defs.QUEUE_MAX] if b.queue.size() > 0 else "Training queue: empty. Pick a troop below."
+		_layout.call_deferred()
+	if queue_bar != null:
+		queue_bar.value = b.qt / Defs.TRAIN_TIME * 100.0
 
 
 func _refresh_minimap() -> void:
@@ -738,6 +827,7 @@ func _on_mini_input(e: InputEvent) -> void:
 # ---------------------------------------------------------------- settings
 
 var grid_check: CheckBox
+var hq_check: CheckBox
 var settings_panel: PanelContainer
 var help: RichTextLabel
 var goal: RichTextLabel
@@ -840,6 +930,12 @@ func _build_settings(parent: Control) -> void:
 	grid_check.focus_mode = Control.FOCUS_NONE
 	grid_check.toggled.connect(func(on): setting_changed.emit("always_grid", on))
 	v.add_child(grid_check)
+	hq_check = CheckBox.new()
+	hq_check.text = "High-quality lighting (ambient occlusion)"
+	hq_check.tooltip_text = "Soft shadows in corners and under units, and light bounced from the ground.\nTurn off if the game runs slowly."
+	hq_check.focus_mode = Control.FOCUS_NONE
+	hq_check.toggled.connect(func(on): setting_changed.emit("hq_light", on))
+	v.add_child(hq_check)
 	var kt := Label.new()
 	kt.text = "Key bindings"
 	kt.add_theme_font_override("font", title_font)
@@ -900,6 +996,7 @@ func _build_settings(parent: Control) -> void:
 
 func set_settings(s: Dictionary) -> void:
 	grid_check.set_pressed_no_signal(s.get("always_grid", false))
+	hq_check.set_pressed_no_signal(s.get("hq_light", true))
 	set_worlds_unlocked(int(s.get("worlds_unlocked", 1)))
 	select_difficulty(s.get("difficulty", "normal"))
 	_refresh_keys()

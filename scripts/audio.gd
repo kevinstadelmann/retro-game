@@ -33,6 +33,22 @@ func _ready() -> void:
 		"horn": _make([["saw", 1.2, 0.35, 110, 1.02]]),
 		"fire": _make([["saw", 0.25, 0.3, 220, 0.4]]),
 		"heal": _make([["tri", 0.12, 0.35, 660, 1.5], ["tri", 0.15, 0.3, 990]]),
+		# each unit sounds like itself: layered voices [wave, seconds, volume, freq, slide, delay, cutoff]
+		"clang": _layers([["square", 0.18, 0.18, 1320, 0.97], ["tri", 0.25, 0.22, 1980, 0.99], ["noise", 0.05, 0.3, 0, 1.0, 0.0, 0.5]]),
+		"hammer": _layers([["tri", 0.22, 0.45, 110, 0.6], ["noise", 0.12, 0.35, 0, 1.0, 0.0, 0.12], ["square", 0.1, 0.08, 660, 0.9]]),
+		"bow": _layers([["tri", 0.16, 0.4, 520, 0.55], ["noise", 0.14, 0.18, 0, 1.0, 0.02, 0.35]]),
+		"fireball": _layers([["noise", 0.4, 0.35, 0, 1.0, 0.0, 0.08], ["saw", 0.3, 0.12, 180, 0.5], ["noise", 0.1, 0.15, 0, 1.0, 0.0, 0.6]]),
+		"growl": _layers([["saw", 0.22, 0.22, 95, 0.75], ["saw", 0.22, 0.14, 101, 0.7], ["noise", 0.18, 0.12, 0, 1.0, 0.0, 0.06]]),
+		"chitter": _layers([["square", 0.04, 0.12, 1700, 1.2], ["square", 0.04, 0.12, 1500, 1.2, 0.06], ["square", 0.04, 0.1, 1800, 1.1, 0.12]]),
+		"smash": _layers([["saw", 0.4, 0.35, 62, 0.6], ["noise", 0.3, 0.45, 0, 1.0, 0.0, 0.05], ["tri", 0.3, 0.3, 48, 0.8]]),
+		"squelch": _layers([["noise", 0.18, 0.3, 0, 1.0, 0.0, 0.04], ["saw", 0.15, 0.12, 160, 0.4]]),
+		# order barks: a short motif per troop type when you command them
+		"bark_swordsman": _layers([["square", 0.09, 0.09, 392, 1.0], ["square", 0.14, 0.09, 523, 1.0, 0.09]]),
+		"bark_archer": _layers([["tri", 0.08, 0.25, 784, 1.0], ["tri", 0.16, 0.22, 988, 1.02, 0.08]]),
+		"bark_paladin": _layers([["saw", 0.18, 0.1, 196, 1.0], ["saw", 0.24, 0.1, 262, 1.0, 0.16], ["tri", 0.4, 0.15, 131, 1.0]]),
+		"bark_mage": _layers([["tri", 0.25, 0.18, 880, 1.5], ["tri", 0.25, 0.14, 1320, 1.5, 0.05], ["noise", 0.2, 0.05, 0, 1.0, 0.0, 0.7]]),
+		"bark_cleric": _layers([["tri", 0.3, 0.22, 1047, 1.0], ["tri", 0.35, 0.16, 1568, 1.0, 0.1]]),
+		"bark_warden": _layers([["saw", 0.35, 0.14, 98, 1.0], ["saw", 0.35, 0.1, 147, 1.0], ["tri", 0.5, 0.2, 196, 1.0, 0.15]]),
 	}
 	for i in 8:
 		var p := AudioStreamPlayer.new()
@@ -92,6 +108,47 @@ func _make(parts: Array) -> AudioStreamWAV:
 	s.mix_rate = int(RATE)
 	s.data = data
 	return s
+
+
+## Layered voices mixed together (unlike _make, which plays its parts one after another).
+## A voice: [wave, seconds, volume, freq, slide, delay, cutoff]; cutoff (0..1) smooths noise
+## into a rumble (low) or a hiss (high).
+func _layers(voices: Array) -> AudioStreamWAV:
+	var total := 0
+	for v in voices:
+		total = maxi(total, int((v[1] + (v[5] if v.size() > 5 else 0.0)) * RATE))
+	var buf := PackedFloat32Array()
+	buf.resize(total)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = voices.size() * 7919 + total
+	for v in voices:
+		var n := int(v[1] * RATE)
+		var start := int((v[5] if v.size() > 5 else 0.0) * RATE)
+		var slide: float = v[4] if v.size() > 4 else 1.0
+		var cut: float = v[6] if v.size() > 6 else 1.0
+		var ph := 0.0
+		var lp := 0.0
+		for i in n:
+			var f: float = v[3] * (1.0 + (slide - 1.0) * i / n)
+			ph = fmod(ph + f / RATE, 1.0)
+			var x := 0.0
+			match v[0]:
+				"square": x = 1.0 if ph < 0.5 else -1.0
+				"saw": x = ph * 2.0 - 1.0
+				"tri": x = 4.0 * absf(ph - 0.5) - 1.0
+				"noise": x = rng.randf() * 2.0 - 1.0
+			lp += (x - lp) * cut
+			var env := minf(1.0, i / (RATE * 0.004)) * pow(0.001, float(i) / n)   # tiny attack, exponential decay
+			buf[start + i] += lp * v[2] * env
+	var data := PackedByteArray()
+	data.resize(total)
+	for i in total:
+		data[i] = int(clampf(buf[i], -1, 1) * 127) & 0xFF
+	var st := AudioStreamWAV.new()
+	st.format = AudioStreamWAV.FORMAT_8_BITS
+	st.mix_rate = int(RATE)
+	st.data = data
+	return st
 
 
 func _process(_dt: float) -> void:

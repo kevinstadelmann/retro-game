@@ -57,6 +57,7 @@ class Unit:
 	var rank := 0
 	var brood := 0        # nests: defenders spawned so far
 	var last_hp := 0.0    # nests: hp at the last check, to notice attacks
+	var prev := Vector2.ZERO   # position one sim step ago (for smooth drawing)
 	var waypoints := PackedVector2Array()   # queued moves after order_pos (Ctrl/Shift+right-click)
 
 
@@ -91,7 +92,8 @@ var res := {}
 var units: Array[Unit] = []
 ## Sleeping Gloam far from your people are parked here, out of every per-tick loop,
 ## and moved back into `units` as soon as their patch of map wakes up.
-var sleepers: Array[Unit] = []
+var sleep_cells: Array = []   # one Array of sleeping Gloam per activity cell
+var sleeper_count := 0
 var buildings: Array[Building] = []
 var shots: Array[Dictionary] = []
 var bursts: Array[Dictionary] = []
@@ -162,7 +164,7 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal") -> void:
 	objective = 0; trained = 0
 	hero = null; hero_lvl = 1; hero_xp = 0; hero_dead_t = 0.0; burst_cd = 0.0; rally_cd = 0.0
 	trained_types.clear(); built_types.clear(); units_lost = 0; best_streak = 0; max_pop = 0
-	units.clear(); sleepers.clear(); buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
+	units.clear(); sleep_cells.clear(); sleeper_count = 0; buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
 	age = 1; techs.clear()
 	nests.clear(); nests_razed = 0
 	kills = 0; cottages_lost = 0; _streak = 0; _streak_t = 0.0
@@ -334,6 +336,7 @@ func spawn_unit(type: String, p: Vector2) -> Unit:
 	u.d = Defs.UNITS[type]
 	u.team = u.d.team
 	u.pos = p
+	u.prev = p
 	u.hp = u.d.hp; u.max_hp = u.d.hp
 	if u.team == GLOAM:
 		u.hp *= diff.gloam_hp; u.max_hp = u.hp
@@ -569,11 +572,26 @@ func train(b: Building, type: String) -> bool:
 	if why != "":
 		message.emit(why, AMBER); sound.emit("no")
 		return false
-	if b.queue.size() >= 5:
+	if b.queue.size() >= Defs.QUEUE_MAX:
+		message.emit("The queue is full (%d)." % Defs.QUEUE_MAX, AMBER); sound.emit("no")
 		return false
 	for k in Defs.UNITS[type].cost:
 		res[k] -= Defs.UNITS[type].cost[k]
 	b.queue.append(type)
+	sound.emit("click")
+	return true
+
+
+## Cancel a queued troop (the first one is the one in training) for a full refund.
+func cancel_train(b: Building, idx: int) -> bool:
+	if b == null or not b.alive or idx < 0 or idx >= b.queue.size():
+		return false
+	var t: String = b.queue[idx]
+	for k in Defs.UNITS[t].cost:
+		res[k] += Defs.UNITS[t].cost[k]
+	b.queue.remove_at(idx)
+	if idx == 0:
+		b.qt = 0.0
 	sound.emit("click")
 	return true
 
@@ -868,31 +886,49 @@ func _update_active(dt: float) -> void:
 
 
 ## Park sleepers whose patch went quiet and bring back the ones whose patch woke.
+## Sleepers are bucketed by activity cell, so waking a patch only touches that patch.
 func _sort_sleepers() -> void:
-	var keep: Array[Unit] = []
-	var woke := false
-	for u in sleepers:
-		if u.alive and u.state == STATE_IDLE and not _active_at(u.pos):
-			keep.append(u)
-		elif u.alive:
-			units.append(u)
-			woke = true
+	if sleep_cells.size() != AW * AW:
+		sleep_cells.resize(AW * AW)
+		for i in sleep_cells.size():
+			sleep_cells[i] = []
+	for i in active.size():
+		if active[i] == 1 and not sleep_cells[i].is_empty():
+			for u in sleep_cells[i]:
+				if u.alive:
+					units.append(u)
+			sleeper_count -= sleep_cells[i].size()
+			sleep_cells[i] = []
 	var stay: Array[Unit] = []
 	var parked := false
 	for u in units:
 		if u.team == GLOAM and u.state == STATE_IDLE and u.alive and not _active_at(u.pos):
-			keep.append(u)
+			sleep_cells[_cell_of(u.pos)].append(u)
+			sleeper_count += 1
 			parked = true
 		else:
 			stay.append(u)
 	if parked:
 		units = stay
-	sleepers = keep
+
+
+func _cell_of(p: Vector2) -> int:
+	var x := clampi(int(p.x / T) / ACT, 0, AW - 1)
+	var y := clampi(int(p.y / T) / ACT, 0, AW - 1)
+	return y * AW + x
+
+
+## Every sleeping Gloam (for tests and tools; the game never needs the full list).
+func sleeping() -> Array:
+	var out := []
+	for c in sleep_cells:
+		out.append_array(c)
+	return out
 
 
 ## Every Gloam on the map, awake or asleep.
 func gloam_total() -> int:
-	var n := sleepers.size()
+	var n := sleeper_count
 	for u in units:
 		if u.team == GLOAM:
 			n += 1
@@ -1004,6 +1040,8 @@ func damage(t, amt: float, src = null) -> void:
 				_raze_nest(t)
 			else:
 				_on_kill()
+				if rng.randf() < 0.35:
+					_sfx("squelch")
 				if src is Unit and src.alive and src.team == PLAYER:
 					_credit(src)
 		if t == hero:
@@ -1182,7 +1220,10 @@ func shoot(from: Vector2, to, dmg: float, col: Color, splash := 0.0, src = null)
 	shots.append({"from": from + Vector2(0, -6), "to_pos": tp + Vector2(0, -4), "t": 0.0,
 		"dur": maxf(0.08, from.distance_to(tp) / (220.0 if splash > 0 else 420.0)),
 		"col": col, "target": to, "dmg": dmg, "splash": splash, "src": src})
-	_sfx("fire" if splash > 0 else "shot")
+	var nm := "fire" if splash > 0 else "shot"
+	if src is Unit:
+		nm = src.d.get("sfx", nm)
+	_sfx(nm)
 	wake_gloam(from, (12.0 if splash > 0 else 9.0) * T)   # fire magic is the loudest thing on the field
 
 
@@ -1225,6 +1266,8 @@ func update(dt: float) -> void:
 		return
 	game_time += dt
 	sfx_budget = 0
+	for u in units:
+		u.prev = u.pos
 	_update_hero(dt)
 	if _streak_t > 0.0:
 		_streak_t -= dt
@@ -1458,7 +1501,7 @@ func _update_player(u: Unit, dt: float) -> void:
 				if d.get("melee", false):
 					damage(u.target, dmg_of(u), u)
 					burst(u.target.pos + Vector2(0, -5), Color.WHITE, 3)
-					_sfx("slash")
+					_sfx(d.get("sfx", "slash"))
 					wake_gloam(u.pos)
 				else:
 					var splash := splash_of(u)
@@ -1511,7 +1554,7 @@ func _update_gloam(u: Unit, dt: float) -> void:
 			if u.cd <= 0:
 				u.cd = d.rate
 				damage(u.target, d.dmg * diff.gloam_dmg)
-				_sfx("bite")
+				_sfx(d.get("sfx", "bite"))
 			return
 		var r := chase(u, u.target.pos, spd, dt)
 		if r.blocker != null:
@@ -1572,11 +1615,14 @@ func _separate() -> void:
 				if a_idle and b.team == GLOAM and b.state == STATE_IDLE:
 					continue  # sleeping packs don't need to jostle
 				var dv := b.pos - a.pos
-				var dd := dv.length()
+				var mn: float = a.d.r + b.d.r - 2
+				var dd2 := dv.length_squared()
+				if dd2 >= mn * mn:
+					continue   # not touching (cheap check first: most pairs end here)
+				var dd := sqrt(dd2)
 				if dd < 0.1:
 					dv = Vector2(rng.randf() - 0.5, rng.randf() - 0.5)
 					dd = dv.length()
-				var mn: float = a.d.r + b.d.r - 2
 				if dd < mn:
 					var push := dv / dd * (mn - dd) / 2.0
 					if a.state == STATE_NEST and a.team == GLOAM:

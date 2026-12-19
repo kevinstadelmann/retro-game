@@ -53,7 +53,8 @@ func _draw() -> void:
 				continue
 			var big: bool = u.type == "brute" or u.type == "nest"
 			var h: float = 2.0 if u.type == "nest" else (1.4 if big else 1.0)
-			var sp = _screen(Vector3(u.pos.x / T, h, u.pos.y / T))
+			var ip: Vector2 = u.prev.lerp(u.pos, main.sim_alpha)
+			var sp = _screen(Vector3(ip.x / T, h, ip.y / T))
 			if sp != null:
 				if u.hp < u.max_hp or sel:
 					_bar(sp, 16 if not big else (56 if u.type == "nest" else 30), u.hp / u.max_hp, u.team != Defs.Team.PLAYER)
@@ -97,7 +98,7 @@ func _draw_orders() -> void:
 	for s in main.selected:
 		if s is Sim.Unit and s.alive and s.has_order:
 			var col: Color = Color(1.0, 0.42, 0.35, 0.55) if s.amove else Color(0.45, 0.95, 0.4, 0.5)
-			var pts := [s.pos, s.order_pos]
+			var pts := [s.prev.lerp(s.pos, main.sim_alpha), s.order_pos]
 			for w in s.waypoints:
 				pts.append(w)
 			for i in pts.size() - 1:
@@ -112,8 +113,6 @@ func _draw_orders() -> void:
 				_flag(s.rally, Color("#ffd36b"))
 			elif s.d.has("trains"):
 				_hint(s.pos, "Right-click to set a rally point")
-			if s.d.has("gather"):
-				_claimed(s)
 	for k in marks:
 		var m: Array = marks[k]
 		if m[2]:
@@ -157,17 +156,6 @@ func _hint(p: Vector2, text: String) -> void:
 	var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 	draw_rect(Rect2(sp - Vector2(sz.x / 2 + 6, 16), Vector2(sz.x + 12, 21)), Color(0.06, 0.05, 0.04, 0.7))
 	draw_string(font, sp - Vector2(sz.x / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#e6d6b4"))
-
-
-func _claimed(b) -> void:
-	var r := 6
-	for y in range(b.ty - r, b.ty + b.d.h + r):
-		for x in range(b.tx - r, b.tx + b.d.w + r):
-			if not sim.map.in_map(x, y) or sim.map.claim[y * Defs.MW + x] != b.id:
-				continue
-			var sp = _screen(Vector3(x + 0.5, 0.08, y + 0.5))
-			if sp != null:
-				draw_circle(sp, 3.0, Color(1.0, 0.83, 0.42, 0.75))
 
 
 func _height(type: String) -> float:

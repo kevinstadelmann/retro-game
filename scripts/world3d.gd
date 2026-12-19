@@ -34,10 +34,14 @@ var mini_base: Image
 var bnodes := {}      # building id -> Node3D
 var blights := {}     # building id -> [OmniLight3D, base energy]
 var walls_dirty := true
-var unodes := {}      # player unit id -> MeshInstance3D
-var facing := {}      # unit id -> [last pos, yaw]
+var facing := {}      # unit id -> [last drawn pos, yaw, stride phase, swing]
+var _prune_t := 5.0
 var nest_nodes := {}  # nest id -> MeshInstance3D
 var gloam_mm := {}    # gloam type -> MultiMeshInstance3D
+var troop_mm := {}
+const ANIM_STYLE := {"swordsman": 1, "paladin": 1, "warden": 1, "archer": 2, "mage": 3, "cleric": 3, "husk": 4, "skitter": 4, "brute": 4}
+const STRIDE := 0.5          # world units per full walk cycle for a man-sized unit
+const STRIDE_SCALE := {"skitter": 0.55, "brute": 1.8, "paladin": 1.15, "warden": 1.25}    # player unit type -> MultiMeshInstance3D
 var ring_mm: MultiMeshInstance3D
 var arrow_mm: MultiMeshInstance3D
 var fire_mm: MultiMeshInstance3D
@@ -72,6 +76,17 @@ func _ready() -> void:
 	env.fog_depth_curve = 1.6
 	env.fog_density = 0.25
 	env.fog_sky_affect = 0.0
+	# Forward+ extras (ignored by the OpenGL fallback): soft contact shadows in every corner
+	# and under every unit, and a little light bounced off sunlit ground into the shade
+	env.ssao_enabled = true
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 1.6
+	env.ssao_power = 1.4
+	env.ssao_detail = 0.6
+	env.ssao_light_affect = 0.15
+	env.ssil_enabled = true
+	env.ssil_radius = 3.0
+	env.ssil_intensity = 0.6
 	we.environment = env
 	add_child(we)
 
@@ -121,8 +136,11 @@ func _ready() -> void:
 	bmat.vertex_color_use_as_albedo = true
 	burst_mm = _make_mm(bm, bmat, true)
 	for t in ["husk", "skitter", "brute"]:
-		gloam_mm[t] = _make_mm(models.get_baked(t).mesh, null, false)
+		gloam_mm[t] = _make_mm(models.get_baked(t).mesh, null, false, true)
 		gloam_mm[t].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for t in ["swordsman", "archer", "paladin", "mage", "cleric", "warden"]:
+		troop_mm[t] = _make_mm(models.get_baked(t).mesh, null, false, true)
+		troop_mm[t].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 	ghost_mat.shader = GHOST
 	ghost.material_override = ghost_mat
@@ -133,10 +151,11 @@ func _ready() -> void:
 	RenderingServer.global_shader_parameter_set("fog_world", Vector2(MW, MH))
 
 
-func _make_mm(mesh: Mesh, m: Material, colors: bool) -> MultiMeshInstance3D:
+func _make_mm(mesh: Mesh, m: Material, colors: bool, custom := false) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = colors
+	mm.use_custom_data = custom   # walk cycle: stride phase and swing
 	mm.mesh = mesh
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
@@ -211,6 +230,12 @@ const GROUND_DEFAULTS := {
 }
 
 
+## Ambient occlusion and bounced light: the prettiest and the most expensive effects.
+func set_hq_light(on: bool) -> void:
+	env.ssao_enabled = on
+	env.ssil_enabled = on
+
+
 func apply_look(world_id: String) -> void:
 	look = LOOKS.get(world_id, LOOKS.vale)
 	for k in GROUND_DEFAULTS:
@@ -259,9 +284,6 @@ func build_map() -> void:
 		bnodes[id].queue_free()
 	bnodes.clear()
 	blights.clear()
-	for id in unodes:
-		unodes[id].queue_free()
-	unodes.clear()
 	for id in nest_nodes:
 		nest_nodes[id].queue_free()
 	nest_nodes.clear()
@@ -544,28 +566,63 @@ func _build_wall(b: Sim.Building) -> void:
 			n.add_child(mi)
 
 
-func _face(u: Sim.Unit, dt_hint: float) -> Array:
-	var f: Array = facing.get(u.id, [u.pos, 0.0])
+func _face(u: Sim.Unit, dt_hint: float, ip: Vector2) -> Array:
+	var f: Array = facing.get(u.id, [ip, 0.0, 0.0, 0.0])
 	var yaw: float = f[1]
-	var moved: Vector2 = u.pos - f[0]
+	var moved: Vector2 = ip - f[0]
 	var want := yaw
 	if u.target != null and u.target.alive and u.pos.distance_to(u.target.pos) < 40:
 		var d: Vector2 = u.target.pos - u.pos
 		want = atan2(d.x, d.y)
-	elif moved.length() > 0.05:
+	elif moved.length() > 0.02:
 		want = atan2(moved.x, moved.y)
 	yaw = lerp_angle(yaw, want, clampf(dt_hint * 12.0, 0.0, 1.0))
-	var walking := moved.length() > 0.05
-	facing[u.id] = [u.pos, yaw]
-	return [yaw, walking]
+	var step := moved.length()
+	var walking := step > 0.02
+	# stride: one full step cycle per STRIDE world units, scaled with the body
+	var stride: float = STRIDE * STRIDE_SCALE.get(u.type, 1.0)
+	var phase: float = fmod(f[2] + step * K * TAU / stride, TAU * 8.0)
+	var amp: float = move_toward(f[3], 0.6 if walking else 0.0, dt_hint * 5.0)
+	if not walking and amp > 0.0:
+		phase = move_toward(phase, round(phase / PI) * PI, dt_hint * 6.0)   # settle the feet together
+	facing[u.id] = [ip, yaw, phase, amp, f[4] if f.size() > 4 else 0.0]
+	return [yaw, walking, phase, amp]
 
 
+## Per-unit animation data for the shader: stride phase, swing, strike, style + engagement.
+func _walk_of(u: Sim.Unit) -> Color:
+	var f: Array = facing.get(u.id, [Vector2.ZERO, 0.0, 0.0, 0.0])
+	var style: int = ANIM_STYLE.get(u.type, 0)
+	var engaged := false
+	if u.target != null and u.target.alive and style > 0:
+		var reach: float = u.d.range + u.target.d.get("r", 8.0) + 6.0 if u.target is Sim.Unit else u.d.range + 24.0
+		engaged = u.pos.distance_to(u.target.pos) <= reach
+	var aim: float = move_toward(f[4] if f.size() > 4 else 0.0, 1.0 if engaged else 0.0, get_process_delta_time() * 6.0)
+	f.resize(5)
+	f[4] = aim
+	facing[u.id] = f
+	var r := 0.0
+	if engaged:
+		var rate: float = u.d.rate
+		var since: float = rate - u.cd          # seconds since the last blow
+		match style:
+			1, 4:   # wind up just before the blow, strike through right after it
+				r = maxf(clampf(1.0 - u.cd / 0.3, 0.0, 1.0), clampf(1.0 - since / 0.16, 0.0, 1.0))
+			2:      # draw over the last 0.7 s, loose on the shot
+				r = clampf(1.0 - u.cd / 0.7, 0.0, 1.0) if since > 0.08 else 0.0
+			3:
+				r = maxf(clampf(1.0 - u.cd / 0.35, 0.0, 1.0), clampf(1.0 - since / 0.3, 0.0, 1.0))
+	return Color(f[2], f[3], r, style + aim * 0.98)
+
+
+## Where to draw a unit this frame: between its last two sim steps (the sim ticks at a
+## fixed rate, the screen as fast as it can), so motion stays smooth at any frame rate.
 func _unit_xform(u: Sim.Unit, dt: float) -> Transform3D:
-	var fw := _face(u, dt)
+	var ip: Vector2 = u.prev.lerp(u.pos, main.sim_alpha)
+	var fw := _face(u, dt, ip)
 	var yaw: float = fw[0]
-	var p := w(u.pos)
-	if fw[1]:
-		p.y = absf(sin(u.anim * 1.0 + u.id)) * 0.05
+	var p := w(ip)
+	p.y = absf(sin(fw[2])) * 0.04 * fw[3]   # a small bob on every step
 	if u.target != null and u.target.alive and u.cd > u.d.rate - 0.18:
 		var d: Vector2 = (u.target.pos - u.pos).normalized()
 		p += Vector3(d.x, 0, d.y) * 0.12   # strike!
@@ -608,41 +665,50 @@ func _sync_nests() -> void:
 
 func _sync_units() -> void:
 	var dt := get_process_delta_time()
-	var alive := {}
+	var lists := {}
+	for t in troop_mm:
+		lists[t] = [[], []]
 	for u in sim.units:
-		if u.team != TEAM_PLAYER:
+		if u.team != TEAM_PLAYER or not lists.has(u.type):
 			continue
-		alive[u.id] = true
-		var mi: MeshInstance3D = unodes.get(u.id)
-		if mi == null:
-			mi = MeshInstance3D.new()
-			mi.mesh = models.get_baked(u.type).mesh
-			unit_root.add_child(mi)
-			unodes[u.id] = mi
-		mi.transform = _unit_xform(u, dt)
-	for id in unodes.keys():
-		if not alive.has(id):
-			unodes[id].queue_free()
-			unodes.erase(id)
-			facing.erase(id)
+		var l: Array = lists[u.type]
+		l[0].append(_unit_xform(u, dt))
+		l[1].append(_walk_of(u))
+	_fill_walkers(troop_mm, lists)
+	_prune_t -= dt
+	if _prune_t <= 0.0:   # forget the walk state of the dead now and then
+		_prune_t = 5.0
+		var keep := {}
+		for u in sim.units:
+			if u.alive and facing.has(u.id):
+				keep[u.id] = facing[u.id]
+		facing = keep
 
 
 ## The Gloam are drawn with one MultiMesh per kind, only where your people can see them.
 func _sync_gloam() -> void:
 	var dt := get_process_delta_time()
-	var lists := {"husk": [], "skitter": [], "brute": []}
+	var lists := {"husk": [[], []], "skitter": [[], []], "brute": [[], []]}
 	var view: Rect2 = main.view_rect_px().grow(48)
 	for u in sim.units_in_rect(view):
 		if u.team != TEAM_GLOAM or not u.alive or u.state == Sim.STATE_NEST or not sim.visible_at(u.pos):
 			continue
-		lists[u.type].append(_unit_xform(u, dt))
+		var l: Array = lists[u.type]
+		l[0].append(_unit_xform(u, dt))
+		l[1].append(_walk_of(u))
+	_fill_walkers(gloam_mm, lists)
+
+
+func _fill_walkers(mms: Dictionary, lists: Dictionary) -> void:
 	for t in lists:
-		var xs: Array = lists[t]
-		var mm: MultiMesh = gloam_mm[t].multimesh
+		var xs: Array = lists[t][0]
+		var ws: Array = lists[t][1]
+		var mm: MultiMesh = mms[t].multimesh
 		if mm.instance_count < xs.size():
 			mm.instance_count = maxi(64, xs.size() * 2)
 		for i in xs.size():
 			mm.set_instance_transform(i, xs[i])
+			mm.set_instance_custom_data(i, ws[i])
 		mm.visible_instance_count = xs.size()
 
 

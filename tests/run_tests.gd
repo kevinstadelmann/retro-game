@@ -31,6 +31,7 @@ func _init() -> void:
 	test_siege_and_sleepers()
 	test_repair()
 	test_waypoints()
+	test_train_queue()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -132,25 +133,25 @@ func test_siege_and_sleepers() -> void:
 	var sim := Sim.new()
 	sim.new_game(42)
 	var near := 0
-	for u in sim.units + sim.sleepers:
+	for u in sim.units + sim.sleeping():
 		if u.team == Defs.Team.GLOAM and u.pos.distance_to(sim.hearth.pos) < Defs.SIEGE_MAX * Defs.T:
 			near += 1
 	check(near > 6000, "the siege ring is crawling with Gloam (%d within %d tiles)" % [near, int(Defs.SIEGE_MAX)])
 	var close := 0
-	for u in sim.units + sim.sleepers:
+	for u in sim.units + sim.sleeping():
 		if u.team == Defs.Team.GLOAM and u.pos.distance_to(sim.hearth.pos) < 20 * Defs.T:
 			close += 1
 	check(close == 0, "the clearing itself starts empty")
-	check(sim.sleepers.size() > sim.units.size(), "far sleepers are parked out of the tick loop (%d parked, %d active)" % [sim.sleepers.size(), sim.units.size()])
+	check(sim.sleeper_count > sim.units.size(), "far sleepers are parked out of the tick loop (%d parked, %d active)" % [sim.sleeper_count, sim.units.size()])
 	var army := sim.units.filter(func(u): return u.team == Defs.Team.PLAYER and not u.d.get("hero", false))
 	check(army.size() == 4, "you start with only two swordsmen and two archers")
 	# walk a soldier out into the ring: the sleepers there wake up and join the tick loop
 	var s: Sim.Unit = army[0]
-	var far: Sim.Unit = sim.sleepers[0]
+	var far: Sim.Unit = sim.sleeping()[0]
 	s.pos = far.pos + Vector2(20, 0)
 	sim.active_timer = 0.0
 	sim.update(1.0 / 30.0)
-	check(sim.units.has(far) and not sim.sleepers.has(far), "sleepers near your troops wake into the tick loop")
+	check(sim.units.has(far) and not sim.sleeping().has(far), "sleepers near your troops wake into the tick loop")
 	var t0 := Time.get_ticks_msec()
 	for i in 90:
 		sim.update(1.0 / 30.0)
@@ -190,6 +191,24 @@ func test_repair() -> void:
 	b.hit = 0.0
 	sim._update_repairs(0.5)
 	check(not b.repairing, "repairs stop when you run out")
+
+
+func test_train_queue() -> void:
+	var sim := Sim.new()
+	sim.new_game(9)
+	var c := sim.map.center
+	var p := _find_spot(sim, "barracks", c, 10)
+	sim.res.gold = 999; sim.res.wood = 999; sim.res.stone = 999
+	var b := sim.place_building("barracks", p.x, p.y)
+	var gold0: int = sim.res.gold
+	for i in Defs.QUEUE_MAX + 1:
+		sim.train(b, "archer")
+	check(b.queue.size() == Defs.QUEUE_MAX, "the queue holds %d" % Defs.QUEUE_MAX)
+	b.qt = 5.0
+	check(sim.cancel_train(b, 0) and b.qt == 0.0, "cancelling the troop in training resets its progress")
+	sim.cancel_train(b, 1)
+	check(b.queue.size() == Defs.QUEUE_MAX - 2, "cancel removes the slot")
+	check(sim.res.gold == gold0 - Defs.UNITS.archer.cost.gold * (Defs.QUEUE_MAX - 2), "cancelled troops are fully refunded")
 
 
 func test_waypoints() -> void:
@@ -447,7 +466,7 @@ func test_combat() -> void:
 	sim.res.mana = 500
 	# clear wild Gloam so only our test pack fights
 	sim.units = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER)
-	sim.sleepers.clear()
+	sim.sleep_cells.clear(); sim.sleeper_count = 0
 	for t in ["mage", "mage", "paladin", "swordsman", "archer", "cleric"]:
 		sim.spawn_unit(t, Vector2((c.x + randi_range(-2, 2)) * Defs.T, (c.y + 5) * Defs.T))
 	for k in 30:
@@ -467,7 +486,7 @@ func test_orders_in_combat() -> void:
 	sim.new_game(5)
 	var c := sim.map.center
 	sim.units = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER)
-	sim.sleepers.clear()
+	sim.sleep_cells.clear(); sim.sleeper_count = 0
 	var army := sim.units.duplicate()
 	for k in 20:
 		var e := sim.spawn_unit("brute" if k == 0 else "husk", Vector2((c.x + k % 5 - 2) * Defs.T, (c.y + 6 + k / 5) * Defs.T))

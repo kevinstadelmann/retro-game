@@ -110,28 +110,28 @@ const BUILD_ORDER := ["cottage", "farm", "fisher", "woodcut", "quarry", "lantern
 
 const UNITS := {
 	# the hero: one per game, levels up from kills nearby, revives at the Hearth when slain
-	"warden": {"age": 1, "name": "Ember Warden", "team": Team.PLAYER, "hp": 520, "speed": 44, "range": 15, "acq": 5 * T, "melee": true,
+	"warden": {"sfx": "clang", "age": 1, "name": "Ember Warden", "team": Team.PLAYER, "hp": 520, "speed": 44, "range": 15, "acq": 5 * T, "melee": true,
 		"dmg": 26, "rate": 0.9, "armor": 0.3, "regen": 3.0, "food": 0, "vision": 8, "r": 7, "hero": true, "cost": {},
 		"desc": "Your hero. Gains levels from nearby kills. Emberburst (E) scorches the Gloam around him; Rallying Cry (C, level 3) heals and spurs nearby troops."},
-	"swordsman": {"age": 1, "name": "Swordsman", "team": Team.PLAYER, "hp": 128, "speed": 46, "range": 13, "acq": 4 * T, "melee": true,
+	"swordsman": {"sfx": "clang", "age": 1, "name": "Swordsman", "team": Team.PLAYER, "hp": 128, "speed": 46, "range": 13, "acq": 4 * T, "melee": true,
 		"dmg": 10, "rate": 0.8, "cost": {"gold": 25, "wood": 5}, "food": 1, "vision": 6, "r": 5,
 		"desc": "Sturdy melee fighter."},
-	"paladin": {"age": 2, "name": "Paladin", "team": Team.PLAYER, "hp": 345, "speed": 40, "range": 14, "acq": 4 * T, "melee": true,
+	"paladin": {"sfx": "hammer", "age": 2, "name": "Paladin", "team": Team.PLAYER, "hp": 345, "speed": 40, "range": 14, "acq": 4 * T, "melee": true,
 		"dmg": 12, "rate": 1.0, "armor": 0.5, "regen": 4.0, "taunt": 3.5 * T,
 		"cost": {"gold": 90, "stone": 15}, "food": 2, "vision": 6, "r": 6,
 		"desc": "Tank. Takes half damage, regenerates, and draws nearby Gloam onto himself."},
-	"archer": {"age": 1, "name": "Archer", "team": Team.PLAYER, "hp": 52, "speed": 42, "range": 6 * T, "dmg": 14, "rate": 1.0,
+	"archer": {"sfx": "bow", "age": 1, "name": "Archer", "team": Team.PLAYER, "hp": 52, "speed": 42, "range": 6 * T, "dmg": 14, "rate": 1.0,
 		"cost": {"gold": 35, "wood": 10}, "food": 1, "vision": 8, "r": 5, "desc": "Long-range single-target damage."},
-	"mage": {"age": 3, "name": "Mage", "team": Team.PLAYER, "hp": 45, "speed": 36, "range": 5 * T, "dmg": 16, "splash": 1.6 * T, "rate": 2.2,
+	"mage": {"sfx": "fireball", "age": 3, "name": "Mage", "team": Team.PLAYER, "hp": 45, "speed": 36, "range": 5 * T, "dmg": 16, "splash": 1.6 * T, "rate": 2.2,
 		"cost": {"gold": 60, "mana": 30}, "food": 1, "vision": 7, "r": 5, "desc": "Fireballs that hit everything in an area."},
 	"cleric": {"age": 3, "name": "Cleric", "team": Team.PLAYER, "hp": 56, "speed": 40, "range": 4.5 * T, "dmg": 0, "heal": 18, "heal_cost": 2,
 		"rate": 1.3, "cost": {"gold": 50, "mana": 25}, "food": 1, "vision": 6, "r": 5,
 		"desc": "Heals the most wounded ally nearby. Each heal costs 2 mana."},
-	"husk": {"name": "Husk", "team": Team.GLOAM, "hp": 72, "speed": 21, "range": 11, "dmg": 14, "rate": 1.0, "r": 5, "aggro": 5 * T},
-	"skitter": {"name": "Skitter", "team": Team.GLOAM, "hp": 38, "speed": 60, "range": 10, "dmg": 8, "rate": 0.55, "r": 4, "aggro": 7 * T},
+	"husk": {"sfx": "growl", "name": "Husk", "team": Team.GLOAM, "hp": 72, "speed": 21, "range": 11, "dmg": 14, "rate": 1.0, "r": 5, "aggro": 5 * T},
+	"skitter": {"sfx": "chitter", "name": "Skitter", "team": Team.GLOAM, "hp": 38, "speed": 60, "range": 10, "dmg": 8, "rate": 0.55, "r": 4, "aggro": 7 * T},
 	# a Gloam nest: stationary, spits out defenders while it is under attack, pays out when razed
 	"nest": {"name": "Gloam Nest", "team": Team.GLOAM, "hp": 1500, "speed": 0, "range": 0, "dmg": 0, "rate": 3.0, "r": 18, "aggro": 0, "nest": true},
-	"brute": {"name": "Brute", "team": Team.GLOAM, "hp": 600, "speed": 15, "range": 15, "dmg": 70, "rate": 1.7, "r": 8, "aggro": 5 * T},
+	"brute": {"sfx": "smash", "name": "Brute", "team": Team.GLOAM, "hp": 600, "speed": 15, "range": 15, "dmg": 70, "rate": 1.7, "r": 8, "aggro": 5 * T},
 }
 
 ## Worlds: map generation thresholds (higher = rarer) and the look of each place.
@@ -196,6 +196,7 @@ const WAVES := [
 ]
 
 const START_ARMY := [["warden", 0.5, 2], ["swordsman", -2, 3], ["swordsman", 3, 3], ["archer", -2, -2], ["archer", 3, -2]]
+const QUEUE_MAX := 5
 # repairs: a full repair costs this share of the building's price and takes this many seconds
 const REPAIR_COST := 0.4
 const REPAIR_TIME := 20.0

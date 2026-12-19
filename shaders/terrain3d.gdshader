@@ -65,12 +65,15 @@ void fragment() {
 	// micro detail: grass blades in meadows, grit and small stones in soil
 	vec2 rt = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * tile;
 	float blades = noise(rt * 9.0) * 0.6 + noise(rt * 17.0 + 5.0) * 0.4;
-	float grit = noise(tile * 14.0);
-	float stones = smoothstep(0.78, 0.86, noise(tile * 7.0 + 31.0));
+	// fine detail fades out once it gets smaller than a pixel or two, so it never sparkles
+	float pxs = length(fwidth(tile));
+	float fine_fade = 1.0 - smoothstep(0.03, 0.09, pxs);
+	float grit = mix(0.5, noise(tile * 14.0), fine_fade);
+	float stones = smoothstep(0.8, 0.9, noise(tile * 7.0 + 31.0)) * (1.0 - smoothstep(0.05, 0.14, pxs));
 	vec3 meadow = mix(meadow_a, meadow_b, n) * (0.88 + fine * 0.22 + (blades - 0.5) * 0.14);
 	meadow = mix(meadow, meadow * vec3(1.15, 1.1, 0.75), smoothstep(0.55, 0.8, fbm(tile * 0.25 + 9.0)) * 0.5);   // sun-dried patches
 	vec3 bare = mix(bare_a, bare_b, n) * (0.84 + fine * 0.22 + grit * 0.12);
-	bare = mix(bare, bare * 1.2, stones * 0.35);
+	bare = mix(bare, bare * vec3(0.86, 0.85, 0.84), stones * 0.4);   // small embedded stones, a touch darker than the soil
 	bare = mix(bare, bare_c, smoothstep(0.45, 0.75, fbm(tile * 0.6 + 3.0)) * 0.6);
 	vec3 forest = mix(forest_a, forest_b, n) * (0.85 + fine * 0.3);
 	vec3 rock = mix(rock_a, rock_b, fine) * (0.85 + grit * 0.25);
@@ -107,7 +110,7 @@ void fragment() {
 	col = mix(col, col * 0.45, line * grid_alpha);
 
 	// relief: a bump from the same noise, stronger on rough ground, none on water
-	float hgt = fbm(tile * 1.7) * 0.6 + fine * 0.25 + stones * plain * 0.4;
+	float hgt = fbm(tile * 1.7) * 0.6 + fine * 0.25 + stones * plain * 0.08;
 	hgt *= (1.0 - t.a);
 	vec3 dpdx = dFdx(VERTEX), dpdy = dFdy(VERTEX);
 	float dhx = dFdx(hgt), dhy = dFdy(hgt);

@@ -35,6 +35,8 @@ func _ready() -> void:
 	var out: String = args[args.find("--out") + 1]
 	DirAccess.make_dir_recursive_absolute(out)
 	var kinds := args.slice(args.find("--out") + 2)
+	var bust := kinds.has("--bust")   # icon framing: head and shoulders, no ground disc
+	kinds.erase("--bust")
 	for k in kinds:
 		var holder := Node3D.new()
 		add_child(holder)
@@ -49,7 +51,8 @@ func _ready() -> void:
 		cm.material = gm
 		ground.mesh = cm
 		ground.position.y = -0.02
-		holder.add_child(ground)
+		if not bust:
+			holder.add_child(ground)
 		var mi := MeshInstance3D.new()
 		mi.mesh = bk.mesh
 		holder.add_child(mi)
@@ -60,6 +63,11 @@ func _ready() -> void:
 		var tgt := Vector3(0, aabb.size.y * 0.45, 0)
 		var size := maxf(aabb.size.length(), 0.3)
 		cam.position = tgt + Vector3(0.55, 0.62, 1.0).normalized() * size * 2.4
+		if bust:
+			tgt = Vector3(0, aabb.position.y + aabb.size.y * 0.7, 0)
+			cam.position = tgt + Vector3(0.45, 0.22, 1.0).normalized() * aabb.size.y * 1.55
+			sun.light_energy = 0.85
+			e.ambient_light_energy = 0.45
 		cam.look_at(tgt, Vector3.UP)
 		for f in 5:
 			await RenderingServer.frame_post_draw

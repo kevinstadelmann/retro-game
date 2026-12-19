@@ -46,6 +46,14 @@ func mat(key: String, col: Color, rough := 0.85, emit := Color.BLACK, emit_e := 
 	return m
 
 
+## Marks a part as a limb for the walk cycle (1 left leg, 2 right leg, 3 left arm, 4 right arm),
+## swinging about the given pivot height (in the part's parent space). Children inherit it.
+func limb(part: Node3D, code: int, pivot_y: float) -> Node3D:
+	part.set_meta("limb", code)
+	part.set_meta("pivot", pivot_y)
+	return part
+
+
 func node_at(pos: Vector3, rot_y := 0.0) -> Node3D:
 	var n := Node3D.new()
 	n.position = pos
@@ -106,6 +114,72 @@ func prism_roof(parent: Node3D, w: float, d: float, h: float, pos: Vector3, m: M
 	mi.rotation_degrees.y = rot_y
 	parent.add_child(mi)
 	return mi
+
+
+## Rows of overlapping shingles or thatch bundles laid over a gable roof (same size and place
+## as prism_roof), so roofs read as built from many pieces instead of one smooth slab.
+func shingles(parent: Node3D, w: float, d: float, h: float, pos: Vector3, m: Material, m2: Material, rot_y := 0.0, rows := 6) -> void:
+	var r := Node3D.new()
+	r.position = pos
+	r.rotation_degrees.y = rot_y
+	parent.add_child(r)
+	var half := w / 2.0
+	var slope := sqrt(half * half + h * h)
+	var ang := atan2(h, half)
+	var row_len := slope / rows
+	for side: float in [-1.0, 1.0]:
+		for i in rows:
+			var t := (i + 0.5) / rows       # 0 at the eave, 1 at the ridge
+			var x := side * half * (1.0 - t)
+			var y := -h / 2.0 + h * t + 0.035
+			var b := box(r, Vector3(row_len * 1.35, 0.06, d + 0.12 - (0.04 if i % 2 else 0.0)), Vector3(x, y, 0), m if i % 2 == 0 else m2)
+			b.rotation.z = side * ang
+	# ridge cap
+	box(r, Vector3(0.18, 0.12, d + 0.16), Vector3(0, h / 2.0 + 0.04, 0), m2)
+
+
+## A framed window with a cross mullion, a sill and open shutters. Faces +z in the parent.
+func window(parent: Node3D, pos: Vector3, w := 0.4, h := 0.36, shutters := true) -> void:
+	var frame := mat("timber", Color("#4a3322"))
+	box(parent, Vector3(w, h, 0.05), pos, mat("window", Color("#ffb24a"), 0.5, Color("#ff9a30"), 1.5))
+	box(parent, Vector3(w + 0.1, 0.06, 0.08), pos + Vector3(0, h / 2 + 0.02, 0.02), frame)
+	box(parent, Vector3(w + 0.16, 0.06, 0.14), pos + Vector3(0, -h / 2 - 0.02, 0.04), frame)   # sill
+	box(parent, Vector3(0.05, h, 0.07), pos + Vector3(-w / 2 - 0.02, 0, 0.02), frame)
+	box(parent, Vector3(0.05, h, 0.07), pos + Vector3(w / 2 + 0.02, 0, 0.02), frame)
+	box(parent, Vector3(0.035, h, 0.07), pos + Vector3(0, 0, 0.03), frame)
+	box(parent, Vector3(w, 0.035, 0.07), pos + Vector3(0, 0, 0.03), frame)
+	if shutters:
+		var sh := mat("shutter", Color("#3c5a3a"))
+		box(parent, Vector3(w * 0.5, h + 0.04, 0.04), pos + Vector3(-w * 0.78, 0, 0.06), sh, Vector3(0, -25, 0))
+		box(parent, Vector3(w * 0.5, h + 0.04, 0.04), pos + Vector3(w * 0.78, 0, 0.06), sh, Vector3(0, 25, 0))
+
+
+## A plank door with iron bands, a frame and a stone step. Faces +z.
+func door(parent: Node3D, pos: Vector3, w := 0.5, h := 0.8) -> void:
+	var frame := mat("timber", Color("#4a3322"))
+	var iron := mat("iron", Color("#2e2e30"), 0.4)
+	box(parent, Vector3(w, h, 0.06), pos, mat("door", Color("#3a2618")))
+	for k in 3:
+		box(parent, Vector3(0.025, h - 0.04, 0.07), pos + Vector3(-w / 3 + k * w / 3, 0, 0.005), mat("doorplank", Color("#2e1e12")))
+	for yy in [-h * 0.3, h * 0.3]:
+		box(parent, Vector3(w * 0.9, 0.04, 0.08), pos + Vector3(0, yy, 0.01), iron)
+	box(parent, Vector3(w + 0.14, 0.08, 0.1), pos + Vector3(0, h / 2 + 0.04, 0.01), frame)
+	box(parent, Vector3(0.07, h, 0.1), pos + Vector3(-w / 2 - 0.035, 0, 0.01), frame)
+	box(parent, Vector3(0.07, h, 0.1), pos + Vector3(w / 2 + 0.035, 0, 0.01), frame)
+	box(parent, Vector3(w + 0.3, 0.1, 0.3), Vector3(pos.x, 0.05 if pos.y - h / 2 < 0.5 else pos.y - h / 2 - 0.05, pos.z + 0.15), mat("stone3", Color("#5a564e")))
+
+
+## A wall torch: bracket, stick and a small flame with light.
+func torch(parent: Node3D, pos: Vector3) -> void:
+	box(parent, Vector3(0.05, 0.05, 0.16), pos + Vector3(0, 0, -0.06), mat("iron", Color("#2e2e30"), 0.4))
+	cyl(parent, 0.03, 0.025, 0.3, pos + Vector3(0, 0.1, 0.02), mat("bark", Color("#3d2a1c")), 5).rotation_degrees = Vector3(18, 0, 0)
+	sphere(parent, 0.07, pos + Vector3(0, 0.3, 0.07), mat("flame", Color("#ffcf6a"), 0.3, Color("#ff8a20"), 6.0), Vector3(1, 1.5, 1))
+	var l := OmniLight3D.new()
+	l.light_color = Color("#ffa040")
+	l.light_energy = 0.7
+	l.omni_range = 2.2
+	l.position = pos + Vector3(0, 0.35, 0.2)
+	parent.add_child(l)
 
 
 func rock(pos: Vector3, s: float) -> void:
@@ -190,12 +264,14 @@ func cottage(pos: Vector3, rot: float) -> void:
 		box(n, Vector3(2.3, 0.1, 0.08), Vector3(0, 0.5, z), timber)
 		box(n, Vector3(0.09, 1.25, 0.06), Vector3(-0.55, 1.05, z), timber, Vector3(0, 0, 38))
 	# overhanging layered thatch with ridge
-	prism_roof(n, 2.9, 2.5, 1.6, Vector3(0, 2.42, 0), thatch, 90)
-	prism_roof(n, 2.6, 2.56, 1.15, Vector3(0, 2.6, 0), thatch2, 90)
+	prism_roof(n, 2.9, 2.5, 1.6, Vector3(0, 2.42, 0), thatch2, 90)
+	shingles(n, 2.9, 2.5, 1.6, Vector3(0, 2.42, 0), thatch, thatch2, 90, 7)
 	box(n, Vector3(0.16, 0.16, 2.6), Vector3(0, 3.22, 0), timber, Vector3(0, 0, 45)).rotation_degrees = Vector3(0, 90, 45)
-	box(n, Vector3(0.5, 0.8, 0.06), Vector3(0, 0.8, 0.93), mat("door", Color("#3a2618")))
-	box(n, Vector3(0.4, 0.35, 0.06), Vector3(0.65, 1.2, 0.93), mat("window", Color("#ffb24a"), 0.5, Color("#ff9a30"), 1.5))
-	box(n, Vector3(0.4, 0.35, 0.06), Vector3(-0.65, 1.2, 0.93), mat("window", Color("#ffb24a"), 0.5, Color("#ff9a30"), 1.5))
+	door(n, Vector3(0, 0.85, 0.93), 0.5, 0.8)
+	window(n, Vector3(0.65, 1.2, 0.93))
+	window(n, Vector3(-0.65, 1.2, 0.93))
+	window(n, Vector3(0, 1.2, -0.93) * Vector3(1, 1, 1), 0.36, 0.3, false)
+	torch(n, Vector3(0.34, 1.1, 0.96))
 	box(n, Vector3(0.5, 0.12, 0.16), Vector3(-0.65, 0.98, 1.0), mat("flowerbox", Color("#8a3a3a")))
 	# chimney with smoke
 	box(n, Vector3(0.42, 1.4, 0.42), Vector3(0.7, 2.8, -0.45), stone)
@@ -294,9 +370,11 @@ func soldier(pos: Vector3, rot: float, kind: String) -> void:
 	n.scale = Vector3.ONE * s
 	# legs, boots, belt
 	for x in [-0.13, 0.13]:
-		cyl(n, 0.1, 0.085, 0.44, Vector3(x, 0.3, 0), mat("leg", Color("#3a3028")), 8)
+		var lc := 1 if x < 0 else 2
+		limb(cyl(n, 0.1, 0.085, 0.44, Vector3(x, 0.3, 0), mat("leg", Color("#3a3028")), 8), lc, 0.52)
 		var bt := cyl(n, 0.1, 0.11, 0.16, Vector3(x, 0.08, 0.02), mat("boot", Color("#2a201a")), 8)
 		bt.scale = Vector3(1, 1, 1.3)
+		limb(bt, lc, 0.52)
 	if kind == "mage":
 		cyl(n, 0.24, 0.42, 1.0, Vector3(0, 0.5, 0), mat("robe", Color("#4a3a7a")), 8)
 		cyl(n, 0.3, 0.3, 0.06, Vector3(0, 0.95, 0), gold, 8)
@@ -317,8 +395,9 @@ func soldier(pos: Vector3, rot: float, kind: String) -> void:
 			sphere(n, 0.17, Vector3(x, 1.02, 0), dsteel if kind == "swordsman" else armor, Vector3(1.1, 0.8, 1.1))
 			if kind != "swordsman":
 				sphere(n, 0.08, Vector3(x * 1.05, 1.12, 0), gold)
-		cyl(n, 0.075, 0.065, 0.5, Vector3(x, 0.76, 0.02), skin if kind == "archer" else armor, 8)
-		sphere(n, 0.07, Vector3(x, 0.5, 0.04), skin if kind != "mage" else mat("robe", Color("#4a3a7a")))   # hands
+		var ac := 3 if x < 0 else 4
+		limb(cyl(n, 0.075, 0.065, 0.5, Vector3(x, 0.76, 0.02), skin if kind == "archer" else armor, 8), ac, 1.0)
+		limb(sphere(n, 0.07, Vector3(x, 0.5, 0.04), skin if kind != "mage" else mat("robe", Color("#4a3a7a"))), ac, 1.0)   # hands
 	sphere(n, 0.19, Vector3(0, 1.3, 0), skin)
 	box(n, Vector3(0.1, 0.1, 0.1), Vector3(0, 1.12, 0), skin)   # neck
 	match kind:
@@ -326,14 +405,15 @@ func soldier(pos: Vector3, rot: float, kind: String) -> void:
 			sphere(n, 0.215, Vector3(0, 1.36, 0), steel, Vector3(1, 0.85, 1))
 			box(n, Vector3(0.36, 0.05, 0.05), Vector3(0, 1.3, 0.17), dsteel)  # visor
 			# kite shield
-			box(n, Vector3(0.06, 0.62, 0.44), Vector3(-0.42, 0.78, 0.12), team)
-			box(n, Vector3(0.07, 0.64, 0.08), Vector3(-0.43, 0.78, 0.12), gold)
-			box(n, Vector3(0.07, 0.08, 0.46), Vector3(-0.43, 0.85, 0.12), gold)
+			limb(box(n, Vector3(0.06, 0.62, 0.44), Vector3(-0.42, 0.78, 0.12), team), 3, 1.0)
+			limb(box(n, Vector3(0.07, 0.64, 0.08), Vector3(-0.43, 0.78, 0.12), gold), 3, 1.0)
+			limb(box(n, Vector3(0.07, 0.08, 0.46), Vector3(-0.43, 0.85, 0.12), gold), 3, 1.0)
 			# sword
 			var sw := Node3D.new()
 			sw.position = Vector3(0.36, 0.55, 0.15)
 			sw.rotation_degrees = Vector3(55, 0, 0)
 			n.add_child(sw)
+			limb(sw, 4, 1.0)
 			box(sw, Vector3(0.06, 0.7, 0.02), Vector3(0, 0.45, 0), steel)
 			box(sw, Vector3(0.24, 0.05, 0.05), Vector3(0, 0.1, 0), gold)
 			box(sw, Vector3(0.05, 0.15, 0.05), Vector3(0, 0.0, 0), leather)
@@ -367,6 +447,7 @@ func soldier(pos: Vector3, rot: float, kind: String) -> void:
 			gs.position = Vector3(0.38, 0.6, 0.18)
 			gs.rotation_degrees = Vector3(40, 0, 0)
 			n.add_child(gs)
+			limb(gs, 4, 1.0)
 			box(gs, Vector3(0.09, 1.0, 0.03), Vector3(0, 0.62, 0), ember)
 			box(gs, Vector3(0.34, 0.06, 0.06), Vector3(0, 0.1, 0), gold)
 			box(gs, Vector3(0.06, 0.22, 0.06), Vector3(0, -0.04, 0), leather)
@@ -381,6 +462,7 @@ func soldier(pos: Vector3, rot: float, kind: String) -> void:
 			var bow := Node3D.new()
 			bow.position = Vector3(-0.34, 0.9, 0.18)
 			n.add_child(bow)
+			limb(bow, 3, 1.0)
 			for k in 3:
 				box(bow, Vector3(0.05, 0.42, 0.05), Vector3(0, (k - 1) * 0.36, -absf(k - 1) * 0.1), mat("bark", Color("#3d2a1c")), Vector3((k - 1) * -28, 0, 0))
 			box(bow, Vector3(0.01, 1.05, 0.01), Vector3(0, 0, -0.17), mat("string", Color("#d8d0c0")))
@@ -408,10 +490,10 @@ const HUSK_PARTS := [
 	["box", Vector3(0.45, 0.62, 0.3), Vector3(0, 0.78, 0), "husk"],
 	["box", Vector3(0.5, 0.2, 0.34), Vector3(0, 1.08, -0.04), "huskd"],      # hunched shoulders
 	["sph", 0.19, Vector3(0, 1.22, 0.16), "huskh"],
-	["box", Vector3(0.14, 0.48, 0.14), Vector3(-0.12, 0.24, 0), "huskl"],
-	["box", Vector3(0.14, 0.48, 0.14), Vector3(0.12, 0.24, 0), "huskl"],
-	["box", Vector3(0.1, 0.65, 0.1), Vector3(-0.3, 0.82, 0.28), "husk"],     # long reaching arms
-	["box", Vector3(0.1, 0.65, 0.1), Vector3(0.3, 0.82, 0.28), "husk"],
+	["box", Vector3(0.14, 0.48, 0.14), Vector3(-0.12, 0.24, 0), "huskl", 1, 0.48],
+	["box", Vector3(0.14, 0.48, 0.14), Vector3(0.12, 0.24, 0), "huskl", 2, 0.48],
+	["box", Vector3(0.1, 0.65, 0.1), Vector3(-0.3, 0.82, 0.28), "husk", 3, 1.1],     # long reaching arms
+	["box", Vector3(0.1, 0.65, 0.1), Vector3(0.3, 0.82, 0.28), "husk", 4, 1.1],
 	["box", Vector3(0.36, 0.3, 0.06), Vector3(0, 0.62, 0.16), "rags"],
 	["sph", 0.045, Vector3(-0.07, 1.24, 0.33), "eye"],
 	["sph", 0.045, Vector3(0.07, 1.24, 0.33), "eye"],
@@ -533,7 +615,7 @@ func cleric(pos: Vector3, rot: float) -> void:
 	var gold := mat("gold", Color("#c9a868"), 0.3)
 	var skin := mat("skin", Color("#c99a78"))
 	for x in [-0.13, 0.13]:
-		box(n, Vector3(0.22, 0.14, 0.28), Vector3(x, 0.07, 0.03), mat("boot", Color("#2a201a")))
+		limb(box(n, Vector3(0.22, 0.14, 0.28), Vector3(x, 0.07, 0.03), mat("boot", Color("#2a201a"))), 1 if x < 0 else 2, 0.5)
 	cyl(n, 0.24, 0.42, 1.0, Vector3(0, 0.5, 0), robe, 8)
 	cyl(n, 0.3, 0.3, 0.06, Vector3(0, 0.95, 0), gold, 8)
 	box(n, Vector3(0.48, 0.42, 0.32), Vector3(0, 1.12, 0), robe)
@@ -577,6 +659,8 @@ func gloam(sc: float, lean: float, brute := false) -> void:
 			off += Vector3(0, 0.05, 0)
 		mi.transform = Transform3D(b, b * off)
 		root.add_child(mi)
+		if part.size() > 4:   # legs and arms: pivot at hip / shoulder, in the leaned body's space
+			limb(mi, part[4], (b * Vector3(0, part[5], 0)).y)
 	if brute:
 		for k in 3:
 			var mi := MeshInstance3D.new()
@@ -647,9 +731,17 @@ func woodcutter(pos: Vector3) -> void:
 	for x in [-0.8, 0.8]:
 		for z in [-0.65, 0.65]:
 			box(n, Vector3(0.12, 1.2, 0.12), Vector3(x, 0.8, z), timber)
-	prism_roof(n, 2.1, 1.8, 0.9, Vector3(0, 1.8, 0), mat("thatch", Color("#6e5430")), 90)
-	box(n, Vector3(0.45, 0.75, 0.05), Vector3(0, 0.62, 0.66), mat("door", Color("#3a2618")))
-	box(n, Vector3(0.3, 0.28, 0.05), Vector3(0.5, 0.95, 0.66), mat("window", Color("#ffb24a"), 0.5, Color("#ff9a30"), 1.5))
+	prism_roof(n, 2.1, 1.8, 0.9, Vector3(0, 1.8, 0), mat("thatch2", Color("#5a4226")), 90)
+	shingles(n, 2.1, 1.8, 0.9, Vector3(0, 1.8, 0), mat("shingle", Color("#6a4c30")), mat("shingle2", Color("#58402a")), 90, 5)
+	for k in 5:   # plank seams
+		box(n, Vector3(0.025, 1.05, 1.34), Vector3(-0.6 + k * 0.3, 0.8, 0), mat("plankseam", Color("#4a3624")))
+	door(n, Vector3(0, 0.62, 0.66), 0.45, 0.75)
+	window(n, Vector3(0.52, 0.95, 0.66), 0.28, 0.26)
+	# saw horse with a log
+	for x in [-0.25, 0.25]:
+		box(n, Vector3(0.05, 0.55, 0.05), Vector3(0.9 + x, 0.25, -0.95), timber, Vector3(0, 0, 18))
+		box(n, Vector3(0.05, 0.55, 0.05), Vector3(0.9 + x, 0.25, -0.95), timber, Vector3(0, 0, -18))
+	cyl(n, 0.12, 0.12, 0.9, Vector3(0.9, 0.5, -0.95), logm, 8).rotation_degrees = Vector3(0, 0, 90)
 	# log pile
 	for row in 3:
 		for i in 3 - row:
@@ -747,32 +839,77 @@ func stone_wall(pos: Vector3) -> void:
 func barracks(pos: Vector3) -> void:
 	var n := node_at(pos, 20)
 	var st := mat("stone", Color("#6a655c"))
+	var st2 := mat("stone3", Color("#5a564e"))
 	var timber := mat("timber", Color("#4a3322"))
 	var team := mat("team", Color("#2f56a8"))
-	box(n, Vector3(3.6, 0.5, 2.4), Vector3(0, 0.25, 0), st)
+	var gold := mat("gold", Color("#c9a868"), 0.3)
+	var roof := mat("roofblue", Color("#2c3e66"))
+	var roof2 := mat("roofblue2", Color("#24345a"))
+	var steel := mat("steel", Color("#9aa0a8"), 0.3)
+	# plinth, stone ground floor, timbered upper floor
+	box(n, Vector3(3.6, 0.5, 2.4), Vector3(0, 0.25, 0), st2)
 	box(n, Vector3(3.3, 1.0, 2.1), Vector3(0, 1.0, 0), st)
-	box(n, Vector3(3.3, 0.9, 2.1), Vector3(0, 1.95, 0), mat("plaster", Color("#9c8f76")))
-	for x in [-1.62, -0.55, 0.55, 1.62]:
-		box(n, Vector3(0.14, 0.95, 2.18), Vector3(x, 1.95, 0), timber)
-	prism_roof(n, 3.9, 2.8, 1.3, Vector3(0, 3.05, 0), mat("roofblue", Color("#2c3e66")), 0)
-	box(n, Vector3(3.95, 0.1, 0.12), Vector3(0, 2.42, 1.35), mat("roofedge", Color("#c9a868"), 0.4))
-	box(n, Vector3(0.8, 1.1, 0.06), Vector3(0, 0.95, 1.06), mat("door", Color("#3a2618")))
-	box(n, Vector3(0.9, 0.1, 0.08), Vector3(0, 1.55, 1.08), mat("gold", Color("#c9a868"), 0.3))
+	for x in [-1.65, 1.65]:       # quoins: bigger corner stones
+		for k in 3:
+			box(n, Vector3(0.22, 0.22, 2.16), Vector3(x, 0.62 + k * 0.3, 0), st2)
+	box(n, Vector3(3.45, 0.12, 2.25), Vector3(0, 1.52, 0), timber)   # jetty beam
+	box(n, Vector3(3.4, 0.9, 2.2), Vector3(0, 2.0, 0), mat("plaster", Color("#9c8f76")))
+	for x in [-1.66, -0.55, 0.55, 1.66]:
+		box(n, Vector3(0.14, 0.95, 2.28), Vector3(x, 2.0, 0), timber)
+	for x in [-1.1, 1.1]:         # diagonal braces
+		for z in [-1.12, 1.12]:
+			box(n, Vector3(0.08, 0.95, 0.06), Vector3(x, 2.0, z), timber, Vector3(0, 0, 40 if x < 0 else -40))
+	box(n, Vector3(3.5, 0.1, 2.3), Vector3(0, 2.48, 0), timber)
+	# shingled roof with gold-trimmed eaves and a little bell turret
+	prism_roof(n, 3.9, 2.8, 1.3, Vector3(0, 3.1, 0), roof2, 0)
+	shingles(n, 3.9, 2.8, 1.3, Vector3(0, 3.1, 0), roof, roof2, 0, 7)
+	box(n, Vector3(3.95, 0.08, 0.1), Vector3(0, 2.48, 1.4), gold)
+	box(n, Vector3(3.95, 0.08, 0.1), Vector3(0, 2.48, -1.4), gold)
+	box(n, Vector3(0.5, 0.5, 0.5), Vector3(-0.9, 3.95, 0), timber)
+	prism_roof(n, 0.7, 0.7, 0.45, Vector3(-0.9, 4.42, 0), roof, 0)
+	sphere(n, 0.1, Vector3(-0.9, 3.95, 0.26), gold)
+	# gate: big double door with iron bands, banners and torches either side
+	door(n, Vector3(0, 0.98, 1.06), 0.9, 1.1)
+	box(n, Vector3(1.1, 0.14, 0.12), Vector3(0, 1.6, 1.1), gold)
 	for x in [-1.1, 1.1]:
-		box(n, Vector3(0.35, 0.3, 0.06), Vector3(x, 2.0, 1.06), mat("window", Color("#ffb24a"), 0.5, Color("#ff9a30"), 1.5))
-		box(n, Vector3(0.55, 0.9, 0.04), Vector3(x, 1.05, 1.08), team)  # banners on the wall
-	# flag pole
-	cyl(n, 0.04, 0.04, 2.2, Vector3(1.5, 4.0, -0.5), mat("pole", Color("#3a2a1c")), 4)
-	box(n, Vector3(0.8, 0.45, 0.03), Vector3(1.92, 4.8, -0.5), mat("banner", Color("#2f56a8")))
-	# weapon rack and training dummy
+		window(n, Vector3(x, 2.0, 1.12), 0.36, 0.3)
+		var ban := box(n, Vector3(0.5, 0.85, 0.04), Vector3(x, 1.0, 1.08), team)   # banners on the wall
+		box(n, Vector3(0.56, 0.05, 0.06), Vector3(x, 1.44, 1.09), timber)
+		box(n, Vector3(0.16, 0.16, 0.02), Vector3(x, 1.08, 1.11), gold, Vector3(0, 0, 45))   # emblem
+		ban.scale = Vector3(1, 1, 1)
+		torch(n, Vector3(x * 0.55, 1.35, 1.1))
+	for x in [-1.1, 0, 1.1]:     # shields hung along the side
+		cyl(n, 0.16, 0.16, 0.04, Vector3(1.71, 2.0, x * 0.7), team, 10).rotation_degrees = Vector3(0, 0, 90)
+		cyl(n, 0.05, 0.05, 0.05, Vector3(1.73, 2.0, x * 0.7), gold, 6).rotation_degrees = Vector3(0, 0, 90)
+	# flag pole on the turret
+	cyl(n, 0.03, 0.03, 1.4, Vector3(-0.9, 5.2, 0), mat("pole", Color("#3a2a1c")), 4)
+	box(n, Vector3(0.7, 0.4, 0.03), Vector3(-0.53, 5.65, 0), mat("banner", Color("#2f56a8")))
+	# training yard: low fence, weapon rack, dummy, archery butt
+	for k in 7:
+		var fx := -1.8 + k * 0.6
+		cyl(n, 0.04, 0.05, 0.55, Vector3(fx, 0.27, 2.25), timber, 5)
+	box(n, Vector3(3.7, 0.06, 0.06), Vector3(0, 0.45, 2.25), timber)
+	box(n, Vector3(3.7, 0.06, 0.06), Vector3(0, 0.25, 2.25), timber)
 	box(n, Vector3(0.9, 0.08, 0.1), Vector3(-1.2, 0.8, 1.7), timber)
-	for i in 3:
-		box(n, Vector3(0.04, 1.1, 0.04), Vector3(-1.5 + i * 0.3, 0.55, 1.7), mat("steel", Color("#9aa0a8"), 0.3), Vector3(8, 0, 0))
-	var d := node_at(Vector3(1.4, 0, 2.0).rotated(Vector3.UP, deg_to_rad(20)) + pos, 30)
+	for x in [-1.62, -0.78]:
+		box(n, Vector3(0.08, 0.9, 0.08), Vector3(x, 0.45, 1.7), timber)
+	for i2 in 3:
+		box(n, Vector3(0.04, 1.1, 0.04), Vector3(-1.5 + i2 * 0.3, 0.55, 1.75), steel, Vector3(8, 0, 0))
+		box(n, Vector3(0.14, 0.04, 0.04), Vector3(-1.5 + i2 * 0.3, 0.35, 1.78), gold)
+	var d := Node3D.new()
+	d.position = Vector3(1.3, 0, 1.75)
+	d.rotation_degrees.y = 30
+	n.add_child(d)
 	cyl(d, 0.05, 0.05, 1.3, Vector3(0, 0.65, 0), timber, 5)
 	box(d, Vector3(0.7, 0.08, 0.08), Vector3(0, 1.0, 0), timber)
 	cyl(d, 0.2, 0.22, 0.55, Vector3(0, 0.95, 0), mat("hay", Color("#8f7a40")), 8)
 	sphere(d, 0.15, Vector3(0, 1.38, 0), mat("hay", Color("#8f7a40")))
+	var butt := cyl(n, 0.32, 0.32, 0.18, Vector3(0.35, 0.45, 1.85), mat("hay", Color("#8f7a40")), 12)
+	butt.rotation_degrees = Vector3(80, 0, 0)
+	cyl(n, 0.2, 0.2, 0.19, Vector3(0.35, 0.45, 1.86), mat("target_ring", Color("#a8302a")), 12).rotation_degrees = Vector3(80, 0, 0)
+	cyl(n, 0.08, 0.08, 0.2, Vector3(0.35, 0.45, 1.87), gold, 10).rotation_degrees = Vector3(80, 0, 0)
+	barrel(n, Vector3(1.85, 0, -0.6))
+	crate(n, Vector3(1.9, 0, 0.3), 0.4)
 
 
 func sanctum(pos: Vector3) -> void:
@@ -1125,11 +1262,17 @@ func get_baked(kind: String) -> Dictionary:
 	return out
 
 
-func _collect(n: Node, xf: Transform3D, groups: Dictionary, lights: Array, smokes: Array) -> void:
+## UV2 carries the walk-cycle rig: x is the limb code (0 = not a limb), y its pivot height
+## in baked model space.
+func _collect(n: Node, xf: Transform3D, groups: Dictionary, lights: Array, smokes: Array, rig := Vector2.ZERO) -> void:
 	for c in n.get_children():
 		if not c is Node3D:
 			continue
 		var t: Transform3D = xf * (c as Node3D).transform
+		var crig := rig
+		if c.has_meta("limb"):
+			var pv: Vector3 = xf * Vector3(0, float(c.get_meta("pivot")), 0)
+			crig = Vector2(int(c.get_meta("limb")), pv.y)
 		if c is MeshInstance3D and c.mesh != null:
 			var m: Material = c.material_override
 			if not groups.has(m):
@@ -1137,10 +1280,22 @@ func _collect(n: Node, xf: Transform3D, groups: Dictionary, lights: Array, smoke
 				st.begin(Mesh.PRIMITIVE_TRIANGLES)
 				groups[m] = st
 			for si in c.mesh.get_surface_count():
-				groups[m].append_from(c.mesh, si, t)
+				groups[m].append_from(_tinted(c.mesh, si, crig), 0, t)
 		elif c is OmniLight3D:
 			lights.append([t.origin, c.light_color, c.light_energy, c.omni_range * xf.basis.get_scale().x])
 		elif c is CPUParticles3D:
 			smokes.append(t.origin)
 			continue
-		_collect(c, t, groups, lights, smokes)
+		_collect(c, t, groups, lights, smokes, crig)
+
+
+func _tinted(mesh: Mesh, si: int, rig: Vector2) -> ArrayMesh:
+	var arr := mesh.surface_get_arrays(si)
+	var n: int = arr[Mesh.ARRAY_VERTEX].size()
+	var uv2 := PackedVector2Array()
+	uv2.resize(n)
+	uv2.fill(rig)
+	arr[Mesh.ARRAY_TEX_UV2] = uv2
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return out

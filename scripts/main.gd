@@ -18,7 +18,7 @@ var night := 0.0            # 0 = golden day, 1 = horde night
 var show_fps := false
 var world_id := "vale"
 var _ach_t := 2.0
-var settings := {"always_grid": false, "worlds_unlocked": 1, "records": {}, "difficulty": "normal", "achievements": {}, "best": {}}   # worlds open in WORLD_ORDER; winning one opens the next
+var settings := {"always_grid": false, "hq_light": true, "worlds_unlocked": 1, "records": {}, "difficulty": "normal", "achievements": {}, "best": {}}   # worlds open in WORLD_ORDER; winning one opens the next
 const SETTINGS_PATH := "user://settings.cfg"
 
 var started := false
@@ -32,7 +32,11 @@ var _drag_now := Vector2.ZERO
 var _dragging := false
 var _paint := false
 var _double := false
-var groups := {}             # control groups: digit -> Array of units/buildings
+const SIM_STEP := 1.0 / 30.0
+var _sim_acc := 0.0
+var sim_alpha := 1.0          # how far the screen is between the last two sim steps
+var groups := {}
+var _bark_t := 0             # control groups: digit -> Array of units/buildings
 var _last_group := -1
 var _last_group_t := 0
 
@@ -64,6 +68,10 @@ func _ready() -> void:
 	hud.train_pressed.connect(func(t): sim.train(selected_building(), t))
 	hud.demolish_pressed.connect(_demolish)
 	hud.repair_pressed.connect(_repair)
+	hud.cancel_pressed.connect(func(bid, idx):
+		var b = sim.by_id.get(bid)
+		if b is Sim.Building:
+			sim.cancel_train(b, idx))
 	hud.research_pressed.connect(func(id): sim.research(selected_building(), id))
 	hud.minimap_clicked.connect(func(p): focus = Vector3(p.x / T, 0, p.y / T))
 	hud.start_pressed.connect(_on_start)
@@ -72,6 +80,7 @@ func _ready() -> void:
 		started = false
 		new_game())
 	_load_settings()
+	world.set_hq_light(settings.hq_light)
 	hud.set_settings(settings)
 	hud.setting_changed.connect(_on_setting_changed)
 	hud.keys_changed.connect(_save_settings)
@@ -166,6 +175,8 @@ func _screenshots(dir: String) -> void:
 		if b.type == "barracks":
 			b.rally = Vector2((c.x - 7) * T, (c.y + 3) * T); b.has_rally = true
 			b.hp = b.max_hp * 0.45
+			b.queue.assign(["swordsman", "archer", "archer"])
+			b.qt = Defs.TRAIN_TIME * 0.6
 			selected = [b]
 	for i in 5:
 		await get_tree().process_frame
@@ -191,8 +202,9 @@ func _screenshots(dir: String) -> void:
 		await get_tree().process_frame
 	await _shot(dir + "/4_wide.png")
 	# the siege ring: wake one patch and look at it
-	var ring := sim.sleepers[0]
-	for u in sim.sleepers:
+	var sleeping := sim.sleeping()
+	var ring: Sim.Unit = sleeping[0]
+	for u in sleeping:
 		if u.pos.distance_to(sim.hearth.pos) < ring.pos.distance_to(sim.hearth.pos) and u.pos.distance_to(sim.hearth.pos) > 28 * T:
 			ring = u
 	var scout := sim.spawn_unit("archer", ring.pos + Vector2(0, 90))
@@ -462,7 +474,16 @@ func _process(dt: float) -> void:
 	if not started:
 		return
 	if not paused and not sim.over:
-		sim.update(dt * speed)
+		# fixed-rate sim: steady and cheap whatever the frame rate; drawing interpolates between steps
+		_sim_acc += dt * speed
+		var steps := 0
+		while _sim_acc >= SIM_STEP and steps < 3 * speed:
+			sim.update(SIM_STEP)
+			_sim_acc -= SIM_STEP
+			steps += 1
+		if steps >= 3 * speed:
+			_sim_acc = minf(_sim_acc, SIM_STEP)
+		sim_alpha = clampf(_sim_acc / SIM_STEP, 0.0, 1.0)
 		_ach_t -= dt
 		if _ach_t <= 0.0:
 			_ach_t = 2.0
@@ -487,6 +508,8 @@ func _update_grid() -> void:
 func _on_setting_changed(key: String, value) -> void:
 	settings[key] = value
 	_save_settings()
+	if key == "hq_light":
+		world.set_hq_light(value)
 	if key == "difficulty" and not started:
 		new_game()   # the waiting colony is rebuilt with the new difficulty
 
@@ -770,7 +793,11 @@ func _select(release_pos: Vector2) -> void:
 			if b != null:
 				selected = [b]
 	if not selected.is_empty():
-		audio.play("click")
+		var troops := selected.filter(func(x): return x is Sim.Unit)
+		if troops.is_empty():
+			audio.play("click")
+		else:
+			_bark(troops)
 
 
 ## Double-click a unit: select every unit of that type currently on screen.
@@ -813,11 +840,28 @@ func _order(p: Vector2, attack_move := false, queue := false) -> void:
 			audio.play("click")
 			hud.say("Rally point set. New troops will march there.")
 		return
+	_bark(troops)
 	var enemy := sim.enemy_at(p) if not queue else null
 	if enemy != null:
 		sim.order_attack(troops, enemy)
 	else:
 		sim.order_move(troops, p, attack_move, queue)
+
+
+## A short call from the troops you just commanded, in the voice of the most common type.
+func _bark(troops: Array) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _bark_t < 250 or troops.is_empty():
+		return
+	_bark_t = now
+	var count := {}
+	for u in troops:
+		count[u.type] = count.get(u.type, 0) + 1
+	var best: String = count.keys()[0]
+	for t in count:
+		if count[t] > count[best]:
+			best = t
+	audio.play("bark_" + best)
 
 
 func is_selected(x) -> bool:
