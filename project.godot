@@ -22,3 +22,19 @@ window/stretch/mode="disabled"
 textures/canvas_textures/default_texture_filter=3
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
+
+[shader_globals]
+
+fog_vis_map={
+"type": "sampler2D",
+"value": ""
+}
+fog_seen_map={
+"type": "sampler2D",
+"value": ""
+}
+fog_world={
+"type": "vec2",
+"value": Vector2(224, 224)
+}

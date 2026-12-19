@@ -114,6 +114,9 @@ func _ready() -> void:
 	mini_rect.custom_minimum_size = Vector2(176, 176)
 	mini_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	mini_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var mm := ShaderMaterial.new()
+	mm.shader = load("res://shaders/minimap.gdshader")
+	mini_rect.material = mm
 	mini_rect.gui_input.connect(_on_mini_input)
 	mp.add_child(mini_rect)
 
@@ -376,25 +379,18 @@ func _refresh_minimap() -> void:
 			img.set_pixel(x, y, Color("#e8ffd0"))
 		elif sim.visible_at(u.pos):
 			img.set_pixel(x, y, Color("#ff3a3a"))
-	# fog
-	for i in Defs.MW * Defs.MH:
-		if sim.fog_vis[i] == 0:
-			var x := i % Defs.MW
-			var y := i / Defs.MW
-			img.set_pixel(x, y, img.get_pixel(x, y).darkened(0.55 if sim.fog_seen[i] else 0.92))
+	# fog is applied by the minimap shader from the same fog textures the 3D world uses
 	# blinking horde warning on the coming side
 	if sim.wave_idx < Defs.WAVES.size() and sim.wave_warned[sim.wave_idx] and int(Time.get_ticks_msec() / 300) % 2 == 0:
 		var side: String = sim.wave_side[sim.wave_idx]
-		var red := Color("#ff3a3a")
+		var red := Color(1.0, 0.23, 0.23, 0.99)
 		if side in ["north", "all"]: img.fill_rect(Rect2i(0, 0, Defs.MW, 2), red)
 		if side in ["south", "all"]: img.fill_rect(Rect2i(0, Defs.MH - 2, Defs.MW, 2), red)
 		if side in ["west", "all"]: img.fill_rect(Rect2i(0, 0, 2, Defs.MH), red)
 		if side in ["east", "all"]: img.fill_rect(Rect2i(Defs.MW - 2, 0, 2, Defs.MH), red)
 	# camera frame
-	var cam: Camera2D = main.camera
-	var vs: Vector2 = main.get_viewport().get_visible_rect().size / cam.zoom / Defs.T
-	var cr := Rect2i(Vector2i((cam.position / Defs.T - vs / 2).floor()), Vector2i(vs.ceil()))
-	_frame(img, cr, Color("#ffcf6a"))
+	var cr: Rect2i = main.view_rect_tiles()
+	_frame(img, cr, Color(1.0, 0.81, 0.42, 0.99))
 	if mini_tex == null:
 		mini_tex = ImageTexture.create_from_image(img)
 		mini_rect.texture = mini_tex

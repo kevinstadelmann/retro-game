@@ -1,0 +1,595 @@
+extends Node3D
+## The 3D view of the simulation: terrain, forests, buildings, troops, the Gloam horde,
+## projectiles, lighting, day and night, fog of war and the build-placement overlay.
+## One world unit is one map tile. Sim pixel (x, y) maps to world (x / T, 0, y / T).
+
+const T := Defs.T
+const K := 1.0 / Defs.T
+const MW := Defs.MW
+const MH := Defs.MH
+const CHUNK := 32
+const GHOST := preload("res://shaders/ghost.gdshader")
+const TEAM_GLOAM := Defs.Team.GLOAM
+const TEAM_PLAYER := Defs.Team.PLAYER
+
+var sim: Sim
+var main   # main.gd: camera, selection, placing, night factor
+var models := Models.new()
+
+var env := Environment.new()
+var sun := DirectionalLight3D.new()
+var ground := MeshInstance3D.new()
+var ground_mat := ShaderMaterial.new()
+var deco_root := Node3D.new()
+var bld_root := Node3D.new()
+var unit_root := Node3D.new()
+var fog_vis_tex: ImageTexture
+var fog_seen_tex: ImageTexture
+var fog_version := -1
+var overlay_img: Image
+var overlay_tex: ImageTexture
+var overlay_key := ""
+var mini_base: Image
+
+var bnodes := {}      # building id -> Node3D
+var blights := {}     # building id -> [OmniLight3D, base energy]
+var walls_dirty := true
+var unodes := {}      # player unit id -> MeshInstance3D
+var facing := {}      # unit id -> [last pos, yaw]
+var gloam_mm := {}    # gloam type -> MultiMeshInstance3D
+var ring_mm: MultiMeshInstance3D
+var arrow_mm: MultiMeshInstance3D
+var fire_mm: MultiMeshInstance3D
+var burst_mm: MultiMeshInstance3D
+var ghost := MeshInstance3D.new()
+var ghost_mat := ShaderMaterial.new()
+var ghost_kind := ""
+
+
+func _ready() -> void:
+	var we := WorldEnvironment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#0b0c0d")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#8a90a8")
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.glow_enabled = true
+	env.glow_intensity = 0.45
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.2
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.88
+	env.adjustment_contrast = 1.1
+	we.environment = env
+	add_child(we)
+
+	sun.light_color = Color("#ffd9a8")
+	sun.light_energy = 1.1
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 60.0
+	sun.rotation_degrees = Vector3(-50, -35, 0)
+	add_child(sun)
+	var fill := DirectionalLight3D.new()   # cool rim from the other side so shadows aren't flat black
+	fill.light_color = Color("#7f90c0")
+	fill.light_energy = 0.3
+	fill.rotation_degrees = Vector3(-25, 150, 0)
+	add_child(fill)
+
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(MW, MH)
+	ground.mesh = pm
+	ground.position = Vector3(MW / 2.0, 0, MH / 2.0)
+	ground_mat.shader = load("res://shaders/terrain3d.gdshader")
+	ground_mat.set_shader_parameter("map_tiles", Vector2(MW, MH))
+	ground.material_override = ground_mat
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ground)
+	add_child(deco_root)
+	add_child(bld_root)
+	add_child(unit_root)
+
+	ring_mm = _make_mm(_ring_mesh(), _flat_mat(Color("#ffd36b")), false)
+	var arrow := BoxMesh.new()
+	arrow.size = Vector3(0.03, 0.03, 0.4)
+	arrow_mm = _make_mm(arrow, _flat_mat(Color("#e8dcc0")), false)
+	var fb := SphereMesh.new()
+	fb.radius = 0.14
+	fb.height = 0.28
+	fb.radial_segments = 8
+	fb.rings = 4
+	fire_mm = _make_mm(fb, _flat_mat(Color("#ffb050"), 4.0), false)
+	var bm := BoxMesh.new()
+	bm.size = Vector3.ONE * 0.07
+	var bmat := StandardMaterial3D.new()
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.vertex_color_use_as_albedo = true
+	burst_mm = _make_mm(bm, bmat, true)
+	for t in ["husk", "skitter", "brute"]:
+		gloam_mm[t] = _make_mm(models.get_baked(t).mesh, null, false)
+		gloam_mm[t].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+	ghost_mat.shader = GHOST
+	ghost.material_override = ghost_mat
+	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ghost.visible = false
+	add_child(ghost)
+
+	RenderingServer.global_shader_parameter_set("fog_world", Vector2(MW, MH))
+
+
+func _make_mm(mesh: Mesh, m: Material, colors: bool) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = colors
+	mm.mesh = mesh
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	if m != null:
+		mmi.material_override = m
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = AABB(Vector3(-10, -10, -10), Vector3(MW + 20, 40, MH + 20))  # moving instances: never cull
+	add_child(mmi)
+	return mmi
+
+
+func _flat_mat(c: Color, glow := 1.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = c * glow
+	m.albedo_color.a = 1.0
+	return m
+
+
+func _ring_mesh() -> Mesh:
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.9
+	tm.outer_radius = 1.0
+	tm.rings = 24
+	tm.ring_segments = 4
+	return tm
+
+
+static func w(p: Vector2, y := 0.0) -> Vector3:
+	return Vector3(p.x * K, y, p.y * K)
+
+
+# ---------------------------------------------------------------- new map
+
+func build_map() -> void:
+	var m := sim.map
+	var data := PackedByteArray()
+	data.resize(MW * MH * 4)
+	var trail := PackedByteArray()
+	trail.resize(MW * MH)
+	mini_base = Image.create(MW, MH, false, Image.FORMAT_RGBA8)
+	var mini_cols := {
+		Defs.Terrain.GRASS: Color("#5e5638"), Defs.Terrain.MEADOW: Color("#4f6a2c"), Defs.Terrain.TREE: Color("#1f3320"),
+		Defs.Terrain.ROCK: Color("#6b6860"), Defs.Terrain.WATER: Color("#1c2c34"),
+	}
+	for i in MW * MH:
+		var t: int = m.terr[i]
+		data[i * 4] = 255 if t == Defs.Terrain.MEADOW else 0
+		data[i * 4 + 1] = 255 if t == Defs.Terrain.TREE else 0
+		data[i * 4 + 2] = 255 if t == Defs.Terrain.ROCK else 0
+		data[i * 4 + 3] = 255 if t == Defs.Terrain.WATER else 0
+		trail[i] = 255 if m.trail[i] else 0
+		var c: Color = mini_cols[t]
+		if m.trail[i]:
+			c = Color("#6b5236")
+		mini_base.set_pixel(i % MW, i / MW, c)
+	ground_mat.set_shader_parameter("terrain_map", ImageTexture.create_from_image(Image.create_from_data(MW, MH, false, Image.FORMAT_RGBA8, data)))
+	ground_mat.set_shader_parameter("trail_map", ImageTexture.create_from_image(Image.create_from_data(MW, MH, false, Image.FORMAT_L8, trail)))
+	overlay_img = Image.create(MW, MH, false, Image.FORMAT_RGBA8)
+	overlay_tex = ImageTexture.create_from_image(overlay_img)
+	ground_mat.set_shader_parameter("overlay_map", overlay_tex)
+	overlay_key = ""
+	_build_decorations()
+	for id in bnodes:
+		bnodes[id].queue_free()
+	bnodes.clear()
+	blights.clear()
+	for id in unodes:
+		unodes[id].queue_free()
+	unodes.clear()
+	facing.clear()
+	walls_dirty = true
+	fog_version = -1
+	update_fog()
+
+
+## Forests and rock fields as chunked MultiMeshes, so the camera culls what it can't see.
+func _build_decorations() -> void:
+	for c in deco_root.get_children():
+		c.queue_free()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1234
+	var m := sim.map
+	var center := Vector2(m.center)
+	for cy in range(0, MH, CHUNK):
+		for cx in range(0, MW, CHUNK):
+			var lists := {}
+			for y in range(cy, mini(cy + CHUNK, MH)):
+				for x in range(cx, mini(cx + CHUNK, MW)):
+					var t: int = m.terr[y * MW + x]
+					if t == Defs.Terrain.TREE:
+						var dist := Vector2(x, y).distance_to(center)
+						var n := 2 if rng.randf() < 0.35 else 1
+						for k in n:
+							var kind := "tree%d" % rng.randi_range(0, 2)
+							var r := rng.randf()
+							if dist > 50 and r < 0.12:
+								kind = "tree5"
+							elif r < 0.22:
+								kind = "tree%d" % rng.randi_range(3, 4)
+							var s := rng.randf_range(0.85, 1.25) * (0.75 if k == 1 else 1.0)
+							var p := Vector3(x + 0.5 + rng.randf_range(-0.3, 0.3), 0, y + 0.5 + rng.randf_range(-0.3, 0.3))
+							_push(lists, kind, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p))
+					elif t == Defs.Terrain.MEADOW and rng.randf() < 0.7:
+						for k in rng.randi_range(1, 3):
+							var p := Vector3(x + rng.randf(), 0.09, y + rng.randf())
+							_push(lists, "tuft", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.3)), p))
+					elif t == Defs.Terrain.ROCK:
+						var p := Vector3(x + 0.5 + rng.randf_range(-0.2, 0.2), 0, y + 0.5 + rng.randf_range(-0.2, 0.2))
+						_push(lists, "rock%d" % rng.randi_range(0, 2), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.2)), p))
+			for kind in lists:
+				var xs: Array = lists[kind]
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.mesh = _tuft_mesh() if kind == "tuft" else models.get_baked(kind).mesh
+				mm.instance_count = xs.size()
+				for i in xs.size():
+					mm.set_instance_transform(i, xs[i])
+				var mmi := MultiMeshInstance3D.new()
+				mmi.multimesh = mm
+				if kind == "tuft":
+					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				deco_root.add_child(mmi)
+
+
+var _tuft: Mesh
+func _tuft_mesh() -> Mesh:
+	if _tuft == null:
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.16, 0.2, 0.012)
+		var m: ShaderMaterial = models.mat("tuft", Color("#7a9440")).duplicate()
+		pm.material = m
+		_tuft = pm
+	return _tuft
+
+
+func _push(lists: Dictionary, kind: String, t: Transform3D) -> void:
+	if not lists.has(kind):
+		lists[kind] = []
+	lists[kind].append(t)
+
+
+# ---------------------------------------------------------------- per frame
+
+func _process(_dt: float) -> void:
+	if sim == null or main == null or overlay_img == null:
+		return
+	update_fog()
+	_update_lighting()
+	_sync_buildings()
+	_sync_units()
+	_sync_gloam()
+	_sync_rings()
+	_sync_fx()
+	_update_ghost()
+	_update_overlay()
+
+
+func update_fog() -> void:
+	if sim.fog_version == fog_version or sim.fog_vis.size() != MW * MH:
+		return
+	fog_version = sim.fog_version
+	var vis := Image.create_from_data(MW, MH, false, Image.FORMAT_L8, sim.fog_vis)
+	var seen := Image.create_from_data(MW, MH, false, Image.FORMAT_L8, sim.fog_seen)
+	if fog_vis_tex == null:
+		fog_vis_tex = ImageTexture.create_from_image(vis)
+		fog_seen_tex = ImageTexture.create_from_image(seen)
+		RenderingServer.global_shader_parameter_set("fog_vis_map", fog_vis_tex)
+		RenderingServer.global_shader_parameter_set("fog_seen_map", fog_seen_tex)
+	else:
+		fog_vis_tex.update(vis)
+		fog_seen_tex.update(seen)
+
+
+## Golden afternoon by day; a cold blue night when a horde marches. Fires and lanterns take over.
+func _update_lighting() -> void:
+	var night: float = main.night
+	sun.light_energy = lerpf(1.1, 0.3, night)
+	sun.light_color = Color("#ffd9a8").lerp(Color("#7f90d0"), night)
+	env.ambient_light_energy = lerpf(0.55, 0.34, night)
+	env.ambient_light_color = Color("#8a90a8").lerp(Color("#4a5890"), night)
+	var t := Time.get_ticks_msec() / 1000.0
+	for id in blights:
+		var pair: Array = blights[id]
+		var l: OmniLight3D = pair[0]
+		var flicker := 1.0 + sin(t * 11.0 + id) * 0.06 + sin(t * 23.0 + id * 2.0) * 0.04
+		l.light_energy = pair[1] * lerpf(0.35, 1.25, night) * flicker
+	# keep crisp shadows around what the camera looks at
+	sun.directional_shadow_max_distance = clampf(main.cam_dist * 2.2, 30.0, 110.0)
+
+
+func _sync_buildings() -> void:
+	var alive := {}
+	for b in sim.buildings:
+		alive[b.id] = true
+		if not bnodes.has(b.id):
+			_add_building(b)
+	for id in bnodes.keys():
+		if not alive.has(id):
+			if Defs.BUILDINGS.get(bnodes[id].get_meta("type"), {}).has("wall"):
+				walls_dirty = true
+			bnodes[id].queue_free()
+			bnodes.erase(id)
+			blights.erase(id)
+	if walls_dirty:
+		walls_dirty = false
+		for b in sim.buildings:
+			if b.d.has("wall"):
+				_build_wall(b)
+
+
+func _add_building(b: Sim.Building) -> void:
+	var n := Node3D.new()
+	n.set_meta("type", b.type)
+	n.position = Vector3(b.tx + b.d.w / 2.0, 0, b.ty + b.d.h / 2.0)
+	bld_root.add_child(n)
+	bnodes[b.id] = n
+	if b.d.has("wall"):
+		walls_dirty = true
+		return
+	var bk := models.get_baked(b.type)
+	var mi := MeshInstance3D.new()
+	mi.mesh = bk.mesh
+	n.add_child(mi)
+	# one warm light per building (the brightest one the model has)
+	var best: Array = []
+	for l in bk.lights:
+		if best.is_empty() or l[2] > best[2]:
+			best = l
+	if not best.is_empty():
+		var ol := OmniLight3D.new()
+		ol.position = best[0]
+		ol.light_color = best[1]
+		ol.omni_range = maxf(best[3] * 1.8, 2.5)
+		ol.shadow_enabled = false
+		n.add_child(ol)
+		blights[b.id] = [ol, best[2] * (1.6 if b.type == "hearth" else 1.0)]
+	var s: float = bk.scale
+	for p in bk.smoke:
+		var fx := Node3D.new()
+		fx.scale = Vector3.ONE * s
+		n.add_child(fx)
+		models.smoke(fx, p / s)
+
+
+## Wall tiles connect to their wall neighbours: a post plus one arm per neighbour.
+func _build_wall(b: Sim.Building) -> void:
+	var n: Node3D = bnodes.get(b.id)
+	if n == null:
+		return
+	for c in n.get_children():
+		c.queue_free()
+	var kind := "palisade" if b.type == "palisade" else "stonewall"
+	var post := MeshInstance3D.new()
+	post.mesh = models.get_baked(kind + "_post").mesh
+	n.add_child(post)
+	var arm: Mesh = models.get_baked(kind + "_arm").mesh
+	var dirs := [[Vector2i(1, 0), 0.0], [Vector2i(0, 1), -PI / 2], [Vector2i(-1, 0), PI], [Vector2i(0, -1), PI / 2]]
+	for d in dirs:
+		var o: Vector2i = d[0]
+		var other: Sim.Building = sim.by_id.get(sim.map.occ_at(b.tx + o.x, b.ty + o.y))
+		if other != null and (other.d.has("wall") or other.type in ["tower", "lantern"]):
+			var mi := MeshInstance3D.new()
+			mi.mesh = arm
+			mi.rotation.y = d[1]
+			n.add_child(mi)
+
+
+func _face(u: Sim.Unit, dt_hint: float) -> Array:
+	var f: Array = facing.get(u.id, [u.pos, 0.0])
+	var yaw: float = f[1]
+	var moved: Vector2 = u.pos - f[0]
+	var want := yaw
+	if u.target != null and u.target.alive and u.pos.distance_to(u.target.pos) < 40:
+		var d: Vector2 = u.target.pos - u.pos
+		want = atan2(d.x, d.y)
+	elif moved.length() > 0.05:
+		want = atan2(moved.x, moved.y)
+	yaw = lerp_angle(yaw, want, clampf(dt_hint * 12.0, 0.0, 1.0))
+	var walking := moved.length() > 0.05
+	facing[u.id] = [u.pos, yaw]
+	return [yaw, walking]
+
+
+func _unit_xform(u: Sim.Unit, dt: float) -> Transform3D:
+	var fw := _face(u, dt)
+	var yaw: float = fw[0]
+	var p := w(u.pos)
+	if fw[1]:
+		p.y = absf(sin(u.anim * 1.0 + u.id)) * 0.05
+	if u.target != null and u.target.alive and u.cd > u.d.rate - 0.18:
+		var d: Vector2 = (u.target.pos - u.pos).normalized()
+		p += Vector3(d.x, 0, d.y) * 0.12   # strike!
+	return Transform3D(Basis(Vector3.UP, yaw), p)
+
+
+func _sync_units() -> void:
+	var dt := get_process_delta_time()
+	var alive := {}
+	for u in sim.units:
+		if u.team != TEAM_PLAYER:
+			continue
+		alive[u.id] = true
+		var mi: MeshInstance3D = unodes.get(u.id)
+		if mi == null:
+			mi = MeshInstance3D.new()
+			mi.mesh = models.get_baked(u.type).mesh
+			unit_root.add_child(mi)
+			unodes[u.id] = mi
+		mi.transform = _unit_xform(u, dt)
+	for id in unodes.keys():
+		if not alive.has(id):
+			unodes[id].queue_free()
+			unodes.erase(id)
+			facing.erase(id)
+
+
+## The Gloam are drawn with one MultiMesh per kind, only where your people can see them.
+func _sync_gloam() -> void:
+	var dt := get_process_delta_time()
+	var lists := {"husk": [], "skitter": [], "brute": []}
+	var view: Rect2 = main.view_rect_px().grow(48)
+	for u in sim.units:
+		if u.team != TEAM_GLOAM or not view.has_point(u.pos) or not sim.visible_at(u.pos):
+			continue
+		lists[u.type].append(_unit_xform(u, dt))
+	for t in lists:
+		var xs: Array = lists[t]
+		var mm: MultiMesh = gloam_mm[t].multimesh
+		if mm.instance_count < xs.size():
+			mm.instance_count = maxi(64, xs.size() * 2)
+		for i in xs.size():
+			mm.set_instance_transform(i, xs[i])
+		mm.visible_instance_count = xs.size()
+
+
+func _sync_rings() -> void:
+	var xs := []
+	for s in main.selected:
+		if s is Sim.Unit:
+			var r: float = s.d.r * K * 1.7
+			xs.append(Transform3D(Basis.from_scale(Vector3(r, 0.05, r)), w(s.pos, 0.03)))
+		elif s is Sim.Building:
+			var r2: float = maxf(s.d.w, s.d.h) * 0.75
+			xs.append(Transform3D(Basis.from_scale(Vector3(r2, 0.05, r2)), Vector3(s.tx + s.d.w / 2.0, 0.03, s.ty + s.d.h / 2.0)))
+	var mm := ring_mm.multimesh
+	if mm.instance_count < xs.size():
+		mm.instance_count = xs.size() * 2
+	for i in xs.size():
+		mm.set_instance_transform(i, xs[i])
+	mm.visible_instance_count = xs.size()
+
+
+func _sync_fx() -> void:
+	var arrows := []
+	var fires := []
+	for s in sim.shots:
+		var f: float = clampf(s.t / s.dur, 0.0, 1.0)
+		var a: Vector3 = w(s.from, 0.7)
+		var b: Vector3 = w(s.to_pos, 0.4)
+		var p := a.lerp(b, f)
+		if s.splash > 0:
+			p.y += sin(f * PI) * 1.2
+			fires.append(Transform3D(Basis(), p))
+		else:
+			p.y += sin(f * PI) * 0.3
+			var dir := (b - a)
+			if dir.length() > 0.01:
+				arrows.append(Transform3D(Basis.looking_at(dir.normalized(), Vector3.UP), p))
+	_fill(arrow_mm.multimesh, arrows)
+	_fill(fire_mm.multimesh, fires)
+	var mm := burst_mm.multimesh
+	var n := sim.bursts.size()
+	if mm.instance_count < n:
+		mm.instance_count = n * 2
+	for i in n:
+		var pb: Dictionary = sim.bursts[i]
+		var c: Color = pb.c
+		var life: float = clampf(pb.t * 2.0, 0.2, 1.0)
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * life), Vector3(pb.p.x * K, 0.35 + (1.0 - life) * 0.5, pb.p.y * K)))
+		mm.set_instance_color(i, c)
+	mm.visible_instance_count = n
+
+
+func _fill(mm: MultiMesh, xs: Array) -> void:
+	if mm.instance_count < xs.size():
+		mm.instance_count = xs.size() * 2
+	for i in xs.size():
+		mm.set_instance_transform(i, xs[i])
+	mm.visible_instance_count = xs.size()
+
+
+# ---------------------------------------------------------------- placement preview
+
+func _update_ghost() -> void:
+	var t: String = main.placing
+	if t == "":
+		ghost.visible = false
+		return
+	var kind := t
+	if Defs.BUILDINGS[t].has("wall"):
+		kind = t + "_post"
+	if ghost_kind != kind:
+		ghost.mesh = models.get_baked(kind).mesh
+		ghost_kind = kind
+	var d: Dictionary = Defs.BUILDINGS[t]
+	var g: Vector2i = main.ghost_tile()
+	var ok: bool = sim.can_place(t, g.x, g.y) and sim.why_not(t) == ""
+	ghost.position = Vector3(g.x + d.w / 2.0, 0.02, g.y + d.h / 2.0)
+	ghost_mat.set_shader_parameter("tint", Color(0.55, 1.0, 0.55, 0.5) if ok else Color(1.0, 0.45, 0.4, 0.5))
+	ghost.visible = true
+
+
+## Tints tiles on the ground: the warm zone you may build in, the footprint, the tiles a
+## gatherer or farm would harvest (and those already taken), or a selected gatherer's tiles.
+func _update_overlay() -> void:
+	var key := ""
+	var sel_b: Sim.Building = main.selected_building()
+	if main.placing != "":
+		var g: Vector2i = main.ghost_tile()
+		key = "p%s%d,%d,%d" % [main.placing, g.x, g.y, sim.buildings.size()]
+	elif sel_b != null and (sel_b.d.has("gather") or sel_b.d.has("field")):
+		key = "s%d,%d" % [sel_b.id, sim.buildings.size()]
+	ground_mat.set_shader_parameter("overlay_alpha", 0.0 if key == "" else 1.0)
+	if key == overlay_key:
+		return
+	overlay_key = key
+	if key == "":
+		return
+	overlay_img.fill(Color(0, 0, 0, 0))
+	var m := sim.map
+	if main.placing != "":
+		var t: String = main.placing
+		var d: Dictionary = Defs.BUILDINGS[t]
+		var g: Vector2i = main.ghost_tile()
+		for b in sim.buildings:
+			if b.d.has("warm"):
+				var c := Vector2(b.tx + b.d.w / 2.0, b.ty + b.d.h / 2.0)
+				var r: float = b.d.warm
+				for y in range(int(c.y - r) - 1, int(c.y + r) + 2):
+					for x in range(int(c.x - r) - 1, int(c.x + r) + 2):
+						if m.in_map(x, y) and Vector2(x + 0.5, y + 0.5).distance_to(c) <= r:
+							overlay_img.set_pixel(x, y, Color(1.0, 0.62, 0.25, 0.14))
+		var res_t := -1
+		var tiles := []
+		if d.has("gather"):
+			res_t = d.gather
+			for y in range(-3, 4):
+				for x in range(-3, 4):
+					if x * x + y * y <= 10:
+						tiles.append(Vector2i(g.x + x, g.y + y))
+		elif d.has("field"):
+			res_t = d.field
+			for y in range(g.y - 1, g.y + d.h + 1):
+				for x in range(g.x - 1, g.x + d.w + 1):
+					tiles.append(Vector2i(x, y))
+		for p in tiles:
+			if m.in_map(p.x, p.y) and m.t_at(p.x, p.y) == res_t:
+				var taken: bool = m.claim[p.y * MW + p.x] != 0
+				overlay_img.set_pixel(p.x, p.y, Color(0.55, 0.12, 0.1, 0.55) if taken else Color(1.0, 0.85, 0.35, 0.5))
+		var ok: bool = sim.can_place(t, g.x, g.y) and sim.why_not(t) == ""
+		for y in range(g.y, g.y + d.h):
+			for x in range(g.x, g.x + d.w):
+				if m.in_map(x, y):
+					overlay_img.set_pixel(x, y, Color(0.4, 0.95, 0.4, 0.6) if ok else Color(1.0, 0.3, 0.25, 0.6))
+	else:
+		for i in m.claim.size():
+			if m.claim[i] == sel_b.id:
+				overlay_img.set_pixel(i % MW, i / MW, Color(1.0, 0.85, 0.35, 0.45))
+	overlay_tex.update(overlay_img)
