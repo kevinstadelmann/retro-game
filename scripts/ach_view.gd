@@ -7,7 +7,7 @@ extends Control
 
 const GOLD := Color("#c9a868")
 const INK := Color("#e6d6b4")
-const DIM := Color("#6e6658")
+const DIM := Color("#9a907c")
 
 var title_font: Font
 var body_font: Font
@@ -91,6 +91,8 @@ func setup(tf: Font, bf: Font) -> void:
 	grad.set_color(1, Color(0, 0, 0, 0))
 	var gt := GradientTexture2D.new()
 	gt.gradient = grad
+	gt.width = 512
+	gt.height = 512
 	gt.fill = GradientTexture2D.FILL_RADIAL
 	gt.fill_from = Vector2(0.5, 0.0)
 	gt.fill_to = Vector2(0.5, 0.75)
@@ -265,7 +267,7 @@ func _card(a: Dictionary) -> Control:
 	name.text = a.name
 	name.add_theme_font_override("font", title_font)
 	name.add_theme_font_size_override("font_size", 18)
-	name.add_theme_color_override("font_color", Color("#ffd36a") if on else Color("#9a8e78"))
+	name.add_theme_color_override("font_color", Color("#ffd36a") if on else Color("#c4b69a"))
 	v.add_child(name)
 	var desc := Label.new()
 	desc.text = a.desc
@@ -292,7 +294,7 @@ func _card(a: Dictionary) -> Control:
 	pts.text = str(a.pts)
 	pts.add_theme_font_override("font", title_font)
 	pts.add_theme_font_size_override("font_size", 26)
-	pts.add_theme_color_override("font_color", Color("#ffd36a") if on else Color("#4a4438"))
+	pts.add_theme_color_override("font_color", Color("#ffd36a") if on else Color("#7a705e"))
 	pts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var pv := VBoxContainer.new()
 	pv.alignment = BoxContainer.ALIGNMENT_CENTER
