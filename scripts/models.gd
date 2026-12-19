@@ -5,6 +5,15 @@ extends RefCounted
 ## hundreds of buildings and thousands of Gloam cheaply.
 
 const LOWPOLY := preload("res://shaders/lowpoly.gdshader")
+const LOWPOLY_TEX := preload("res://shaders/lowpoly_tex.gdshader")
+## Light of a modeled building's "light" marker: colour, energy, range.
+const MODEL_LIGHTS := {
+	"hearth": [Color("#ff9a40"), 4.0, 8.0], "tower": [Color("#ffa850"), 1.6, 2.8], "manawell": [Color("#8a60ff"), 2.0, 2.7],
+	"lantern": [Color("#ffa850"), 1.2, 3.0], "lorehall": [Color("#ffb060"), 1.2, 1.9], "sanctum": [Color("#8a60ff"), 1.6, 1.5],
+	"nest": [Color("#9aff5a"), 1.4, 2.5],
+}
+## Kinds modeled and textured in Blender (tools/blender/build.py), loaded from art/models.
+const MODEL_DIR := "res://art/models/%s.gltf"
 
 var rng := RandomNumberGenerator.new()
 var mats := {}
@@ -488,8 +497,10 @@ const HUSK_PARTS := [
 	["sph", 0.19, Vector3(0, 1.22, 0.16), "huskh"],
 	["box", Vector3(0.14, 0.48, 0.14), Vector3(-0.12, 0.24, 0), "huskl", 1, 0.48],
 	["box", Vector3(0.14, 0.48, 0.14), Vector3(0.12, 0.24, 0), "huskl", 2, 0.48],
-	["box", Vector3(0.1, 0.65, 0.1), Vector3(-0.3, 0.82, 0.28), "husk", 3, 1.1],     # long reaching arms
-	["box", Vector3(0.1, 0.65, 0.1), Vector3(0.3, 0.82, 0.28), "husk", 4, 1.1],
+	["box", Vector3(0.1, 0.65, 0.1), Vector3(-0.29, 0.8, 0.06), "husk", 3, 1.1],     # long reaching arms
+	["box", Vector3(0.1, 0.65, 0.1), Vector3(0.29, 0.8, 0.06), "husk", 4, 1.1],
+	["sph", 0.095, Vector3(-0.27, 1.1, 0.06), "huskd", 3, 1.1],                     # shoulder joints
+	["sph", 0.095, Vector3(0.27, 1.1, 0.06), "huskd", 4, 1.1],
 	["box", Vector3(0.36, 0.3, 0.06), Vector3(0, 0.62, 0.16), "rags"],
 	["sph", 0.045, Vector3(-0.07, 1.24, 0.33), "eye"],
 	["sph", 0.045, Vector3(0.07, 1.24, 0.33), "eye"],
@@ -1326,6 +1337,11 @@ func _build(kind: String) -> void:
 func get_baked(kind: String) -> Dictionary:
 	if baked.has(kind):
 		return baked[kind]
+	if ResourceLoader.exists(MODEL_DIR % kind):
+		var got := _load_model(kind)
+		if not got.is_empty():
+			baked[kind] = got
+			return got
 	rng.seed = hash(kind)
 	holder = Node3D.new()
 	_build(kind)
@@ -1351,6 +1367,63 @@ func get_baked(kind: String) -> Dictionary:
 	var out := {"mesh": mesh, "lights": lights, "smoke": smokes, "scale": s}
 	baked[kind] = out
 	return out
+
+
+## A Blender-made model: its textured surface gets the textured fog-aware material, a glowing
+## surface keeps its emission, and the "smoke" and "light" markers become smoke and lights.
+func _load_model(kind: String) -> Dictionary:
+	var ps: PackedScene = load(MODEL_DIR % kind)
+	if ps == null:
+		return {}
+	var root := ps.instantiate()
+	var mesh := ArrayMesh.new()
+	var lights := []
+	var smokes := []
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var it: Array = stack.pop_back()
+		var node: Node = it[0]
+		var xf: Transform3D = it[1]
+		for c in node.get_children():
+			if not c is Node3D:
+				continue
+			var t: Transform3D = xf * (c as Node3D).transform
+			var nm := String(c.name).to_lower()
+			if c is MeshInstance3D and c.mesh != null:
+				for si in c.mesh.get_surface_count():
+					var arr: Array = c.mesh.surface_get_arrays(si)
+					var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+					for i in verts.size():
+						verts[i] = t * verts[i]
+					arr[Mesh.ARRAY_VERTEX] = verts
+					if arr[Mesh.ARRAY_NORMAL] != null:
+						var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+						for i in nrm.size():
+							nrm[i] = (t.basis * nrm[i]).normalized()
+						arr[Mesh.ARRAY_NORMAL] = nrm
+					mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+					mesh.surface_set_material(mesh.get_surface_count() - 1, _model_mat(kind, c.mesh.surface_get_material(si)))
+			elif nm.begins_with("smoke"):
+				smokes.append(t.origin)
+			elif nm.begins_with("light"):
+				var l: Array = MODEL_LIGHTS.get(kind, [Color("#ffa850"), 1.2, 3.0])
+				lights.append([t.origin, l[0], l[1], l[2]])
+			stack.append([c, t])
+	root.free()
+	return {"mesh": mesh, "lights": lights, "smoke": smokes, "scale": SCALE.get(kind, 1.0), "modeled": true}
+
+
+func _model_mat(kind: String, src: Material) -> Material:
+	var sm := src as StandardMaterial3D
+	if sm == null:
+		return src
+	if sm.emission_enabled:
+		return mat(kind + "_" + sm.resource_name, sm.albedo_color, 0.4, sm.emission, clampf(sm.emission_energy_multiplier * 0.6, 0.8, 2.6))
+	var m := ShaderMaterial.new()
+	m.shader = LOWPOLY_TEX
+	m.set_shader_parameter("albedo_tex", sm.albedo_texture)
+	m.set_shader_parameter("normal_tex", sm.normal_texture)
+	return m
 
 
 ## UV2 carries the walk-cycle rig: x = limb code * 4 + (pivot z + 1) (0 = not a limb),

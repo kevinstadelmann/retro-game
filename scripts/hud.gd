@@ -544,7 +544,7 @@ func say(text: String, col := INK) -> void:
 	var l := Label.new()
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 20)
+	l.add_theme_font_size_override("font_size", 18)
 	l.add_theme_font_override("font", title_font)
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_shadow_color", Color.BLACK)
@@ -553,7 +553,7 @@ func say(text: String, col := INK) -> void:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_box.add_child(l)
 	log_box.move_child(l, 0)
-	while log_box.get_child_count() > 4:
+	while log_box.get_child_count() > 3:
 		log_box.get_child(log_box.get_child_count() - 1).free()
 	var tw := l.create_tween()
 	tw.tween_interval(3.5)

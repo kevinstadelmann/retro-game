@@ -1,0 +1,853 @@
+"""Builds Emberhold's modeled buildings and Gloam into art/models/*.gltf.
+
+    /path/to/python-with-bpy tools/blender/build.py [kind ...]
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(__file__))
+import kit  # noqa: E402
+from kit import box, cyl, sphere, stone, gable_roof, gable_wall, mark, mat, rng  # noqa: E402
+
+OUT = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "art", "models"))
+
+
+# ---------------------------------------------------------------- shared props
+
+def M():
+    """The common palette."""
+    return {
+        "stone": mat("stone", "stone", "#7a746a"),
+        "fstone": mat("fstone", "rock", "#6c675f"),
+        "plaster": mat("plaster", "plaster", "#b3a587"),
+        "beam_x": mat("beam_x", "beam", "#4a3322", axes=("x", "y+z")),
+        "beam_y": mat("beam_y", "beam", "#4a3322", axes=("y", "x+z")),
+        "beam_z": mat("beam_z", "beam", "#4a3322", axes=("z", "x+y")),
+        "door": mat("door", "planks", "#5a3c24", axes=("z", "x+y"), plank_w=0.06, plank_len=4.0),
+        "iron": mat("iron", "metal", "#3c3a38"),
+        "thatch": mat("thatch", "thatch", "#7a6442", axes=("x", "y", "z"), course=0.09),
+        "glass": mat("glass", "glow", "#ffb860", energy=1.2),
+        "log": mat("log", "beam", "#5e4028", axes=("y", "x+z")),
+        "cut": mat("cut", "plain", "#a07a50"),
+    }
+
+
+def beam(a, b, t, m):
+    """A square timber from a to b (points), thickness t."""
+    from mathutils import Vector
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    mid = (a + b) / 2
+    L = d.length
+    ob = box((t, t, L), mid, m["beam_z"], bevel=0.008)
+    ob.rotation_mode = "QUATERNION"
+    ob.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    return ob
+
+
+def barrel(x, y, s=1.0):
+    m = mat("barrel", "planks", "#6a4a2c", axes=("z", "x+y"), plank_w=0.045, plank_len=4.0)
+    cyl(0.1 * s, 0.1 * s, 0.26 * s, (x, y, 0.13 * s), m, seg=14)
+    cyl(0.112 * s, 0.112 * s, 0.03 * s, (x, y, 0.05 * s), M()["iron"], seg=14)
+    cyl(0.112 * s, 0.112 * s, 0.03 * s, (x, y, 0.21 * s), M()["iron"], seg=14)
+
+
+def crate(x, y, s=0.2, rz=0.0):
+    m = mat("crate", "planks", "#7a5a36", axes=("x+y", "z"), plank_w=0.05, plank_len=4.0)
+    box((s, s, s), (x, y, s / 2), m, rot=(0, 0, rz), bevel=0.01)
+    for dz in (-1, 1):
+        box((s * 1.02, s * 1.02, 0.025), (x, y, s / 2 + dz * s * 0.42), M()["beam_x"], rot=(0, 0, rz), bevel=0.004)
+
+
+def log_pile(x, y, n=3, rz=0.0):
+    import math
+    rows = [n, n - 1, n - 2]
+    for r, cnt in enumerate(rows):
+        for i in range(cnt):
+            off = (i - (cnt - 1) / 2) * 0.09
+            dx, dy = math.cos(math.radians(rz)) * off, math.sin(math.radians(rz)) * off
+            cyl(0.045, 0.045, 0.42, (x + dx, y + dy, 0.045 + r * 0.078), M()["log"], rot=(90, 0, rz), seg=9)
+
+
+def scatter_stones(cx, cy, rx, ry, n, z=0.0):
+    import math
+    for i in range(n):
+        a = rng.random() * math.tau
+        r = 0.7 + rng.random() * 0.35
+        s = 0.05 + rng.random() * 0.06
+        stone((s * 1.3, s, s * 0.7), (cx + math.cos(a) * rx * r, cy + math.sin(a) * ry * r, z + s * 0.2), M()["fstone"],
+              rot=(0, 0, rng.random() * 360))
+
+
+def window(x, y, z, w=0.16, h=0.15, face="-y", shutters=True):
+    """A small window on a wall facing -y / +y / -x / +x."""
+    m = M()
+    rz = {"-y": 0, "+y": 180, "-x": -90, "+x": 90}[face]
+    import math
+    from mathutils import Matrix, Vector
+    R = Matrix.Rotation(math.radians(rz), 3, "Z")
+
+    def at(dx, dy, dz):
+        return Vector((x, y, z)) + R @ Vector((dx, dy, dz))
+    box((w, 0.02, h), at(0, 0.0, 0), m["glass"], rot=(0, 0, rz), bevel=0)
+    box((w + 0.05, 0.035, 0.03), at(0, -0.01, -h / 2 - 0.01), m["beam_x"], rot=(0, 0, rz), bevel=0.005)
+    box((w + 0.03, 0.03, 0.025), at(0, -0.01, h / 2 + 0.01), m["beam_x"], rot=(0, 0, rz), bevel=0.005)
+    box((0.02, 0.03, h), at(0, -0.012, 0), m["beam_z"], rot=(0, 0, rz), bevel=0)
+    box((w, 0.03, 0.018), at(0, -0.012, 0), m["beam_x"], rot=(0, 0, rz), bevel=0)
+    if shutters:
+        sh = mat("shutter", "planks", "#3e5a4a", axes=("z", "x+y"), plank_w=0.04, plank_len=4.0)
+        for s in (-1, 1):
+            box((w * 0.5, 0.018, h * 1.05), at(s * (w * 0.75 + 0.012), -0.012, 0), sh, rot=(0, 0, rz + s * 18), bevel=0.004)
+
+
+def door(x, y, z0, w=0.3, h=0.46, face="-y"):
+    m = M()
+    rz = {"-y": 0, "+y": 180, "-x": -90, "+x": 90}[face]
+    import math
+    from mathutils import Matrix, Vector
+    R = Matrix.Rotation(math.radians(rz), 3, "Z")
+
+    def at(dx, dy, dz):
+        return Vector((x, y, z0)) + R @ Vector((dx, dy, dz))
+    box((w, 0.03, h), at(0, 0, h / 2), m["door"], rot=(0, 0, rz), bevel=0.006)
+    for s in (-1, 1):
+        box((0.045, 0.05, h + 0.04), at(s * (w / 2 + 0.02), -0.005, h / 2 + 0.01), m["beam_z"], rot=(0, 0, rz), bevel=0.006)
+    box((w + 0.12, 0.055, 0.05), at(0, -0.006, h + 0.04), m["beam_x"], rot=(0, 0, rz), bevel=0.006)
+    for dz in (0.1, h - 0.1):
+        box((w * 0.8, 0.034, 0.025), at(-w * 0.08, -0.004, dz), m["iron"], rot=(0, 0, rz), bevel=0.003)
+    sphere(0.015, at(w * 0.33, -0.025, h * 0.5), m["iron"], sub=1)
+    box((w + 0.1, 0.12, 0.04), at(0, -0.06, 0.02), m["stone"], rot=(0, 0, rz), bevel=0.01)
+
+
+# ---------------------------------------------------------------- buildings
+
+def cottage():
+    m = M()
+    W, D, H = 1.36, 1.08, 0.66    # walls
+    z0 = 0.2
+    # fieldstone foundation
+    box((W + 0.14, D + 0.14, z0), (0, 0, z0 / 2), mat("found", "stone", "#6e695f", brick=(0.16, 0.09), mortar=0.03), bevel=0.02)
+    scatter_stones(0, 0, W * 0.62, D * 0.66, 14)
+    # plastered walls in a timber frame
+    box((W, D, H), (0, 0, z0 + H / 2), m["plaster"], bevel=0.01)
+    t = 0.07
+    zt = z0 + H
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            beam((sx * W / 2, sy * D / 2, z0), (sx * W / 2, sy * D / 2, zt), t, m)
+    for sy in (-1, 1):
+        y = sy * (D / 2 + 0.005)
+        beam((-W / 2, y, z0 + 0.03), (W / 2, y, z0 + 0.03), t * 0.9, m)
+        beam((-W / 2, y, zt - 0.02), (W / 2, y, zt - 0.02), t * 0.9, m)
+        beam((-W / 2 + 0.36, y, z0), (-W / 2 + 0.36, y, zt), t * 0.8, m)
+        beam((W / 2 - 0.36, y, z0), (W / 2 - 0.36, y, zt), t * 0.8, m)
+        beam((-W / 2, y, z0 + 0.05), (-W / 2 + 0.36, y, zt - 0.04), t * 0.6, m)
+        beam((W / 2, y, z0 + 0.05), (W / 2 - 0.36, y, zt - 0.04), t * 0.6, m)
+    for sx in (-1, 1):
+        x = sx * (W / 2 + 0.005)
+        beam((x, -D / 2, zt - 0.02), (x, D / 2, zt - 0.02), t * 0.9, m)
+        beam((x, -D / 2, z0 + 0.03), (x, D / 2, z0 + 0.03), t * 0.9, m)
+        beam((x, 0, z0), (x, 0, zt), t * 0.8, m)
+    # gable ends and the thatched roof, ridge along X
+    RH = 0.62
+    for sx in (-1, 1):
+        gable_wall(D, RH, (sx * W / 2, 0, zt), m["plaster"], rot=(0, 0, 90))
+        beam((sx * (W / 2 + 0.01), -D / 2, zt), (sx * (W / 2 + 0.01), 0, zt + RH), t * 0.7, m)
+        beam((sx * (W / 2 + 0.01), D / 2, zt), (sx * (W / 2 + 0.01), 0, zt + RH), t * 0.7, m)
+        beam((sx * (W / 2 + 0.01), 0, zt), (sx * (W / 2 + 0.01), 0, zt + RH), t * 0.6, m)
+    gable_roof(W + 0.34, D + 0.42, RH + 0.2, (0, 0, zt - 0.11), m["thatch"], thick=0.11, sag=0.035)
+    cyl(0.07, 0.07, W + 0.36, (0, 0, zt + RH + 0.08), m["thatch"], rot=(0, 90, 0), seg=10)
+    # front: door, windows, flower box, a bench
+    door(-0.1, -D / 2 - 0.02, z0, 0.28, 0.46)
+    window(0.38, -D / 2 - 0.016, z0 + 0.38)
+    window(-0.47, -D / 2 - 0.016, z0 + 0.4, 0.13, 0.13)
+    window(0.0, D / 2 + 0.016, z0 + 0.4, face="+y", shutters=False)
+    window(W / 2 + 0.016, 0.22, z0 + 0.4, 0.13, 0.13, face="+x")
+    fb = mat("flowerbox", "planks", "#6a4a2c", axes=("x", "z"), plank_w=0.04)
+    box((0.24, 0.07, 0.06), (0.38, -D / 2 - 0.06, z0 + 0.27), fb, bevel=0.006)
+    for i in range(5):
+        sphere(0.028, (0.29 + i * 0.045, -D / 2 - 0.06, z0 + 0.315), mat("flower" + str(i % 2), "plain", ["#c84a3a", "#e0b040"][i % 2]), sub=1)
+    leaf = mat("leaf", "plain", "#4a6a2e")
+    for i in range(4):
+        sphere(0.025, (0.3 + i * 0.055, -D / 2 - 0.075, z0 + 0.3), leaf, sub=1)
+    box((0.34, 0.09, 0.03), (-0.45, -D / 2 - 0.12, 0.2), m["beam_x"], bevel=0.006)
+    for s in (-1, 1):
+        box((0.04, 0.07, 0.18), (-0.45 + s * 0.13, -D / 2 - 0.12, 0.09), m["beam_z"], bevel=0.004)
+    # stone chimney with smoke
+    ch = mat("chimney", "stone", "#6a655c", brick=(0.12, 0.07), mortar=0.025)
+    box((0.22, 0.22, 1.55), (W / 2 - 0.25, D / 2 - 0.2, 0.78 + 0.2), ch, bevel=0.012, taper=(0.9, 0.9))
+    box((0.26, 0.26, 0.05), (W / 2 - 0.25, D / 2 - 0.2, 1.76), m["stone"], bevel=0.01)
+    mark("smoke", (W / 2 - 0.25, D / 2 - 0.2, 1.82))
+    # yard clutter
+    barrel(W / 2 + 0.2, -0.3)
+    barrel(W / 2 + 0.22, -0.06, 0.9)
+    crate(-W / 2 - 0.2, -0.36, 0.2, 12)
+    crate(-W / 2 - 0.16, -0.36, 0.13, 40)
+    log_pile(-W / 2 - 0.18, 0.2, 3, 90)
+    box((0.04, 0.04, 0.4), (W / 2 + 0.2, 0.3, 0.2), m["beam_z"], rot=(0, 18, 0), bevel=0.004)   # leaning axe handle
+    box((0.12, 0.01, 0.06), (W / 2 + 0.26, 0.3, 0.38), m["iron"], rot=(0, 18, 0), bevel=0.003)
+
+
+
+def _ring(n, r, a0=0.0):
+    import math
+    for i in range(n):
+        a = a0 + math.tau * i / n
+        yield math.cos(a) * r, math.sin(a) * r, math.degrees(a)
+
+
+def banner(x, y, z, w, h, rz, color="#2f56a8", trim=True):
+    """A hanging cloth banner on a crossbar, facing -y after rotation rz."""
+    import math
+    cl = mat("banner_" + color, "cloth", color)
+    gold = mat("gold", "metal", "#c9a868")
+    from mathutils import Matrix, Vector
+    R = Matrix.Rotation(math.radians(rz), 3, "Z")
+    o = Vector((x, y, z))
+    box((w, 0.018, h), o + R @ Vector((0, 0, -h / 2)), cl, rot=(0, 0, rz), bevel=0.004)
+    # swallowtail cut: two tips
+    for s in (-1, 1):
+        box((w * 0.42, 0.016, 0.12), o + R @ Vector((s * w * 0.29, 0, -h - 0.05)), cl, rot=(0, 0, rz), bevel=0.003)
+    if trim:
+        box((w * 0.3, 0.024, w * 0.3), o + R @ Vector((0, -0.006, -h * 0.42)), gold, rot=(45, 0, rz), bevel=0.003)
+    box((w + 0.08, 0.03, 0.03), o + R @ Vector((0, 0, 0.01)), M()["beam_x"], rot=(0, 0, rz), bevel=0.004)
+
+
+def hearth():
+    import math
+    m = M()
+    st = mat("hstone", "stone", "#8a8478", brick=(0.26, 0.13))
+    st2 = mat("hstone2", "stone", "#6e695f", brick=(0.4, 0.2), axes=("x", "y"))
+    iron = m["iron"]
+    gold = mat("gold", "metal", "#c9a868")
+    # stepped octagonal plinth with flagstones on top
+    cyl(1.55, 1.62, 0.18, (0, 0, 0.09), st2, seg=8, bevel=0.03)
+    cyl(1.38, 1.45, 0.16, (0, 0, 0.26), st2, seg=8, bevel=0.03)
+    # the drum: a stout round stone keep for the flame
+    cyl(1.0, 1.12, 1.15, (0, 0, 0.34 + 0.575), st, seg=16, bevel=0.02)
+    cyl(1.12, 1.12, 0.12, (0, 0, 1.5), st2, seg=16, bevel=0.02)          # corbel ring
+    flag = mat("flag", "stone", "#857f74", brick=(0.3, 0.3), axes=("x", "y"), moss=False)
+    for x, y, a in _ring(16, 1.08):
+        box((0.12, 0.16, 0.14), (x, y, 1.39), st2, rot=(0, 0, a), bevel=0.012)
+    cyl(1.18, 1.18, 0.12, (0, 0, 1.62), flag, seg=16, bevel=0.02)
+    for x, y, a in _ring(10, 1.08, 0.15):                                 # merlons
+        box((0.2, 0.34, 0.26), (x, y, 1.81), st, rot=(0, 0, a + 90), bevel=0.02)
+    # arched fire-mouths around the drum, glowing from within
+    glowm = mat("emberglow", "glow", "#ff8a30", energy=2.2)
+    for x, y, a in _ring(4, 1.06, math.radians(45)):
+        box((0.26, 0.06, 0.34), (x, y, 0.7), glowm, rot=(0, 0, a + 90), bevel=0)
+        box((0.36, 0.12, 0.06), (x * 1.02, y * 1.02, 0.9), st2, rot=(0, 0, a + 90), bevel=0.01)
+        for s in (-1, 1):
+            nx, ny = -math.sin(math.radians(a)), math.cos(math.radians(a))
+            box((0.07, 0.12, 0.42), (x * 1.02 + nx * s * 0.17, y * 1.02 + ny * s * 0.17, 0.66), st2, rot=(0, 0, a + 90), bevel=0.01)
+    # iron brazier bowl, coals and the flame
+    cyl(0.62, 0.42, 0.32, (0, 0, 1.84), iron, seg=16, bevel=0.01)
+    cyl(0.66, 0.66, 0.05, (0, 0, 2.0), gold, seg=16, bevel=0.005)
+    for x, y, a in _ring(6, 0.5):
+        box((0.06, 0.06, 0.4), (x, y, 1.75), iron, rot=(0, 0, a), bevel=0.005)
+    coal = mat("coal", "rock", "#2a1c14")
+    for x, y, a in _ring(9, 0.32):
+        stone((0.14, 0.12, 0.08), (x, y, 2.02), coal, rot=(0, 0, a))
+    fire = mat("fire", "glow", "#ff7a1a", energy=2.2)
+    fire2 = mat("fire2", "glow", "#ffc04a", energy=2.6)
+    import math as _m
+    for i in range(7):
+        a = _m.tau * i / 7
+        r = 0.22 + (i % 2) * 0.08
+        h = 0.45 + (i % 3) * 0.15
+        cyl(0.0, 0.13, h, (_m.cos(a) * r, _m.sin(a) * r, 2.02 + h / 2), fire, rot=(_m.sin(a) * -14, _m.cos(a) * 14, 0), seg=6, bevel=0)
+    cyl(0.0, 0.26, 0.85, (0, 0, 2.02 + 0.42), fire2, seg=7, bevel=0)
+    mark("light", (0, 0, 2.6))
+    # steps up to the drum, front
+    for i in range(3):
+        box((0.7, 0.22, 0.1), (0, -1.5 + i * 0.12, 0.05 + i * 0.1), st2, bevel=0.012)
+    # four banner poles round the plinth
+    for x, y, a in _ring(4, 1.5, math.radians(45)):
+        cyl(0.04, 0.05, 2.5, (x, y, 1.25), m["beam_z"], seg=8)
+        cyl(0.0, 0.06, 0.12, (x, y, 2.56), gold, seg=8, bevel=0)
+        banner(x * 0.97, y * 0.97, 2.32, 0.42, 0.85, a + 90)
+    # braziers of firewood stacked against the plinth
+    log_pile(1.15, -1.0, 3, 45)
+    log_pile(-1.2, -0.95, 3, -45)
+    scatter_stones(0, 0, 1.75, 1.75, 16)
+
+
+def barracks():
+    import math
+    m = M()
+    st = mat("bstone", "stone", "#6f6a60", brick=(0.24, 0.12))
+    quoin = mat("quoin", "stone", "#8a8478", brick=(0.3, 0.15), moss=False)
+    roof = mat("blueroof", "shingle", "#34497a", axes=("x", "z"), tile=(0.14, 0.08))
+    gold = mat("gold", "metal", "#c9a868")
+    steel = mat("steel", "metal", "#a0a6ae")
+    W, D = 1.56, 1.02
+    box((W + 0.12, D + 0.12, 0.16), (0, 0.1, 0.08), mat("found", "stone", "#6e695f", brick=(0.16, 0.09), mortar=0.03))
+    box((W, D, 0.62), (0, 0.1, 0.16 + 0.31), st, bevel=0.01)
+    for sx in (-1, 1):                                                  # corner quoins
+        for sy in (-1, 1):
+            for k in range(4):
+                big = (k % 2 == 0)
+                box((0.14 if big else 0.1, 0.1 if big else 0.14, 0.13), (sx * (W / 2 - 0.03), 0.1 + sy * (D / 2 - 0.03), 0.24 + k * 0.145), quoin, bevel=0.012)
+    # jettied timber upper floor
+    z1 = 0.78
+    box((W + 0.1, D + 0.1, 0.06), (0, 0.1, z1 + 0.03), m["beam_x"], bevel=0.008)
+    box((W + 0.06, D + 0.06, 0.42), (0, 0.1, z1 + 0.27), m["plaster"], bevel=0.008)
+    t = 0.06
+    for sy in (-1, 1):
+        y = 0.1 + sy * (D / 2 + 0.035)
+        for x in (-W / 2, -W / 6, W / 6, W / 2):
+            beam((x, y, z1 + 0.06), (x, y, z1 + 0.48), t, m)
+        beam((-W / 2, y, z1 + 0.47), (W / 2, y, z1 + 0.47), t, m)
+        for x0 in (-W / 2, W / 6):
+            beam((x0, y, z1 + 0.08), (x0 + W / 3, y, z1 + 0.46), t * 0.7, m)
+    for sx in (-1, 1):
+        x = sx * (W / 2 + 0.035)
+        for y in (0.1 - D / 2, 0.1, 0.1 + D / 2):
+            beam((x, y, z1 + 0.06), (x, y, z1 + 0.48), t, m)
+        beam((x, 0.1 - D / 2, z1 + 0.47), (x, 0.1 + D / 2, z1 + 0.47), t, m)
+    # blue shingled roof, gold trim, dormer and bell turret
+    zt = z1 + 0.5
+    RH = 0.62
+    for sx in (-1, 1):
+        gable_wall(D + 0.06, RH, (sx * (W / 2 + 0.02), 0.1, zt), m["plaster"], rot=(0, 0, 90))
+        beam((sx * (W / 2 + 0.04), 0.1, zt), (sx * (W / 2 + 0.04), 0.1, zt + RH - 0.05), t, m)
+    gable_roof(W + 0.3, D + 0.38, RH + 0.12, (0, 0.1, zt - 0.06), roof, thick=0.06, sag=0.015)
+    for sy in (-1, 1):
+        box((W + 0.32, 0.05, 0.04), (0, 0.1 + sy * (D + 0.36) / 2, zt - 0.06), gold, bevel=0.005)
+    box((0.08, 0.08, W + 0.34), (0, 0.1, zt + RH + 0.08), m["beam_z"], rot=(0, 90, 0), bevel=0.01)
+    tx = -0.4
+    box((0.32, 0.32, 0.42), (tx, 0.1, zt + RH + 0.1), m["plaster"], bevel=0.01)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box((0.05, 0.05, 0.44), (tx + sx * 0.16, 0.1 + sy * 0.16, zt + RH + 0.1), m["beam_z"], bevel=0.005)
+    box((0.14, 0.04, 0.16), (tx, 0.1 - 0.165, zt + RH + 0.14), mat("belldark", "plain", "#1a1410"), bevel=0)
+    cyl(0.05, 0.035, 0.08, (tx, 0.1 - 0.15, zt + RH + 0.12), gold, seg=10, bevel=0)
+    cyl(0.0, 0.28, 0.32, (tx, 0.1, zt + RH + 0.47), roof, seg=4, rot=(0, 0, 45), bevel=0.0)
+    cyl(0.012, 0.012, 0.5, (tx, 0.1, zt + RH + 0.85), m["beam_z"], seg=6, bevel=0)
+    box((0.3, 0.012, 0.18), (tx + 0.16, 0.1, zt + RH + 1.0), mat("banner_#2f56a8", "cloth", "#2f56a8"), bevel=0.003)
+    # gate front: double door, banners, lamps
+    door(-0.18, 0.1 - D / 2 - 0.02, 0.16, 0.26, 0.48)
+    door(0.08, 0.1 - D / 2 - 0.02, 0.16, 0.26, 0.48)
+    box((0.62, 0.06, 0.06), (-0.05, 0.1 - D / 2 - 0.04, 0.72), gold, bevel=0.006)
+    for x in (-0.6, 0.55):
+        banner(x, 0.1 - D / 2 - 0.03, 0.7, 0.22, 0.4, 0)
+        window(x, 0.1 - D / 2 - 0.07, z1 + 0.27, 0.15, 0.14)
+    window(0.1, 0.1 + D / 2 + 0.07, z1 + 0.27, 0.15, 0.14, face="+y")
+    for sy in (-0.2, 0.2):                                             # shields along the side
+        cyl(0.09, 0.09, 0.025, (W / 2 + 0.015, 0.1 + sy * 1.4, 0.5), mat("banner_#2f56a8", "cloth", "#2f56a8"), rot=(0, 90, 0), seg=12)
+        cyl(0.03, 0.03, 0.03, (W / 2 + 0.03, 0.1 + sy * 1.4, 0.5), gold, rot=(0, 90, 0), seg=8, bevel=0)
+    # training yard in front: fence, weapon rack, dummy, archery butt
+    yz = -0.88
+    for k in range(9):
+        x = -0.9 + k * 0.225
+        if abs(x + 0.05) < 0.2:
+            continue
+        cyl(0.025, 0.03, 0.3, (x, yz, 0.15), m["log"], seg=6, bevel=0)
+    for z in (0.12, 0.25):
+        for x0, x1 in ((-0.92, -0.25), (0.15, 0.92)):
+            beam((x0, yz, z), (x1, yz, z), 0.03, m)
+    for s in (-1, 1):
+        beam((-0.75 + s * 0.2, -0.62, 0), (-0.75 + s * 0.2, -0.62, 0.42), 0.04, m)
+    beam((-0.98, -0.62, 0.38), (-0.52, -0.62, 0.38), 0.035, m)
+    for i in range(4):
+        x = -0.88 + i * 0.1
+        box((0.018, 0.012, 0.5), (x, -0.6, 0.27), steel, rot=(6, 0, 0), bevel=0)
+        box((0.07, 0.018, 0.018), (x, -0.6, 0.12), gold, bevel=0)
+    # dummy
+    cyl(0.025, 0.025, 0.62, (0.7, -0.62, 0.31), m["log"], seg=6, bevel=0)
+    box((0.32, 0.035, 0.035), (0.7, -0.62, 0.48), m["beam_x"], bevel=0)
+    hay = mat("hay", "thatch", "#9a8448", axes=("z", "x", "y"), course=0.05)
+    cyl(0.09, 0.1, 0.24, (0.7, -0.62, 0.46), hay, seg=10)
+    sphere(0.07, (0.7, -0.62, 0.66), hay, sub=1)
+    # archery butt
+    cyl(0.15, 0.15, 0.08, (0.32, -0.6, 0.2), hay, rot=(78, 0, 0), seg=14)
+    cyl(0.1, 0.1, 0.085, (0.32, -0.602, 0.2), mat("ring_red", "cloth", "#a8302a"), rot=(78, 0, 0), seg=14, bevel=0)
+    cyl(0.04, 0.04, 0.09, (0.32, -0.604, 0.2), gold, rot=(78, 0, 0), seg=10, bevel=0)
+    barrel(W / 2 + 0.14, 0.35)
+    crate(W / 2 + 0.16, 0.05, 0.18, 20)
+
+
+def tower():
+    import math
+    m = M()
+    st = mat("tstone", "stone", "#8a8478", brick=(0.2, 0.1))
+    st3 = mat("tstone3", "stone", "#6e695f", brick=(0.3, 0.14))
+    roof = mat("blueroof", "shingle", "#34497a", axes=("x", "z"), tile=(0.12, 0.07))
+    gold = mat("gold", "metal", "#c9a868")
+    cyl(0.5, 0.56, 0.3, (0, 0, 0.15), st3, seg=14)
+    cyl(0.36, 0.46, 1.55, (0, 0, 0.3 + 0.775), st, seg=14)
+    cyl(0.4, 0.4, 0.07, (0, 0, 0.95), st3, seg=14)
+    for a in (0, 120, 240):    # arrow slits
+        r = math.radians(a - 90)
+        box((0.06, 0.05, 0.2), (math.cos(r) * 0.41, math.sin(r) * 0.41, 1.2), mat("slit", "plain", "#14100c"), rot=(0, 0, a), bevel=0)
+    door(0, -0.47, 0.3, 0.18, 0.3)
+    # corbels and the timber hoarding
+    for x, y, a in _ring(12, 0.4):
+        box((0.07, 0.12, 0.1), (x, y, 1.8), st3, rot=(0, 0, a), bevel=0.008)
+    cyl(0.6, 0.6, 0.06, (0, 0, 1.88), m["door"], seg=12, bevel=0.008)
+    for x, y, a in _ring(12, 0.57):
+        box((0.04, 0.04, 0.36), (x, y, 2.08), m["beam_z"], bevel=0.004)
+    for z in (1.98, 2.18):
+        cyl(0.58, 0.58, 0.035, (0, 0, z), m["beam_x"], seg=12, bevel=0, caps=False)
+    planks = mat("hoard", "planks", "#5a4028", axes=("x+y", "z"), plank_w=0.05)
+    cyl(0.575, 0.575, 0.16, (0, 0, 2.0), planks, seg=12, bevel=0, caps=False)
+    for x, y, a in _ring(8, 0.5):
+        cyl(0.02, 0.02, 0.5, (x, y, 2.4), m["beam_z"], seg=5, bevel=0)
+    cyl(0.0, 0.78, 0.8, (0, 0, 2.6 + 0.4), roof, seg=12, bevel=0)
+    cyl(0.78, 0.78, 0.04, (0, 0, 2.6), gold, seg=12, bevel=0)
+    cyl(0.012, 0.012, 0.55, (0, 0, 3.6), m["beam_z"], seg=5, bevel=0)
+    box((0.3, 0.012, 0.18), (0.15, 0, 3.75), mat("banner_#2f56a8", "cloth", "#2f56a8"), bevel=0.003)
+    box((0.08, 0.08, 0.11), (0.42, -0.25, 2.32), mat("lampglass", "glow", "#ffcf80", energy=2.5), bevel=0)
+    mark("light", (0.3, -0.2, 2.4))
+    scatter_stones(0, 0, 0.6, 0.6, 7)
+
+
+def woodcut():
+    import math
+    m = M()
+    wall = mat("shedwall", "planks", "#6a5034", axes=("z", "x+y"), plank_w=0.07, plank_len=4.0)
+    roof = mat("woodroof", "shingle", "#6a4c30", axes=("x", "z"), tile=(0.1, 0.06))
+    W, D = 0.62, 0.48
+    box((W + 0.08, D + 0.08, 0.08), (-0.08, 0.06, 0.04), mat("found", "stone", "#6e695f", brick=(0.16, 0.09), mortar=0.03))
+    box((W, D, 0.42), (-0.08, 0.06, 0.08 + 0.21), wall, bevel=0.006)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            beam((-0.08 + sx * W / 2, 0.06 + sy * D / 2, 0.08), (-0.08 + sx * W / 2, 0.06 + sy * D / 2, 0.52), 0.05, m)
+    for sx in (-1, 1):
+        gable_wall(D, 0.28, (-0.08 + sx * W / 2, 0.06, 0.5), wall, rot=(0, 0, 90))
+    gable_roof(W + 0.2, D + 0.24, 0.34, (-0.08, 0.06, 0.46), roof, thick=0.04, sag=0.01)
+    door(-0.18, 0.06 - D / 2 - 0.015, 0.08, 0.17, 0.3)
+    window(0.08, 0.06 - D / 2 - 0.012, 0.32, 0.1, 0.09)
+    # sawhorse with a log, a log pile, the chopping block and its axe
+    for s in (-1, 1):
+        for t in (-1, 1):
+            beam((0.3 + s * 0.09, -0.34 + t * 0.06, 0), (0.3 + s * 0.09, -0.34 - t * 0.02, 0.2), 0.02, m)
+    cyl(0.04, 0.04, 0.34, (0.3, -0.34, 0.22), m["log"], rot=(0, 90, 0), seg=8, bevel=0)
+    log_pile(-0.48, 0.0, 3, 90)
+    log_pile(0.35, 0.28, 2, 0)
+    cyl(0.08, 0.09, 0.13, (0.1, -0.42, 0.065), m["log"], seg=10, bevel=0)
+    cyl(0.078, 0.078, 0.01, (0.1, -0.42, 0.135), m["cut"], seg=10, bevel=0)
+    beam((0.1, -0.42, 0.13), (0.18, -0.4, 0.33), 0.016, m)
+    box((0.07, 0.012, 0.05), (0.13, -0.41, 0.17), m["iron"], rot=(0, -20, 0), bevel=0)
+    for i in range(5):
+        a = i * 1.3
+        box((0.06, 0.025, 0.025), (0.05 + math.cos(a) * 0.12, -0.3 + math.sin(a) * 0.08, 0.012), m["cut"], rot=(0, 0, i * 47), bevel=0)
+
+
+def fisher():
+    import math
+    m = M()
+    deckm = mat("deck", "planks", "#7a5a38", axes=("y", "x"), plank_w=0.06)
+    wall = mat("hutwall", "planks", "#6a5034", axes=("z", "x+y"), plank_w=0.06, plank_len=4.0)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            cyl(0.03, 0.035, 0.3, (sx * 0.4, sy * 0.33, 0.15), m["log"], seg=6, bevel=0)
+    box((0.92, 0.78, 0.04), (0, 0, 0.3), deckm, bevel=0.005)
+    box((0.56, 0.46, 0.4), (-0.12, 0.08, 0.32 + 0.2), wall, bevel=0.006)
+    for sx in (-1, 1):
+        gable_wall(0.46, 0.24, (-0.12 + sx * 0.28, 0.08, 0.72), wall, rot=(0, 0, 90))
+    gable_roof(0.74, 0.66, 0.3, (-0.12, 0.08, 0.68), m["thatch"], thick=0.06, sag=0.012)
+    door(-0.2, 0.08 - 0.245, 0.32, 0.15, 0.27)
+    window(0.04, 0.08 - 0.242, 0.55, 0.1, 0.09)
+    # drying net between two poles
+    for y in (-0.3, 0.3):
+        cyl(0.018, 0.018, 0.62, (0.38, y, 0.62), m["log"], seg=6, bevel=0)
+    beam((0.38, -0.3, 0.92), (0.38, 0.3, 0.92), 0.02, m)
+    net = mat("net", "cloth", "#8a8070")
+    box((0.012, 0.56, 0.36), (0.38, 0, 0.72), net, bevel=0)
+    # fish on a rack
+    beam((0.15, -0.36, 0.62), (0.35, -0.36, 0.62), 0.016, m)
+    for k in range(3):
+        sphere(0.025, (0.19 + k * 0.07, -0.36, 0.56), mat("fish", "metal", "#9aa8b0"), scale=(0.6, 0.6, 2.2), sub=1)
+    # a rowing boat pulled up beside it
+    boat = mat("boat", "planks", "#5a3e26", axes=("x", "z"), plank_w=0.04)
+    import bmesh
+    from kit import _obj
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=6, radius=0.5)
+    for v in bm.verts:
+        v.co.x *= 0.5
+        v.co.y *= 0.18
+        v.co.z = min(v.co.z, 0.0) * 0.16
+    _obj("boat", bm, boat, (0.0, -0.58, 0.08), (0, 0, 8), 0, 1, 50)
+    beam((-0.2, -0.6, 0.06), (0.22, -0.55, 0.1), 0.015, m)
+    cyl(0.07, 0.055, 0.08, (0.2, -0.1, 0.36), mat("basket", "thatch", "#8a6a3a", axes=("z", "x", "y"), course=0.02), seg=10, bevel=0)
+
+
+def quarry():
+    import math
+    m = M()
+    rockm = mat("qrock", "rock", "#7a766e")
+    cutm = mat("cutstone", "stone", "#9a948a", brick=(0.5, 0.5), moss=False)
+    for (x, y, z, sx, sy, sz) in ((-0.2, 0.25, 0.18, 0.62, 0.34, 0.42), (0.25, 0.3, 0.12, 0.4, 0.3, 0.3), (-0.42, 0.0, 0.08, 0.3, 0.3, 0.2), (0.05, 0.36, 0.35, 0.36, 0.24, 0.24)):
+        stone((sx, sy, sz), (x, y, z), rockm, rough=0.35, rot=(0, 0, rng.random() * 40))
+    for i, (x, y, z, r) in enumerate(((0.25, -0.15, 0.07, 10), (0.4, -0.05, 0.07, -8), (0.33, -0.1, 0.21, 22))):
+        box((0.14, 0.14, 0.14), (x, y, z), cutm, rot=(0, 0, r), bevel=0.01)
+    # tripod hoist with a hanging block
+    for a in (0, 120, 240):
+        r = math.radians(a)
+        beam((-0.1 + math.cos(r) * 0.2, -0.2 + math.sin(r) * 0.2, 0), (-0.1, -0.2, 0.6), 0.025, m)
+    box((0.004, 0.004, 0.3), (-0.1, -0.2, 0.43), mat("rope", "plain", "#c8bca0"), bevel=0)
+    box((0.1, 0.1, 0.09), (-0.1, -0.2, 0.25), cutm, bevel=0.008)
+    # a cart and a pick
+    cartm = mat("cart", "planks", "#6a5034", axes=("x", "z"), plank_w=0.05)
+    box((0.26, 0.18, 0.1), (-0.32, -0.36, 0.12), cartm, rot=(0, 0, 15), bevel=0.006)
+    for s in (-1, 1):
+        cyl(0.06, 0.06, 0.02, (-0.32 + s * 0.02, -0.36 + s * 0.1, 0.06), m["door"], rot=(90, 0, 15), seg=10, bevel=0)
+    stone((0.1, 0.08, 0.05), (-0.32, -0.36, 0.19), rockm)
+    beam((0.05, -0.38, 0.01), (0.22, -0.32, 0.06), 0.016, m)
+    box((0.016, 0.1, 0.016), (0.22, -0.32, 0.06), m["iron"], rot=(0, 0, 20), bevel=0)
+    scatter_stones(0, 0, 0.45, 0.45, 9)
+
+
+def manawell():
+    import math
+    st = mat("mstone", "stone", "#6e695f", brick=(0.22, 0.11))
+    mono = mat("monolith", "rock", "#5a5862")
+    rune = mat("rune", "glow", "#a07aff", energy=2.4)
+    mana = mat("manapool", "glow", "#6a48d0", energy=1.4)
+    cyl(0.78, 0.86, 0.32, (0, 0, 0.16), st, seg=16)
+    cyl(0.7, 0.7, 0.05, (0, 0, 0.34), mat("mcap", "stone", "#8a8478", brick=(0.2, 0.2), axes=("x", "y")), seg=16, caps=False)
+    cyl(0.66, 0.66, 0.02, (0, 0, 0.335), mana, seg=16, bevel=0)
+    for x, y, a in _ring(16, 0.74):
+        box((0.12, 0.16, 0.08), (x, y, 0.36), st, rot=(0, 0, a), bevel=0.01)
+    for x, y, a in _ring(4, 0.98, math.radians(45)):
+        box((0.18, 0.18, 1.1), (x, y, 0.55), mono, rot=(math.copysign(5, y), -math.copysign(5, x), a), bevel=0.02, taper=(0.7, 0.7))
+        box((0.04, 0.2, 0.36), (x * 0.92, y * 0.92, 0.6), rune, rot=(0, 0, a), bevel=0)
+    sphere(0.1, (0, 0, 0.75), mat("manaorb", "glow", "#b89cff", energy=2.0), sub=2)
+    mark("light", (0, 0, 0.8))
+    scatter_stones(0, 0, 1.0, 1.0, 10)
+
+
+def lantern():
+    m = M()
+    for x, y, a in _ring(5, 0.12):
+        stone((0.1, 0.09, 0.07), (x - 0.1, y, 0.03), m["fstone"], rot=(0, 0, a))
+    cyl(0.035, 0.045, 1.3, (-0.1, 0, 0.65), m["beam_z"], seg=8, bevel=0)
+    beam((-0.1, 0, 1.27), (0.18, 0, 1.27), 0.04, m)
+    beam((-0.1, 0, 1.1), (0.02, 0, 1.25), 0.025, m)
+    box((0.003, 0.003, 0.06), (0.15, 0, 1.22), m["iron"], bevel=0)
+    box((0.12, 0.12, 0.16), (0.15, 0, 1.1), mat("lampglass", "glow", "#ffcf80", energy=2.5), bevel=0)
+    for z in (1.01, 1.19):
+        box((0.14, 0.14, 0.02), (0.15, 0, z), m["iron"], bevel=0.003)
+    cyl(0.0, 0.1, 0.06, (0.15, 0, 1.23), m["iron"], seg=4, rot=(0, 0, 45), bevel=0)
+    mark("light", (0.15, 0, 1.1))
+
+
+def lorehall():
+    import math
+    m = M()
+    st = mat("bstone", "stone", "#6f6a60", brick=(0.24, 0.12))
+    st2 = mat("tstone", "stone", "#8a8478", brick=(0.2, 0.1))
+    slate = mat("slate", "shingle", "#40454e", axes=("x", "z"), tile=(0.12, 0.07))
+    dome = mat("dome", "shingle", "#34497a", axes=("x+y", "z"), tile=(0.08, 0.06))
+    gold = mat("gold", "metal", "#c9a868")
+    glow = mat("winglow", "glow", "#ffb24a", energy=1.6)
+    W, D, H = 1.34, 0.94, 0.8
+    cx = -0.18
+    box((W + 0.12, D + 0.12, 0.16), (cx, 0.1, 0.08), st, bevel=0.012)
+    box((W, D, H), (cx, 0.1, 0.16 + H / 2), m["plaster"], bevel=0.01)
+    for x in (-W / 2, -W / 6, W / 6, W / 2):
+        for sy in (-1, 1):
+            beam((cx + x, 0.1 + sy * (D / 2 + 0.01), 0.16), (cx + x, 0.1 + sy * (D / 2 + 0.01), 0.16 + H), 0.06, m)
+    for sy in (-1, 1):
+        beam((cx - W / 2, 0.1 + sy * (D / 2 + 0.01), 0.16 + H - 0.02), (cx + W / 2, 0.1 + sy * (D / 2 + 0.01), 0.16 + H - 0.02), 0.06, m)
+    zt = 0.16 + H
+    for sx in (-1, 1):
+        gable_wall(D, 0.82, (cx + sx * W / 2, 0.1, zt), m["plaster"], rot=(0, 0, 90))
+    gable_roof(W + 0.26, D + 0.3, 0.92, (cx, 0.1, zt - 0.06), slate, thick=0.05, sag=0.01)
+    box((W + 0.28, 0.04, 0.04), (cx, 0.1 - (D + 0.3) / 2, zt - 0.06), gold, bevel=0.004)
+    # tall arched windows full of lamplight
+    for x in (-0.48, 0.0):
+        box((0.14, 0.02, 0.36), (cx + x + 0.24 - 0.24, 0.1 - D / 2 - 0.012, 0.6), glow, bevel=0)
+        cyl(0.07, 0.07, 0.02, (cx + x, 0.1 - D / 2 - 0.012, 0.78), glow, rot=(90, 0, 0), seg=10, bevel=0)
+        box((0.2, 0.04, 0.03), (cx + x, 0.1 - D / 2 - 0.02, 0.41), st2, bevel=0.004)
+    door(cx + 0.36, 0.1 - D / 2 - 0.02, 0.16, 0.22, 0.42)
+    # domed star tower with a brass telescope
+    tx, ty = 0.62, 0.28
+    cyl(0.3, 0.34, 1.5, (tx, ty, 0.75), st2, seg=14)
+    cyl(0.36, 0.36, 0.08, (tx, ty, 1.52), st, seg=14)
+    from kit import _obj
+    import bmesh
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=8, radius=0.33)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.01], context="VERTS")
+    _obj("dome", bm, dome, (tx, ty, 1.56), (0, 0, 0), 0, 1, 60)
+    cyl(0.03, 0.05, 0.45, (tx + 0.12, ty - 0.1, 1.95), gold, rot=(-40, 30, 0), seg=8, bevel=0)
+    box((0.1, 0.02, 0.18), (tx, ty - 0.33, 1.1), glow, bevel=0)
+    mark("light", (cx, 0.1 - D / 2 - 0.3, 0.6))
+    # reading yard: lectern with a book, scroll crates and a banner
+    cyl(0.025, 0.04, 0.36, (-0.78, -0.62, 0.18), m["beam_z"], seg=6, bevel=0)
+    box((0.18, 0.14, 0.02), (-0.78, -0.62, 0.38), m["beam_x"], rot=(20, 0, 0), bevel=0)
+    box((0.16, 0.12, 0.012), (-0.78, -0.625, 0.395), mat("page", "plain", "#e8dcc0"), rot=(20, 0, 0), bevel=0)
+    crate(0.1, -0.66, 0.18, 10)
+    for k in range(4):
+        cyl(0.018, 0.018, 0.16, (0.05 + k * 0.035, -0.66, 0.2), mat("page", "plain", "#e8dcc0"), rot=(0, 90, 0), seg=6, bevel=0)
+    cyl(0.014, 0.014, 0.95, (-0.95, -0.3, 0.47), m["beam_z"], seg=6, bevel=0)
+    banner(-0.95, -0.3, 0.9, 0.2, 0.34, 90)
+
+
+def sanctum():
+    import math
+    st = mat("tstone", "stone", "#8a8478", brick=(0.2, 0.1))
+    st3 = mat("tstone3", "stone", "#6e695f", brick=(0.3, 0.14))
+    violet = mat("violetroof", "shingle", "#4a3a7a", axes=("x+y", "z"), tile=(0.1, 0.07))
+    gold = mat("gold", "metal", "#c9a868")
+    win = mat("manawin", "glow", "#c8b0ff", energy=2.2)
+    m = M()
+    cyl(0.84, 0.9, 0.18, (0, 0, 0.09), st3, seg=8, bevel=0.02)
+    cyl(0.66, 0.72, 0.7, (0, 0, 0.18 + 0.35), st, seg=8, bevel=0.015)
+    for x, y, a in _ring(8, 0.72, math.radians(22.5)):            # buttresses
+        box((0.1, 0.16, 0.6), (x, y, 0.45), st3, rot=(0, 0, a), bevel=0.012, taper=(0.6, 1.0))
+    cyl(0.74, 0.74, 0.05, (0, 0, 0.9), gold, seg=8, bevel=0)
+    cyl(0.0, 0.78, 0.62, (0, 0, 0.92 + 0.31), violet, seg=8, bevel=0)
+    cyl(0.2, 0.25, 0.8, (0, 0, 1.3 + 0.4), st, seg=8)
+    cyl(0.27, 0.27, 0.03, (0, 0, 1.9), gold, seg=8, bevel=0)
+    cyl(0.0, 0.28, 0.5, (0, 0, 2.17), violet, seg=8, bevel=0)
+    sphere(0.09, (0, 0, 2.55), mat("crystal", "glow", "#b89cff", energy=3.0), scale=(0.7, 0.7, 1.5), sub=1)
+    door(0, -0.67, 0.18, 0.26, 0.4)
+    for a in (-50, 50, 180):
+        r = math.radians(a - 90)
+        box((0.08, 0.02, 0.2), (math.cos(r) * 0.69, math.sin(r) * 0.69, 0.6), win, rot=(0, 0, a), bevel=0)
+    box((0.06, 0.02, 0.14), (0, -0.23, 1.62), win, bevel=0)
+    mark("light", (0, -0.3, 2.3))
+    # standing rune stones
+    for x, y, a in _ring(3, 0.98, 0.5):
+        box((0.1, 0.06, 0.36), (x, y, 0.18), st3, rot=(0, 3, a + 90), bevel=0.012, taper=(0.8, 0.8))
+        box((0.04, 0.02, 0.12), (x * 0.97, y * 0.97, 0.22), win, rot=(0, 0, a + 90), bevel=0)
+
+
+def palisade_post():
+    stake = mat("stake", "beam", "#5a4028", axes=("z", "x+y"))
+    box((0.62, 0.62, 0.06), (0, 0, 0.03), mat("berm", "rock", "#4f3c28"), bevel=0.02)
+    cyl(0.11, 0.12, 1.1, (0, 0, 0.55), stake, seg=7, bevel=0)
+    cyl(0.0, 0.11, 0.24, (0, 0, 1.22), stake, seg=7, bevel=0)
+    box((0.26, 0.26, 0.06), (0, 0, 0.75), M()["iron"], bevel=0.005)
+
+
+def palisade_arm():
+    m = M()
+    for k, x in enumerate((0.21, 0.42)):
+        stake = mat("stake" + str(k % 2), "beam", ["#5a4028", "#4c3520"][k % 2], axes=("z", "x+y"))
+        h = 0.95 + rng.random() * 0.16
+        cyl(0.1, 0.11, h, (x, 0, h / 2), stake, seg=7, bevel=0, rot=(0, rng.random() * 6 - 3, 0))
+        cyl(0.0, 0.1, 0.22, (x, 0, h + 0.11), stake, seg=7, bevel=0)
+    for z in (0.32, 0.76):
+        beam((0.0, -0.12, z), (0.5, -0.12, z), 0.06, m)
+    box((0.5, 0.56, 0.06), (0.25, 0, 0.03), mat("berm", "rock", "#4f3c28"), bevel=0.02)
+
+
+def stonewall_post():
+    st = mat("wstone", "stone", "#8a8478", brick=(0.3, 0.16))
+    st3 = mat("wstone3", "stone", "#6e695f", brick=(0.3, 0.3), axes=("x", "y"))
+    box((0.62, 0.62, 1.15), (0, 0, 0.575), st, bevel=0.025)
+    box((0.7, 0.7, 0.1), (0, 0, 1.2), st3, bevel=0.015)
+    box((0.72, 0.72, 0.12), (0, 0, 0.06), st3, bevel=0.015)
+
+
+def stonewall_arm():
+    st = mat("wstone", "stone", "#8a8478", brick=(0.3, 0.16))
+    st3 = mat("wstone3", "stone", "#6e695f", brick=(0.3, 0.3), axes=("x", "y"))
+    box((0.5, 0.46, 0.95), (0.25, 0, 0.475), st, bevel=0.015)
+    box((0.5, 0.5, 0.06), (0.25, 0, 0.98), st3, bevel=0.01)
+    box((0.2, 0.46, 0.2), (0.36, 0, 1.11), st, bevel=0.015)
+
+
+def nest():
+    import math
+    sludge = mat("sludge", "rock", "#3a2a34")
+    sludge2 = mat("sludge2", "rock", "#4a3040")
+    bone = mat("bone", "beam", "#cfc6a8", axes=("z", "x+y"))
+    glow = mat("nestglow", "glow", "#8aff3a", energy=4.0)
+    sphere(1.0, (0, 0, 0.0), sludge, scale=(1.25, 1.1, 0.45), sub=3, rough=0.12)
+    for i in range(7):
+        a = math.tau * i / 7 + rng.random() * 0.4
+        r = 0.8 + rng.random() * 0.3
+        sphere(0.34 + rng.random() * 0.2, (math.cos(a) * r, math.sin(a) * r, 0.0), sludge2 if i % 2 else sludge, scale=(1, 1, 0.6), sub=2, rough=0.2)
+    sphere(0.34, (0, 0, 0.42), glow, scale=(1, 1, 0.35), sub=2)
+    for i in range(11):
+        a = math.tau * i / 11 + rng.random() * 0.3
+        r = 0.95 + rng.random() * 0.3
+        h = 0.55 + rng.random() * 0.55
+        cyl(0.0, 0.07, h, (math.cos(a) * r, math.sin(a) * r, h * 0.42), bone, rot=(-math.sin(a) * 26, math.cos(a) * 26, 0), seg=6, bevel=0)
+    for i in range(5):
+        a = rng.random() * math.tau
+        sphere(0.08 + rng.random() * 0.06, (math.cos(a) * 0.62, math.sin(a) * 0.56, 0.34), glow, sub=1)
+    mark("light", (0, 0, 0.8))
+
+
+KINDS = {"cottage": cottage, "hearth": hearth, "barracks": barracks, "tower": tower, "woodcut": woodcut,
+         "fisher": fisher, "quarry": quarry, "manawell": manawell, "lantern": lantern, "lorehall": lorehall,
+         "sanctum": sanctum, "palisade_post": palisade_post, "palisade_arm": palisade_arm,
+         "stonewall_post": stonewall_post, "stonewall_arm": stonewall_arm, "nest": nest}
+SIZES = {"woodcut": 512, "fisher": 512, "quarry": 512, "lantern": 256, "palisade_post": 256, "palisade_arm": 256,
+         "stonewall_post": 256, "stonewall_arm": 256, "tower": 512}
+
+
+
+# ---------------------------------------------------------------- Gloam
+# Built in game space (x right, y up, z forward), leaned forward, then mapped to Blender.
+
+class Body:
+    def __init__(self, sc, lean):
+        import math
+        self.sc, self.lean = sc, lean
+        self.c, self.s = math.cos(lean), math.sin(lean)
+
+    def p(self, x, y, z):
+        """Game-space point (unleaned body space) -> Blender location."""
+        y2 = y * self.c - z * self.s
+        z2 = y * self.s + z * self.c
+        return (x * self.sc, -z2 * self.sc, y2 * self.sc)
+
+    def h(self, x, y, z):
+        """Game-space (height, forward) of a body point after the lean, for rig pivots."""
+        y2 = y * self.c - z * self.s
+        z2 = y * self.s + z * self.c
+        return y2 * self.sc, z2 * self.sc
+
+    def rot(self, rx=0.0, ry=0.0, rz=0.0):
+        import math
+        return (rx + math.degrees(self.lean), ry, rz)
+
+
+def _limb(b, a, c, r1, r2, m, code=0, piv=None, seg=7):
+    """A tapered limb segment between body points a and c (game space)."""
+    from mathutils import Vector
+    pa, pc = Vector(b.p(*a)), Vector(c and b.p(*c))
+    d = pc - pa
+    ob = cyl(r2 * b.sc, r1 * b.sc, d.length, (pa + pc) / 2, m, seg=seg, bevel=0)
+    ob.rotation_mode = "QUATERNION"
+    ob.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    ob.data.polygons.foreach_set("use_smooth", [True] * len(ob.data.polygons))
+    if code:
+        hy, hz = b.h(*piv)
+        kit.rig(ob, code, hy, hz)
+    return ob
+
+
+def husk_body(sc=1.0, lean=0.28, skin="#59604c", dark="#2e3129", brute=False):
+    import math
+    b = Body(sc, lean)
+    flesh = mat("flesh_" + skin, "flesh", skin)
+    darkm = mat("flesh_" + dark, "flesh", dark, scale=14.0)
+    rags = mat("rags", "cloth", "#3a3226")
+    bone = mat("bone", "beam", "#cfc6a8", axes=("z", "x+y"))
+    eye = mat("eye", "glow", "#9aff3a", energy=2.5)
+    sub = 1
+    # torso: gaunt chest, hunched shoulders, spine ridge
+    sphere(0.24 * sc, b.p(0, 0.82, 0), flesh, scale=(1.0, 0.65, 1.45), sub=2, rough=0.1).rotation_euler = [math.radians(a) for a in b.rot()]
+    sphere(0.26 * sc, b.p(0, 1.06, -0.04), darkm, scale=(1.25, 0.8, 0.6), sub=sub, rough=0.12).rotation_euler = [math.radians(a) for a in b.rot()]
+    sphere(0.12 * sc, b.p(0, 0.56, 0), darkm, scale=(1.4, 1.0, 0.8), sub=sub).rotation_euler = [math.radians(a) for a in b.rot()]
+    ribs = mat("ribs", "beam", "#8e866e", axes=("x", "y+z"))
+    for k in range(3):   # ribs
+        box((0.26 * sc, 0.016 * sc, 0.02 * sc), b.p(0, 0.76 + k * 0.08, 0.14), ribs, rot=b.rot(), bevel=0)
+    for k in range(4):   # spine knobs
+        sphere(0.04 * sc, b.p(0, 0.7 + k * 0.12, -0.16), bone, sub=1)
+    # head: low-slung, long jaw, glowing eyes
+    sphere(0.16 * sc, b.p(0, 1.2, 0.17), flesh, scale=(0.95, 1.1, 1.0), sub=2, rough=0.12)
+    sphere(0.11 * sc, b.p(0, 1.1, 0.26), darkm, scale=(1.0, 1.1, 0.7), sub=1)
+    for x in (-0.065, 0.065):
+        sphere(0.035 * sc, b.p(x, 1.23, 0.31), eye, sub=1)
+    for x in (-0.04, 0.0, 0.04):   # teeth
+        cyl(0.0, 0.012 * sc, 0.05 * sc, b.p(x, 1.06, 0.33), bone, rot=b.rot(180, 0, 0), seg=4, bevel=0)
+    # legs: thigh, shin, foot (pivot at the hip)
+    for code, x in ((1, -0.12), (2, 0.12)):
+        piv = (0, 0.5, 0)
+        _limb(b, (x, 0.52, 0), (x * 1.1, 0.26, 0.05), 0.075, 0.06, flesh, code, piv)
+        _limb(b, (x * 1.1, 0.27, 0.05), (x * 1.1, 0.03, -0.02), 0.055, 0.04, darkm, code, piv)
+        box((0.09 * sc, 0.16 * sc, 0.05 * sc), b.p(x * 1.1, 0.02, 0.04), darkm, rot=b.rot(-math.degrees(lean)), bevel=0.01 * sc)
+        kit.rig(PARTS_LAST(), code, *b.h(*piv))
+    # arms: long, hanging forward, clawed (pivot at the shoulder)
+    for code, x in ((3, -0.29), (4, 0.29)):
+        piv = (0, 1.08, 0.04)
+        sphere(0.085 * sc, b.p(x * 0.93, 1.08, 0.04), darkm, sub=1)
+        kit.rig(PARTS_LAST(), code, *b.h(*piv))
+        _limb(b, (x * 0.95, 1.08, 0.04), (x * 1.02, 0.8, 0.1), 0.06, 0.05, flesh, code, piv)
+        _limb(b, (x * 1.02, 0.81, 0.1), (x * 1.0, 0.52, 0.2), 0.048, 0.04, flesh, code, piv)
+        for k in (-1, 0, 1):
+            _limb(b, (x * 1.0 + k * 0.025, 0.53, 0.2), (x * 1.0 + k * 0.035, 0.4, 0.27), 0.016, 0.004, bone, code, piv, seg=4)
+    # rags hanging from the hips
+    for k, x in enumerate((-0.13, 0.0, 0.13)):
+        box((0.12 * sc, 0.03 * sc, (0.26 + k % 2 * 0.06) * sc), b.p(x, 0.46, 0.1), rags, rot=b.rot(-6), bevel=0)
+    if brute:
+        for k in range(3):
+            cyl(0.0, 0.06 * sc, 0.35 * sc, b.p((k - 1) * 0.16, 1.24, -0.12), bone, rot=b.rot(-30), seg=5, bevel=0)
+        plate = mat("plate", "rock", "#8a8270")
+        for x in (-0.28, 0.28):   # shoulder plates of bone
+            sphere(0.14 * sc, b.p(x, 1.15, -0.02), plate, scale=(1.0, 1.1, 0.45), sub=1, rough=0.2).rotation_euler = [math.radians(a) for a in b.rot(0, x * 70, 0)]
+    return b
+
+
+def PARTS_LAST():
+    return kit.PARTS[-1]
+
+
+def husk():
+    husk_body(0.55, 0.28)
+
+
+def skitter():
+    husk_body(0.55 * 0.62, 0.9, skin="#6a5a48", dark="#3a2e26")
+
+
+def brute():
+    husk_body(0.55 * 2.1, 0.15, skin="#4e5446", dark="#2a2c24", brute=True)
+
+
+def thornback():
+    import math
+    b = husk_body(0.55 * 1.15, 0.38, skin="#5a5040", dark="#30291f")
+    bone = mat("bone", "beam", "#cfc6a8", axes=("z", "x+y"))
+    for k in range(5):
+        cyl(0.0, 0.07 * b.sc, (0.34 - k * 0.03) * b.sc, b.p(0, 1.15 - k * 0.15, -0.18), bone, rot=b.rot(-40), seg=5, bevel=0)
+    plate = mat("plate", "rock", "#8a8270")
+    for x in (-0.3, 0.3):
+        sphere(0.17 * b.sc, b.p(x, 1.17, 0), plate, scale=(1.0, 1.15, 0.5), sub=1, rough=0.2).rotation_euler = [math.radians(a) for a in b.rot(0, x * 52, 0)]
+
+
+def behemoth():
+    import math
+    b = husk_body(0.55 * 3.4, 0.12, skin="#4a4a40", dark="#262620", brute=True)
+    bone = mat("bone", "beam", "#cfc6a8", axes=("z", "x+y"))
+    core = mat("core", "glow", "#c6ff6a", energy=5.0)
+    sphere(0.1 * b.sc, b.p(0, 0.85, 0.16), core, sub=1)
+    for k in range(6):
+        a = -1.2 + k * 0.48
+        cyl(0.0, 0.04 * b.sc, (0.3 if k in (0, 5) else 0.2) * b.sc, b.p(math.sin(a) * 0.17, 1.38, 0.12 + math.cos(a) * 0.06), bone,
+            rot=b.rot(-17, a * 28, 0), seg=5, bevel=0)
+
+
+def bloater():
+    import math
+    b = Body(0.55, 0.0)
+    skin = mat("flesh_bloat", "flesh", "#5f6a4a", scale=6.0)
+    dark = mat("flesh_#2e3129", "flesh", "#2e3129", scale=14.0)
+    boil = mat("boil", "glow", "#8ae83a", energy=1.6)
+    for code, x in ((1, -0.18), (2, 0.18)):
+        _limb(b, (x, 0.36, 0), (x, 0.02, 0), 0.1, 0.08, dark, code, (0, 0.34, 0))
+    sphere(0.55 * b.sc, b.p(0, 0.8, 0.04), skin, scale=(1.05, 1.0, 0.95), sub=2, rough=0.08)
+    sphere(0.42 * b.sc, b.p(0, 0.66, 0.2), skin, scale=(1.0, 0.8, 0.8), sub=2, rough=0.06)
+    sphere(0.17 * b.sc, b.p(0, 1.38, 0.22), dark, sub=2, rough=0.1)
+    for x in (-0.07, 0.07):
+        sphere(0.04 * b.sc, b.p(x, 1.4, 0.37), mat("eye", "glow", "#9aff3a", energy=2.5), sub=1)
+    for k in range(10):
+        a = k * 2.4
+        hgt = 0.45 + math.fmod(k * 0.37, 0.75)
+        sphere((0.06 + math.fmod(k * 0.13, 0.06)) * b.sc, b.p(math.sin(a) * 0.52, hgt, math.cos(a) * 0.5), boil, sub=1)
+    for code, x in ((3, -0.52), (4, 0.52)):
+        _limb(b, (x, 1.1, 0.12), (x * 1.05, 0.72, 0.18), 0.05, 0.04, dark, code, (0, 1.1, 0.12))
+
+
+GLOAM = {"husk": husk, "skitter": skitter, "brute": brute, "thornback": thornback, "behemoth": behemoth, "bloater": bloater}
+KINDS.update(GLOAM)
+SIZES.update({"husk": 256, "skitter": 256, "brute": 512, "thornback": 512, "behemoth": 1024, "bloater": 512})
+
+
+if __name__ == "__main__":
+    want = [a for a in sys.argv[1:] if a in KINDS] or list(KINDS)
+    os.makedirs(OUT, exist_ok=True)
+    for k in want:
+        kit.reset(sum(map(ord, k)))
+        KINDS[k]()
+        kit.finish(k, OUT, SIZES.get(k, 1024))
