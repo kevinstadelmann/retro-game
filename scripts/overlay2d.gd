@@ -41,7 +41,7 @@ func _draw() -> void:
 			if sp != null:
 				_bar(sp, clampf(b.d.w * 700.0 / main.cam_dist, 24, 120), b.hp / b.max_hp)
 		if sel and b.d.has("range"):
-			_circle(Vector3(b.tx + b.d.w / 2.0, 0.05, b.ty + b.d.h / 2.0), b.d.range / T, Color(1, 0.81, 0.42, 0.6))
+			_circle(Vector3(b.tx + b.d.w / 2.0, 0.05, b.ty + b.d.h / 2.0), sim.tower_range(b) / T, Color(1, 0.81, 0.42, 0.6))
 	for u in sim.units_in_rect(view):
 		if not u.alive:
 			continue

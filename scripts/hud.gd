@@ -3,6 +3,7 @@ extends CanvasLayer
 
 signal build_pressed(type: String)
 signal train_pressed(type: String)
+signal research_pressed(id: String)
 signal demolish_pressed
 signal minimap_clicked(world_pos: Vector2)
 signal start_pressed
@@ -88,8 +89,8 @@ func _ready() -> void:
 		b.custom_minimum_size = Vector2(60, 58)
 		b.text = "%s %s\n%s" % [d.key, d.name, _cost_str(d.cost)]
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.custom_minimum_size = Vector2(74, 66)
-		b.tooltip_text = d.desc
+		b.custom_minimum_size = Vector2(66, 66)
+		b.tooltip_text = d.desc + ("\nNeeds the %s." % Defs.AGE_NAMES[d.age] if d.get("age", 1) > 1 else "")
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func(): build_pressed.emit(t))
 		bar.add_child(b)
@@ -298,7 +299,7 @@ func refresh() -> void:
 	top.text = "Gold [color=#ffcf6a]%d[/color]   Wood [color=#ffcf6a]%d[/color]   Stone [color=#ffcf6a]%d[/color]   Mana [color=#b98cff]%d[/color]   Colonists [color=#ffcf6a]%d[/color]   Workers [color=%s]%d/%d[/color]   Food [color=%s]%d/%d[/color]" % [
 		r.gold, r.wood, r.stone, int(r.mana), s.pop, "#ff6a5a" if free_w <= 0 else "#ffcf6a", free_w, s.workers,
 		"#ff6a5a" if free_f <= 0 else "#ffcf6a", free_f, s.food]
-	var ct := "[right]Day %d · %s%s\n" % [1 + int(sim.game_time / 120), _fmt(sim.game_time), (" · x%d" % main.speed) if main.speed > 1 else ""]
+	var ct := "[right]%s · Day %d · %s%s\n" % [Defs.AGE_NAMES[sim.age], 1 + int(sim.game_time / 120), _fmt(sim.game_time), (" · x%d" % main.speed) if main.speed > 1 else ""]
 	if sim.wave_idx < Defs.WAVES.size():
 		var w: Dictionary = Defs.WAVES[sim.wave_idx]
 		var left: float = w.t - sim.game_time
@@ -340,6 +341,18 @@ func _refresh_info() -> void:
 			html += "\nQueue: %s%s" % [", ".join(q) if q.size() else "empty", (" (%d%%)" % int(b.qt / Defs.TRAIN_TIME * 100)) if q.size() else ""]
 			for t in b.d.trains:
 				buttons.append(["%s %s" % [Defs.UNITS[t].name, _cost_str(Defs.UNITS[t].cost)], t, Defs.UNITS[t].desc])
+		if b.d.get("research", false):
+			if b.tech != "":
+				var t: Dictionary = Defs.TECHS[b.tech]
+				html += "\nResearching: %s (%d%%)" % [t.name, int(b.tech_t / t.time * 100)]
+			else:
+				html += "\nNow in the %s." % Defs.AGE_NAMES[sim.age]
+			for id in Defs.TECH_ORDER:
+				var t: Dictionary = Defs.TECHS[id]
+				if sim.techs.has(id) or (t.has("to_age") and t.to_age != sim.age + 1):
+					continue
+				var why := sim.why_not_tech(b, id)
+				buttons.append(["%s %s" % [t.name, _cost_str(t.cost)], "__tech:" + id, t.desc + ("\n" + why if why != "" else "")])
 		if b.type != "hearth":
 			buttons.append(["Demolish", "__demolish", "Refunds half the cost."])
 	elif sel.size() > 0:
@@ -365,7 +378,10 @@ func _refresh_info() -> void:
 		btn.tooltip_text = bt[2]
 		btn.focus_mode = Control.FOCUS_NONE
 		var id: String = bt[1]
-		btn.pressed.connect(func(): demolish_pressed.emit() if id == "__demolish" else train_pressed.emit(id))
+		if id.begins_with("__tech:"):
+			btn.pressed.connect(func(): research_pressed.emit(id.substr(7)))
+		else:
+			btn.pressed.connect(func(): demolish_pressed.emit() if id == "__demolish" else train_pressed.emit(id))
 		info_buttons.add_child(btn)
 
 

@@ -69,6 +69,8 @@ class Building:
 	var hit := 0.0
 	var rally := Vector2.ZERO
 	var has_rally := false
+	var tech := ""      # what a Lorehall is researching
+	var tech_t := 0.0
 
 	func rect() -> Rect2:
 		return Rect2(tx * Defs.T, ty * Defs.T, d.w * Defs.T, d.h * Defs.T)
@@ -94,7 +96,9 @@ var flow_task := -1
 var _flow_result := PackedInt32Array()
 var econ_timer := 0.0
 var path_budget := 0  # A* searches allowed this tick (keeps big fights smooth)
-var deaths := 0  # units that died this tick (so we only compact the list when needed)
+var deaths := 0
+var age := 1          # 1 timber, 2 stone, 3 arcana
+var techs := {}       # researched tech id -> true  # units that died this tick (so we only compact the list when needed)
 var sfx_budget := 0
 var rng := RandomNumberGenerator.new()
 var hearth: Building
@@ -117,6 +121,7 @@ func new_game(seed_value: int) -> void:
 	map.generate(seed_value)
 	res = Defs.START_RES.duplicate()
 	units.clear(); buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
+	age = 1; techs.clear()
 	next_id = 1; game_time = 0.0; wave_idx = 0; alarm = 0.0; over = false; won = false
 	flow_dirty = true; flow_sync = true; econ_timer = 0.0
 	wave_warned.clear(); wave_side.clear()
@@ -182,7 +187,7 @@ func place_building(type: String, tx: int, ty: int, free := false) -> Building:
 	b.id = next_id; next_id += 1
 	b.type = type; b.d = d; b.tx = tx; b.ty = ty
 	b.pos = Vector2((tx + d.w / 2.0) * T, (ty + d.h / 2.0) * T)
-	b.hp = d.hp; b.max_hp = d.hp
+	b.hp = d.hp * hp_mult(d); b.max_hp = b.hp
 	buildings.append(b)
 	by_id[b.id] = b
 	map.set_occupied(tx, ty, d.w, d.h, b.id)
@@ -272,6 +277,8 @@ func affordable(cost: Dictionary) -> bool:
 func why_not(type: String) -> String:
 	var is_unit := Defs.UNITS.has(type)
 	var d: Dictionary = Defs.UNITS[type] if is_unit else Defs.BUILDINGS[type]
+	if d.get("age", 1) > age:
+		return "Needs the %s. Research it at a Lorehall." % Defs.AGE_NAMES[d.age]
 	if not affordable(d.cost):
 		var missing := []
 		for k in d.cost:
@@ -330,6 +337,113 @@ func train(b: Building, type: String) -> bool:
 	b.queue.append(type)
 	sound.emit("click")
 	return true
+
+
+# ---------------------------------------------------------------- research
+
+func hp_mult(d: Dictionary) -> float:
+	var m := 1.0
+	if techs.has("masonry"):
+		m *= 1.3
+	if techs.has("walls") and d.get("wall", false):
+		m *= 1.6
+	return m
+
+
+func dmg_of(u: Unit) -> float:
+	if techs.has("steel") and u.team == PLAYER and u.d.get("melee", false):
+		return u.d.dmg * 1.25
+	return u.d.dmg
+
+
+func range_of(u: Unit) -> float:
+	if techs.has("longbow") and u.type == "archer":
+		return u.d.range + 1.5 * T
+	return u.d.range
+
+
+func tower_range(b: Building) -> float:
+	return b.d.range + (1.5 * T if techs.has("longbow") else 0.0)
+
+
+func splash_of(u: Unit) -> float:
+	return u.d.get("splash", 0.0) * (1.3 if techs.has("runes") else 1.0)
+
+
+func heal_of(u: Unit) -> float:
+	return u.d.get("heal", 0.0) * (1.3 if techs.has("runes") else 1.0)
+
+
+func researching(id: String) -> bool:
+	for b in buildings:
+		if b.tech == id:
+			return true
+	return false
+
+
+## Why this tech can't be started right now, or "" if it can.
+func why_not_tech(b: Building, id: String) -> String:
+	var t: Dictionary = Defs.TECHS[id]
+	if techs.has(id):
+		return "Already known."
+	if researching(id):
+		return "Already being researched."
+	if b != null and b.tech != "":
+		return "This Lorehall is busy."
+	if age < t.needs_age:
+		return "Needs the %s first." % Defs.AGE_NAMES[t.needs_age]
+	if t.has("to_age") and t.to_age != age + 1:
+		return "Not yet."
+	if not affordable(t.cost):
+		var missing := []
+		for k in t.cost:
+			if res[k] < t.cost[k]:
+				missing.append(k)
+		return "Not enough " + " & ".join(missing)
+	return ""
+
+
+func research(b: Building, id: String) -> bool:
+	if b == null or not b.alive or not b.d.get("research", false):
+		return false
+	var why := why_not_tech(b, id)
+	if why != "":
+		message.emit(why, AMBER); sound.emit("no")
+		return false
+	for k in Defs.TECHS[id].cost:
+		res[k] -= Defs.TECHS[id].cost[k]
+	b.tech = id
+	b.tech_t = 0.0
+	sound.emit("click")
+	return true
+
+
+func _update_research(dt: float) -> void:
+	for b in buildings:
+		if b.tech == "":
+			continue
+		b.tech_t += dt
+		var t: Dictionary = Defs.TECHS[b.tech]
+		if b.tech_t >= t.time:
+			finish_tech(b.tech)
+			b.tech = ""
+			b.tech_t = 0.0
+
+
+func finish_tech(id: String) -> void:
+	var t: Dictionary = Defs.TECHS[id]
+	techs[id] = true
+	if t.has("to_age"):
+		age = t.to_age
+		message.emit("The %s dawns! %s" % [t.name, t.desc], Color("#ffd36b"))
+	else:
+		message.emit("%s researched. %s" % [t.name, t.desc], Color("#a8d0ff"))
+	if id == "walls" or id == "masonry":
+		for b in buildings:  # existing buildings get the bonus too
+			var f := hp_mult(b.d) / maxf(b.max_hp / b.d.hp, 0.001)
+			b.max_hp *= f
+			b.hp *= f
+	sound.emit("click")
 
 
 ## Plain move (attack=false): troops walk there and ignore enemies until they arrive (retreat, reposition).
@@ -641,6 +755,7 @@ func update(dt: float) -> void:
 		alarm -= dt
 	_update_economy(dt)
 	_update_training(dt)
+	_update_research(dt)
 	_update_active(dt)
 	_rebuild_grid()
 	path_budget = 40
@@ -800,7 +915,7 @@ func _update_towers(dt: float) -> void:
 		if b.cd > 0:
 			continue
 		var best = null
-		var bd: float = b.d.range
+		var bd: float = tower_range(b)
 		for e in units_near(b.pos, bd):
 			if e.team == GLOAM and e.alive:
 				var dd: float = b.pos.distance_to(e.pos)
@@ -824,7 +939,7 @@ func _update_player(u: Unit, dt: float) -> void:
 					bw = a.max_hp - a.hp; best = a
 			if best != null and res.mana >= d.heal_cost:
 				res.mana -= d.heal_cost
-				best.hp = minf(best.max_hp, best.hp + d.heal)
+				best.hp = minf(best.max_hp, best.hp + heal_of(u))
 				u.cd = d.rate
 				u.face = -1 if best.pos.x < u.pos.x else 1
 				for i in 6:
@@ -840,24 +955,25 @@ func _update_player(u: Unit, dt: float) -> void:
 		u.focus = null
 	if u.focus != null:
 		u.target = u.focus
-	var acq: float = maxf(d.range, d.get("acq", 0.0))
+	var rng_px := range_of(u)
+	var acq: float = maxf(rng_px, d.get("acq", 0.0))
 	var valid: bool = u.target != null and u.target.alive
 	if u.focus == null and (not valid or u.pos.distance_to(u.target.pos) > acq * 1.6):
 		u.target = nearest_foe(u, acq + (0.0 if u.has_order else 2.0 * T))
 	if u.target != null:
-		var reach: float = d.range + u.target.d.r
+		var reach: float = rng_px + u.target.d.r
 		if u.pos.distance_to(u.target.pos) <= reach:
 			u.face = -1 if u.target.pos.x < u.pos.x else 1
 			if u.cd <= 0:
 				u.cd = d.rate
 				if d.get("melee", false):
-					damage(u.target, d.dmg)
+					damage(u.target, dmg_of(u))
 					burst(u.target.pos + Vector2(0, -5), Color.WHITE, 3)
 					_sfx("slash")
 					wake_gloam(u.pos)
 				else:
-					var splash: float = d.get("splash", 0.0)
-					shoot(u.pos, u.target, d.dmg, Color("#ff9a3c") if splash > 0 else Color.WHITE, splash)
+					var splash := splash_of(u)
+					shoot(u.pos, u.target, dmg_of(u), Color("#ff9a3c") if splash > 0 else Color.WHITE, splash)
 			return
 		if not u.has_order or d.get("melee", false) or u.focus != null:
 			chase(u, u.target.pos, d.speed, dt)

@@ -678,12 +678,58 @@ func sanctum(pos: Vector3) -> void:
 
 
 
+## The Lorehall: a scholars' hall with a steep slate roof, a domed star-tower and a reading yard.
+func lorehall(pos: Vector3) -> void:
+	var n := node_at(pos, -15)
+	var st := mat("stone", Color("#6a655c"))
+	var st2 := mat("stone2", Color("#8a8478"))
+	var timber := mat("timber", Color("#4a3322"))
+	var slate := mat("slate", Color("#3c4048"))
+	var gold := mat("gold", Color("#c9a868"), 0.3)
+	var glow := mat("window", Color("#ffb24a"), 0.5, Color("#ff9a30"), 1.5)
+	box(n, Vector3(3.4, 0.4, 2.4), Vector3(-0.3, 0.2, 0), st)
+	box(n, Vector3(3.0, 1.7, 2.0), Vector3(-0.3, 1.25, 0), mat("plaster", Color("#9c8f76")))
+	for x in [-1.75, -0.75, 0.25, 1.15]:
+		box(n, Vector3(0.14, 1.75, 2.08), Vector3(x, 1.25, 0), timber)
+	prism_roof(n, 3.5, 2.6, 1.9, Vector3(-0.3, 3.05, 0), slate, 0)
+	box(n, Vector3(3.55, 0.1, 0.1), Vector3(-0.3, 2.12, 1.32), gold)
+	# tall arched windows full of lamplight
+	for x in [-1.25, -0.25, 0.7]:
+		box(n, Vector3(0.35, 0.8, 0.06), Vector3(x, 1.4, 1.02), glow)
+		box(n, Vector3(0.45, 0.08, 0.08), Vector3(x, 1.84, 1.04), st2)
+	box(n, Vector3(0.6, 0.95, 0.06), Vector3(-0.3, 0.85, -1.02), mat("door", Color("#3a2618")))
+	# domed star-tower with a brass telescope
+	cyl(n, 0.75, 0.85, 3.6, Vector3(1.55, 1.8, -0.4), st2, 10)
+	cyl(n, 0.9, 0.9, 0.2, Vector3(1.55, 3.65, -0.4), st, 10)
+	sphere(n, 0.8, Vector3(1.55, 3.75, -0.4), mat("dome", Color("#2c3e66")), Vector3(1, 0.8, 1))
+	var tel := cyl(n, 0.07, 0.12, 1.2, Vector3(1.85, 4.35, -0.1), gold, 8)
+	tel.rotation_degrees = Vector3(40, 0, -35)
+	box(n, Vector3(0.25, 0.4, 0.06), Vector3(1.55, 2.6, 0.43), glow)
+	var l := OmniLight3D.new()
+	l.light_color = Color("#ffb060")
+	l.light_energy = 1.2
+	l.omni_range = 4.0
+	l.position = Vector3(-0.3, 1.5, 1.6)
+	n.add_child(l)
+	# reading yard: lectern with an open book, crates of scrolls, a banner
+	cyl(n, 0.06, 0.1, 0.9, Vector3(-1.5, 0.45, 1.75), timber, 6)
+	box(n, Vector3(0.5, 0.06, 0.38), Vector3(-1.5, 0.95, 1.75), timber, Vector3(-20, 0, 0))
+	box(n, Vector3(0.44, 0.04, 0.32), Vector3(-1.5, 0.99, 1.75), mat("page", Color("#e8dcc0")), Vector3(-20, 0, 0))
+	crate(n, Vector3(0.6, 0, 1.6), 0.45)
+	for k in 4:
+		var sc := cyl(n, 0.05, 0.05, 0.4, Vector3(0.48 + k * 0.08, 0.5, 1.6), mat("page", Color("#e8dcc0")), 6)
+		sc.rotation_degrees = Vector3(0, 0, 90)
+	cyl(n, 0.03, 0.03, 2.2, Vector3(-2.1, 1.1, 0.9), mat("pole", Color("#3a2a1c")), 4)
+	box(n, Vector3(0.05, 0.8, 0.5), Vector3(-2.1, 1.7, 1.17), mat("banner", Color("#2f56a8")))
+	box(n, Vector3(0.06, 0.2, 0.2), Vector3(-2.08, 1.8, 1.17), gold)
+
+
 # ---------------------------------------------------------------- baking
 
 ## World size of each kind: buildings fit their footprint, units are small next to them.
 const SCALE := {
 	"hearth": 0.5, "cottage": 0.62, "farm": 0.42, "woodcut": 0.36, "quarry": 0.38, "manawell": 0.45,
-	"lantern": 0.6, "tower": 0.4, "barracks": 0.5, "sanctum": 0.36,
+	"lantern": 0.6, "tower": 0.4, "barracks": 0.5, "sanctum": 0.36, "lorehall": 0.48,
 	"swordsman": 0.6, "paladin": 0.6, "archer": 0.6, "mage": 0.6, "cleric": 0.6,
 	"husk": 0.55, "skitter": 0.55, "brute": 0.55,
 }
@@ -714,6 +760,7 @@ func _build(kind: String) -> void:
 		"tower": tower(Vector3.ZERO)
 		"barracks": barracks(Vector3.ZERO)
 		"sanctum": sanctum(Vector3.ZERO)
+		"lorehall": lorehall(Vector3.ZERO)
 		"palisade_post": palisade_post()
 		"palisade_arm": palisade_arm()
 		"stonewall_post": stonewall_post()

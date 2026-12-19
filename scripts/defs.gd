@@ -33,45 +33,70 @@ const BUILDINGS := {
 	"quarry": {"name": "Quarry", "key": "4", "w": 1, "h": 1, "hp": 150, "cost": {"wood": 20, "gold": 30},
 		"need_workers": 2, "gather": Terrain.ROCK, "res": "stone", "vision": 4,
 		"desc": "Breaks nearby rock (radius 3) for stone."},
-	"manawell": {"name": "Mana Well", "key": "5", "w": 2, "h": 2, "hp": 220, "cost": {"wood": 20, "stone": 5, "gold": 40},
+	"manawell": {"age": 3, "name": "Mana Well", "key": "5", "w": 2, "h": 2, "hp": 220, "cost": {"wood": 20, "stone": 5, "gold": 40},
 		"need_workers": 1, "mana": 3, "vision": 4, "desc": "Draws +3 mana from the ley lines. Needs 1 worker."},
 	"lantern": {"name": "Lantern Post", "key": "6", "w": 1, "h": 1, "hp": 120, "cost": {"wood": 10, "gold": 15},
 		"warm": 6, "vision": 6, "desc": "Spreads the warm glow so you can build further out."},
 	"palisade": {"name": "Palisade", "key": "7", "w": 1, "h": 1, "hp": 320, "cost": {"wood": 4},
 		"wall": true, "flat": true, "vision": 1, "desc": "Cheap timber wall. The Gloam has to chew through it."},
-	"stonewall": {"name": "Stone Wall", "key": "8", "w": 1, "h": 1, "hp": 900, "cost": {"stone": 6},
+	"stonewall": {"age": 2, "name": "Stone Wall", "key": "8", "w": 1, "h": 1, "hp": 900, "cost": {"stone": 6},
 		"wall": true, "flat": true, "vision": 1, "desc": "Heavy wall. Holds a long time."},
-	"tower": {"name": "Watchtower", "key": "9", "w": 1, "h": 1, "hp": 400, "cost": {"wood": 20, "stone": 10, "gold": 40},
+	"tower": {"age": 2, "name": "Watchtower", "key": "9", "w": 1, "h": 1, "hp": 400, "cost": {"wood": 20, "stone": 10, "gold": 40},
 		"need_workers": 1, "range": 6.5 * T, "dmg": 13, "rate": 0.75, "vision": 8,
 		"desc": "A crossbowman on a post. Range 6.5. Needs 1 worker."},
 	"barracks": {"name": "Barracks", "key": "0", "w": 2, "h": 2, "hp": 500, "cost": {"wood": 40, "gold": 60},
 		"need_workers": 2, "vision": 5, "trains": ["swordsman", "archer", "paladin"],
 		"desc": "Trains Swordsmen, Archers and Paladins. Needs 2 workers."},
-	"sanctum": {"name": "Arcane Sanctum", "key": "T", "w": 2, "h": 2, "hp": 420,
+	"lorehall": {"name": "Lorehall", "key": "R", "w": 2, "h": 2, "hp": 380, "cost": {"wood": 40, "gold": 50},
+		"need_workers": 1, "vision": 4, "research": true,
+		"desc": "Scholars research the next age and upgrades, one at a time. Needs 1 worker."},
+	"sanctum": {"age": 3, "name": "Arcane Sanctum", "key": "T", "w": 2, "h": 2, "hp": 420,
 		"cost": {"wood": 30, "stone": 20, "gold": 80, "mana": 20}, "need_workers": 2, "vision": 5,
 		"trains": ["mage", "cleric"], "desc": "Trains Mages and Clerics. Needs 2 workers."},
 }
-const BUILD_ORDER := ["cottage", "farm", "woodcut", "quarry", "manawell", "lantern", "palisade", "stonewall", "tower", "barracks", "sanctum"]
+const BUILD_ORDER := ["cottage", "farm", "woodcut", "quarry", "lantern", "palisade", "barracks", "lorehall", "stonewall", "tower", "manawell", "sanctum"]
 
 const UNITS := {
-	"swordsman": {"name": "Swordsman", "team": Team.PLAYER, "hp": 128, "speed": 46, "range": 13, "acq": 4 * T, "melee": true,
+	"swordsman": {"age": 1, "name": "Swordsman", "team": Team.PLAYER, "hp": 128, "speed": 46, "range": 13, "acq": 4 * T, "melee": true,
 		"dmg": 10, "rate": 0.8, "cost": {"gold": 25, "wood": 5}, "food": 1, "vision": 6, "r": 5,
 		"desc": "Sturdy melee fighter."},
-	"paladin": {"name": "Paladin", "team": Team.PLAYER, "hp": 345, "speed": 40, "range": 14, "acq": 4 * T, "melee": true,
+	"paladin": {"age": 2, "name": "Paladin", "team": Team.PLAYER, "hp": 345, "speed": 40, "range": 14, "acq": 4 * T, "melee": true,
 		"dmg": 12, "rate": 1.0, "armor": 0.5, "regen": 4.0, "taunt": 3.5 * T,
-		"cost": {"gold": 80, "stone": 10, "mana": 20}, "food": 2, "vision": 6, "r": 6,
+		"cost": {"gold": 90, "stone": 15}, "food": 2, "vision": 6, "r": 6,
 		"desc": "Tank. Takes half damage, regenerates, and draws nearby Gloam onto himself."},
-	"archer": {"name": "Archer", "team": Team.PLAYER, "hp": 52, "speed": 42, "range": 6 * T, "dmg": 14, "rate": 1.0,
+	"archer": {"age": 1, "name": "Archer", "team": Team.PLAYER, "hp": 52, "speed": 42, "range": 6 * T, "dmg": 14, "rate": 1.0,
 		"cost": {"gold": 35, "wood": 10}, "food": 1, "vision": 8, "r": 5, "desc": "Long-range single-target damage."},
-	"mage": {"name": "Mage", "team": Team.PLAYER, "hp": 45, "speed": 36, "range": 5 * T, "dmg": 16, "splash": 1.6 * T, "rate": 2.2,
+	"mage": {"age": 3, "name": "Mage", "team": Team.PLAYER, "hp": 45, "speed": 36, "range": 5 * T, "dmg": 16, "splash": 1.6 * T, "rate": 2.2,
 		"cost": {"gold": 60, "mana": 30}, "food": 1, "vision": 7, "r": 5, "desc": "Fireballs that hit everything in an area."},
-	"cleric": {"name": "Cleric", "team": Team.PLAYER, "hp": 56, "speed": 40, "range": 4.5 * T, "dmg": 0, "heal": 18, "heal_cost": 2,
+	"cleric": {"age": 3, "name": "Cleric", "team": Team.PLAYER, "hp": 56, "speed": 40, "range": 4.5 * T, "dmg": 0, "heal": 18, "heal_cost": 2,
 		"rate": 1.3, "cost": {"gold": 50, "mana": 25}, "food": 1, "vision": 6, "r": 5,
 		"desc": "Heals the most wounded ally nearby. Each heal costs 2 mana."},
 	"husk": {"name": "Husk", "team": Team.GLOAM, "hp": 55, "speed": 20, "range": 11, "dmg": 11, "rate": 1.0, "r": 5, "aggro": 5 * T},
 	"skitter": {"name": "Skitter", "team": Team.GLOAM, "hp": 29, "speed": 58, "range": 10, "dmg": 6, "rate": 0.55, "r": 4, "aggro": 7 * T},
 	"brute": {"name": "Brute", "team": Team.GLOAM, "hp": 468, "speed": 15, "range": 15, "dmg": 56, "rate": 1.7, "r": 8, "aggro": 5 * T},
 }
+
+const AGE_NAMES := ["", "Age of Timber", "Age of Stone", "Age of Arcana"]
+
+## Research at the Lorehall. "to_age" techs advance the colony; the rest are upgrades.
+## needs_age: the age you must already be in to start it.
+const TECHS := {
+	"age2": {"name": "Age of Stone", "to_age": 2, "needs_age": 1, "cost": {"gold": 150, "wood": 80}, "time": 40.0,
+		"desc": "Unlocks Stone Walls, Watchtowers and Paladins."},
+	"age3": {"name": "Age of Arcana", "to_age": 3, "needs_age": 2, "cost": {"gold": 300, "wood": 60, "stone": 60}, "time": 60.0,
+		"desc": "Unlocks Mana Wells, the Arcane Sanctum, Mages and Clerics."},
+	"steel": {"name": "Tempered Steel", "needs_age": 1, "cost": {"gold": 90, "wood": 30}, "time": 30.0,
+		"desc": "Swordsmen and Paladins deal +25% damage."},
+	"walls": {"name": "Reinforced Walls", "needs_age": 1, "cost": {"gold": 60, "wood": 60}, "time": 30.0,
+		"desc": "Every wall, old and new, gets +60% health."},
+	"longbow": {"name": "Yew Longbows", "needs_age": 2, "cost": {"gold": 120, "wood": 60}, "time": 35.0,
+		"desc": "Archers and Watchtowers shoot 1.5 tiles further."},
+	"masonry": {"name": "Masonry", "needs_age": 2, "cost": {"gold": 100, "stone": 60}, "time": 40.0,
+		"desc": "Every building gets +30% health."},
+	"runes": {"name": "Warding Runes", "needs_age": 3, "cost": {"gold": 150, "mana": 60}, "time": 45.0,
+		"desc": "Fireballs hit a 30% wider area and Clerics heal 30% more."},
+}
+const TECH_ORDER := ["age2", "age3", "steel", "walls", "longbow", "masonry", "runes"]
 
 ## Hordes: time in seconds and how many of each Gloam. The last one is the Gloamtide from every side.
 const WAVES := [

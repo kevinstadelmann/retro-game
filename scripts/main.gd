@@ -58,6 +58,7 @@ func _ready() -> void:
 	hud.build_pressed.connect(start_placing)
 	hud.train_pressed.connect(func(t): sim.train(selected_building(), t))
 	hud.demolish_pressed.connect(_demolish)
+	hud.research_pressed.connect(func(id): sim.research(selected_building(), id))
 	hud.minimap_clicked.connect(func(p): focus = Vector3(p.x / T, 0, p.y / T))
 	hud.start_pressed.connect(_on_start)
 	_load_settings()

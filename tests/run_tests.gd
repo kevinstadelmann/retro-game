@@ -19,6 +19,7 @@ func _init() -> void:
 	test_build_rules()
 	test_shared_tiles()
 	test_gloam_walk_around_trees()
+	test_ages_and_research()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -114,6 +115,34 @@ func test_gloam_walk_around_trees() -> void:
 			hits = true
 			break
 	check(hits, "a Gloam walks around a tree line to reach its prey (ended %.1f tiles away)" % (husk.pos.distance_to(sw.pos) / Defs.T))
+
+
+func test_ages_and_research() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	sim.update(1.0 / 60.0)
+	sim.res.gold = 5000; sim.res.wood = 5000; sim.res.stone = 5000; sim.res.mana = 500
+	check(sim.why_not("stonewall").begins_with("Needs the Age of Stone"), "stone walls are locked at the start")
+	check(sim.why_not("paladin").begins_with("Needs"), "paladins are locked at the start")
+	check(sim.why_not("mage").begins_with("Needs the Age of Arcana"), "mages need the third age")
+	check(sim.why_not("swordsman") == "", "swordsmen are available from the start")
+	var c := sim.map.center
+	var lore := sim.place_building("lorehall", c.x + 4, c.y - 1, true)
+	var wall := sim.place_building("palisade", c.x - 4, c.y + 4, true)
+	var wall_hp := wall.max_hp
+	check(sim.research(lore, "age3") == false, "can't skip straight to the third age")
+	check(sim.research(lore, "age2"), "research the Age of Stone")
+	check(sim.research(lore, "walls") == false, "a Lorehall researches one thing at a time")
+	for i in 60 * 41:
+		sim.update(1.0 / 60.0)
+		if sim.over:
+			break
+	check(sim.age == 2, "the colony reaches the Age of Stone")
+	check(sim.why_not("stonewall") == "" and sim.why_not("paladin") == "", "stone walls and paladins unlock")
+	check(sim.research(lore, "walls"), "research Reinforced Walls")
+	for i in 60 * 31:
+		sim.update(1.0 / 60.0)
+	check(wall.alive and wall.max_hp > wall_hp * 1.5, "existing walls get stronger (%d -> %d)" % [wall_hp, wall.max_hp])
 
 
 func test_combat() -> void:
