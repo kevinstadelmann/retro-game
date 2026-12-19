@@ -131,30 +131,39 @@ const UNITS := {
 	"skitter": {"sfx": "chitter", "name": "Skitter", "team": Team.GLOAM, "hp": 38, "speed": 60, "range": 10, "dmg": 8, "rate": 0.55, "r": 4, "aggro": 7 * T},
 	# a Gloam nest: stationary, spits out defenders while it is under attack, pays out when razed
 	"nest": {"name": "Gloam Nest", "team": Team.GLOAM, "hp": 1500, "speed": 0, "range": 0, "dmg": 0, "rate": 3.0, "r": 18, "aggro": 0, "nest": true},
+	# swollen with gloam-rot: waddles up to a wall or a soldier and bursts, hurting everything around (walls most)
+	"bloater": {"sfx": "squelch", "name": "Bloater", "team": Team.GLOAM, "hp": 150, "speed": 14, "range": 12, "dmg": 0, "rate": 1.0, "r": 7, "aggro": 6 * T,
+		"explode": {"radius": 2.4 * T, "dmg": 95, "building": 2.2}},
+	# plated in bone: shrugs off almost half of every blow
+	"thornback": {"sfx": "growl", "name": "Thornback", "team": Team.GLOAM, "hp": 300, "speed": 17, "range": 12, "dmg": 24, "rate": 1.2, "r": 7,
+		"armor": 0.45, "aggro": 5 * T},
+	# each world's final horde is led by one of these (named per world)
+	"behemoth": {"sfx": "smash", "name": "Behemoth", "team": Team.GLOAM, "hp": 7500, "speed": 12, "range": 24, "dmg": 150, "rate": 2.3, "r": 18,
+		"armor": 0.25, "regen": 8.0, "cleave": 2.0 * T, "boss": true, "aggro": 8 * T},
 	"brute": {"sfx": "smash", "name": "Brute", "team": Team.GLOAM, "hp": 600, "speed": 15, "range": 15, "dmg": 70, "rate": 1.7, "r": 8, "aggro": 5 * T},
 }
 
 ## Worlds: map generation thresholds (higher = rarer) and the look of each place.
 const WORLDS := {
-	"vale": {"name": "Emberhold Vale", "lore": "The river valley where your caravan first made camp. Pine woods and wildflower meadows roll down to a slow, cold river. The Gloam here are many but slow to organise: the best place to learn to hold the light.",
+	"vale": {"boss": {"name": "The Mirewretch", "desc": "A hill of river-mud and drowned timber that walks."}, "name": "Emberhold Vale", "lore": "The river valley where your caravan first made camp. Pine woods and wildflower meadows roll down to a slow, cold river. The Gloam here are many but slow to organise: the best place to learn to hold the light.",
 		"traits": [["Wood", 3], ["Stone", 2], ["Fertile grass", 2], ["Open space", 3]], "threat": "Gloam packs in every forest. Hordes march on open trails.",
 		"tip": "Farm the meadows near the Hearth and wall the trails early.",
 		"desc": "Pine forests, meadows and a slow river. The classic start.",
 		"water": 0.38, "rock": 0.42, "forest": 0.22, "meadow": 0.05, "meadow_by_water": 0, "cave": false,
 		"trees": ["tree0", "tree1", "tree2", "tree3", "tree4"], "far_tree": "tree5", "rocks": ["rock0", "rock1", "rock2"]},
-	"desert": {"name": "Sunscar Desert", "lore": "A sea of red sand broken by sun-cracked mesas. Water is rare, and every oasis is ringed with the only green for miles. The Gloam bake in the shade of the rocks by day and march when the heat breaks.",
+	"desert": {"boss": {"name": "The Dune Tyrant", "desc": "Sand pours from the cracks in its hide with every step."}, "name": "Sunscar Desert", "lore": "A sea of red sand broken by sun-cracked mesas. Water is rare, and every oasis is ringed with the only green for miles. The Gloam bake in the shade of the rocks by day and march when the heat breaks.",
 		"traits": [["Wood", 1], ["Stone", 3], ["Fertile grass", 1], ["Open space", 3]], "threat": "Wide open sands: hordes can come from anywhere, fast.",
 		"tip": "Claim an oasis for your farms; trade stone for walls, not wood.",
 		"desc": "Sand, red mesas and rare oases. Wood and fertile ground are scarce.",
 		"water": 0.5, "rock": 0.3, "forest": 0.38, "meadow": 0.55, "meadow_by_water": 4, "cave": false,
 		"trees": ["palm0", "palm1", "cactus0", "cactus1"], "far_tree": "deadbush", "rocks": ["mesa0", "mesa1", "mesa2"]},
-	"mountain": {"name": "Deepforge Hollow", "lore": "A cavern so vast its roof is lost in the dark. Glowing mushroom groves and crystal spires light the way between black pools. Stone is everywhere, but the tunnels funnel the Gloam straight at you.",
+	"mountain": {"boss": {"name": "The Deepmaw", "desc": "It has lived in the dark so long its eyes have sealed shut."}, "name": "Deepforge Hollow", "lore": "A cavern so vast its roof is lost in the dark. Glowing mushroom groves and crystal spires light the way between black pools. Stone is everywhere, but the tunnels funnel the Gloam straight at you.",
 		"traits": [["Wood", 2], ["Stone", 3], ["Fertile grass", 1], ["Open space", 1]], "threat": "Narrow tunnels: fewer paths in, but the hordes arrive packed tight.",
 		"tip": "Choke the tunnels with stone walls and towers; Mages love tight crowds.",
 		"desc": "A vast cavern inside a mountain. Stone everywhere, glowing mushroom groves, dark pools.",
 		"water": 0.45, "rock": 0.2, "forest": 0.28, "meadow": 0.2, "meadow_by_water": 0, "cave": true,
 		"trees": ["shroom0", "shroom1", "shroom0", "crystal"], "far_tree": "crystal", "rocks": ["stalag0", "stalag1", "stalag2"]},
-	"lakes": {"name": "Mirrormere Lakes", "lore": "Mirror-still lakes and green islands joined by narrow land bridges. The soil is the richest anywhere, but the water cuts the land apart and the Gloam creep along every shore.",
+	"lakes": {"boss": {"name": "The Drowned Sovereign", "desc": "Lake-weed hangs from it like a royal mantle."}, "name": "Mirrormere Lakes", "lore": "Mirror-still lakes and green islands joined by narrow land bridges. The soil is the richest anywhere, but the water cuts the land apart and the Gloam creep along every shore.",
 		"traits": [["Wood", 3], ["Stone", 1], ["Fertile grass", 3], ["Open space", 1]], "threat": "Hordes follow the shores and arrive from unexpected sides.",
 		"tip": "Hold the land bridges. Food is easy here; stone is not.",
 		"desc": "Wide lakes and islands joined by narrow land bridges. Lush, but the Gloam come along the shores.",
@@ -189,14 +198,15 @@ const TECH_ORDER := ["age2", "age3", "steel", "walls", "longbow", "masonry", "ru
 const WAVES := [
 	{"t": 150, "n": {"husk": 16, "skitter": 4}},
 	{"t": 300, "n": {"husk": 32, "skitter": 14}},
-	{"t": 450, "n": {"husk": 48, "skitter": 20, "brute": 2}},
-	{"t": 600, "n": {"husk": 70, "skitter": 32, "brute": 5}},
-	{"t": 750, "n": {"husk": 95, "skitter": 45, "brute": 8}},
-	{"t": 960, "n": {"husk": 400, "skitter": 170, "brute": 26}, "final": true},
+	{"t": 450, "n": {"husk": 44, "skitter": 20, "brute": 2, "bloater": 3}},
+	{"t": 600, "n": {"husk": 62, "skitter": 30, "brute": 4, "bloater": 5, "thornback": 4}},
+	{"t": 750, "n": {"husk": 84, "skitter": 40, "brute": 7, "bloater": 8, "thornback": 8}},
+	{"t": 960, "n": {"husk": 360, "skitter": 150, "brute": 22, "bloater": 24, "thornback": 30, "behemoth": 1}, "final": true},
 ]
 
 const START_ARMY := [["warden", 0.5, 2], ["swordsman", -2, 3], ["swordsman", 3, 3], ["archer", -2, -2], ["archer", 3, -2]]
 const QUEUE_MAX := 5
+const BOSS_LOOT := {"gold": 400, "mana": 120}
 # repairs: a full repair costs this share of the building's price and takes this many seconds
 const REPAIR_COST := 0.4
 const REPAIR_TIME := 20.0

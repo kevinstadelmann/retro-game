@@ -139,6 +139,7 @@ var techs := {}       # researched tech id -> true  # units that died this tick 
 var sfx_budget := 0
 var rng := RandomNumberGenerator.new()
 var hearth: Building
+var boss: Unit = null      # the final horde's leader, while it lives
 var by_id := {}
 var tick := 0
 const IDLE_SLICES := 6   # idle Gloam think on one tick in six (they're just shuffling about)
@@ -170,7 +171,7 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal") -> void:
 	trained_types.clear(); built_types.clear(); units_lost = 0; best_streak = 0; max_pop = 0
 	units.clear(); sleep_cells.clear(); sleeper_count = 0; buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
 	age = 1; techs.clear()
-	nests.clear(); nests_razed = 0
+	nests.clear(); nests_razed = 0; boss = null
 	kills = 0; cottages_lost = 0; _streak = 0; _streak_t = 0.0
 	next_id = 1; game_time = 0.0; wave_idx = 0; alarm = 0.0; over = false; won = false
 	flow_dirty = true; flow_sync = true; econ_timer = 0.0
@@ -208,6 +209,11 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal") -> void:
 			var b := spawn_unit("brute", Vector2(x * T + 8, y * T + 8))
 			b.state = STATE_IDLE
 			b.home = b.pos
+		if dist > 45 and rng.randf() < 0.3:
+			for k2 in rng.randi_range(1, 3):
+				var tb := spawn_unit("thornback" if rng.randf() < 0.7 else "bloater", Vector2(x * T + 8 + rng.randi_range(-14, 14), y * T + 8 + rng.randi_range(-14, 14)))
+				tb.state = STATE_IDLE
+				tb.home = tb.pos
 		packs += 1
 	_place_siege_ring()
 	_place_nests()
@@ -1037,9 +1043,18 @@ func damage(t, amt: float, src = null) -> void:
 		t.alive = false
 		deaths += 1
 		burst(t.pos, Color("#a8bd7a") if t.team == GLOAM else Color("#c4472e"), 8)
+		if t.team == GLOAM and t.d.has("explode"):
+			_explode(t)
+		if t == boss:
+			boss = null
+			for k in Defs.BOSS_LOOT:
+				res[k] = res.get(k, 0) + Defs.BOSS_LOOT[k]
+			message.emit("%s is slain! The Gloamtide falters." % boss_name(), GOLD_C)
+			sound.emit("horn")
+			burst(t.pos, GOLD_C, 40)
 		if t.team == GLOAM and not over:
 			if hero != null and hero.alive and hero.pos.distance_to(t.pos) < 8 * T:
-				hero_gain(15 if t.d.get("nest", false) else (4 if t.type == "brute" else 1))
+				hero_gain(15 if t.d.get("nest", false) else (60 if t.d.get("boss", false) else (4 if t.type in ["brute", "thornback"] else 1)))
 			if t.d.get("nest", false):
 				_raze_nest(t)
 			else:
@@ -1056,6 +1071,26 @@ func damage(t, amt: float, src = null) -> void:
 			sound.emit("die")
 			if rng.randf() < 0.5:
 				spawn_unit("husk", t.pos)
+
+
+## A Bloater bursts: everything of yours nearby takes the blast, buildings worst of all.
+func _explode(u: Unit) -> void:
+	var ex: Dictionary = u.d.explode
+	var dmg: float = ex.dmg * diff.gloam_dmg
+	for o in units_near(u.pos, ex.radius):
+		if o.team == PLAYER and o.alive and o.pos.distance_to(u.pos) < ex.radius:
+			damage(o, dmg)
+	for b in buildings.duplicate():
+		if b.alive and b.rect().grow(ex.radius * 0.5).has_point(u.pos):
+			damage(b, dmg * ex.building)
+	burst(u.pos, Color("#9aff5a"), 26)
+	_sfx("squelch")
+	wake_gloam(u.pos, 10.0 * T)
+
+
+func boss_name() -> String:
+	var w: Dictionary = Defs.WORLDS.get(map.world, {})
+	return w.get("boss", {}).get("name", "The Behemoth")
 
 
 func hero_gain(xp: int) -> void:
@@ -1403,6 +1438,9 @@ func _spawn_wave(w: Dictionary, side: String) -> void:
 					break
 			var e := spawn_unit(type, Vector2(x * T + 8 + rng.randi_range(-6, 6), y * T + 8 + rng.randi_range(-6, 6)))
 			e.state = STATE_MARCH
+			if e.d.get("boss", false):
+				boss = e
+				message.emit("%s rises to lead the Gloamtide!" % boss_name(), Color("#c6ff6a"))
 	message.emit("THE GLOAMTIDE!" if w.get("final", false) else "The horde is marching!", RED)
 	sound.emit("horn")
 	alarm = 5.0
@@ -1537,6 +1575,8 @@ func _move_along(u: Unit, dt: float) -> void:
 
 func _update_gloam(u: Unit, dt: float) -> void:
 	var d := u.d
+	if d.has("regen") and u.hp < u.max_hp:
+		u.hp = minf(u.max_hp, u.hp + d.regen * dt)
 	if u.state == STATE_NEST:
 		_update_nest(u)
 		return
@@ -1557,7 +1597,15 @@ func _update_gloam(u: Unit, dt: float) -> void:
 		if target_dist(u, u.target) <= d.range:
 			if u.cd <= 0:
 				u.cd = d.rate
+				if d.has("explode"):
+					damage(u, u.hp + 1.0)   # bursts (the blast happens as it dies)
+					return
 				damage(u.target, d.dmg * diff.gloam_dmg)
+				if d.has("cleave"):    # the blow sweeps through everyone around the target
+					for o in units_near(u.target.pos, d.cleave):
+						if o.team == PLAYER and o.alive and o != u.target and o.pos.distance_to(u.target.pos) < d.cleave:
+							damage(o, d.dmg * diff.gloam_dmg * 0.5)
+					burst(u.target.pos, Color("#c6ff6a"), 14)
 				_sfx(d.get("sfx", "bite"))
 			return
 		var r := chase(u, u.target.pos, spd, dt)
@@ -1686,7 +1734,7 @@ func save_state() -> Dictionary:
 		"built_types": built_types.duplicate(), "wave_warned": Array(wave_warned), "wave_side": Array(wave_side),
 		"fog_seen": Marshalls.raw_to_base64(fog_seen.compress(FileAccess.COMPRESSION_DEFLATE)),
 		"hero": hero.id if hero != null else -1, "hero_max_hp": hero.max_hp if hero != null else 0.0,
-		"units": [], "buildings": [], "nests": []}
+		"units": [], "buildings": [], "nests": [], "boss": boss.id if boss != null and boss.alive else -1}
 	for k in _SIM_VARS:
 		d[k] = get(k)
 	for b in buildings:
@@ -1771,6 +1819,7 @@ func load_state(d: Dictionary) -> bool:
 		hero = Unit.new()
 		hero.type = "warden"; hero.d = Defs.UNITS.warden; hero.team = PLAYER
 		hero.alive = false; hero.max_hp = d.hero_max_hp
+	boss = by_id.get(int(d.get("boss", -1))) if by_id.get(int(d.get("boss", -1))) is Unit else null
 	next_id = maxi(next_id, int(d.next_id))
 	var raw := Marshalls.base64_to_raw(d.fog_seen)
 	fog_seen = raw.decompress(MW * MH, FileAccess.COMPRESSION_DEFLATE)

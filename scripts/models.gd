@@ -20,7 +20,7 @@ const KIND_WORDS := [
 	[4, ["team", "robe", "cape", "cloth", "tabard", "banner", "hood", "rags", "leather", "flag", "awning", "tent", "net", "belt", "leg", "boot"]],
 	[5, ["leaf", "foliage", "pine", "canopy", "bush", "palm", "frond", "moss", "willow", "grass", "tuft", "reed", "stem", "cactus", "shroomcap"]],
 	[6, ["thatch", "straw", "hay", "wheat", "crop", "field"]],
-	[7, ["husk", "flesh", "nest", "fung", "skin", "brute", "shcap", "shstem", "shspot"]],
+	[7, ["husk", "boil", "flesh", "nest", "fung", "skin", "brute", "shcap", "shstem", "shspot"]],
 ]
 static func _kind_of(key: String) -> int:
 	var k := key.to_lower()
@@ -678,6 +678,97 @@ func gloam(sc: float, lean: float, brute := false) -> void:
 	root.add_child(l)
 
 
+## A Bloater: a swollen sack of rot on stumpy legs, studded with glowing boils.
+func bloater() -> void:
+	var n := node_at(Vector3.ZERO)
+	var skin := mat("huskb", Color("#5a6248"))
+	var dark := mat("huskd", Color("#2e3129"))
+	var boil := mat("boil", Color("#b0ff5a"), 0.4, Color("#7aff2a"), 3.5)
+	for x in [-0.18, 0.18]:
+		limb(box(n, Vector3(0.18, 0.34, 0.18), Vector3(x, 0.17, 0), mat("huskl", Color("#2a2a22"))), 1 if x < 0 else 2, 0.34)
+	sphere(n, 0.55, Vector3(0, 0.78, 0.04), skin, Vector3(1.05, 0.95, 1.0))
+	sphere(n, 0.42, Vector3(0, 0.7, 0.2), dark, Vector3(1.0, 0.8, 0.8))     # sagging belly
+	sphere(n, 0.17, Vector3(0, 1.38, 0.22), mat("huskh", Color("#5c6152")))
+	for k in 9:
+		var a := k * 2.4
+		var hgt := 0.5 + fmod(k * 0.37, 0.7)
+		sphere(n, 0.06 + fmod(k * 0.13, 0.06), Vector3(sin(a) * 0.5, hgt, cos(a) * 0.48), boil)
+	for x in [-0.07, 0.07]:
+		sphere(n, 0.04, Vector3(x, 1.4, 0.37), mat("eye", Color("#b0ff5a"), 0.5, Color("#7aff2a"), 4.5))
+	for x in [-0.5, 0.5]:
+		limb(box(n, Vector3(0.09, 0.4, 0.09), Vector3(x, 0.95, 0.12), skin), 3 if x < 0 else 4, 1.1)
+	var l := OmniLight3D.new()
+	l.light_color = Color("#9aff5a")
+	l.light_energy = 0.35
+	l.omni_range = 1.4
+	l.position = Vector3(0, 0.9, 0.7)
+	n.add_child(l)
+
+
+## A Thornback: a husk grown a ridge of bone spikes and shoulder plates.
+func thornback() -> void:
+	gloam(1.15, 0.38)
+	var n := node_at(Vector3.ZERO)
+	var bone := mat("bone", Color("#cfc6a8"))
+	var b := Basis(Vector3(1, 0, 0), 0.38).scaled(Vector3.ONE * 1.15)
+	for k in 5:
+		var c := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = 0.07
+		cm.height = 0.34 - k * 0.03
+		cm.radial_segments = 5
+		c.mesh = cm
+		c.material_override = bone
+		c.transform = Transform3D(b * Basis(Vector3.RIGHT, -0.7), b * Vector3(0, 1.15 - k * 0.15, -0.18))
+		n.add_child(c)
+	for x in [-0.3, 0.3]:
+		var pl := MeshInstance3D.new()
+		pl.mesh = _mk_box(Vector3(0.26, 0.1, 0.34))
+		pl.material_override = bone
+		pl.transform = Transform3D(b * Basis(Vector3.FORWARD, x * 0.9), b * Vector3(x, 1.18, 0))
+		n.add_child(pl)
+
+
+## A Behemoth: the leader of the final horde, a towering brute crowned with horns and a
+## burning green heart showing through its ribs.
+func behemoth() -> void:
+	gloam(3.4, 0.12, true)
+	var n := node_at(Vector3.ZERO)
+	var bone := mat("bone", Color("#cfc6a8"))
+	var core := mat("core", Color("#c6ff6a"), 0.3, Color("#8aff3a"), 6.0)
+	var b := Basis(Vector3(1, 0, 0), 0.12).scaled(Vector3.ONE * 3.4)
+	var heart := MeshInstance3D.new()
+	heart.mesh = _mk_sphere(0.1)
+	heart.material_override = core
+	heart.transform = Transform3D(b, b * Vector3(0, 0.85, 0.16))
+	n.add_child(heart)
+	for k in 4:   # ribs over the heart
+		var rib := MeshInstance3D.new()
+		rib.mesh = _mk_box(Vector3(0.36, 0.025, 0.04))
+		rib.material_override = bone
+		rib.transform = Transform3D(b, b * Vector3(0, 0.7 + k * 0.09, 0.17))
+		n.add_child(rib)
+	for k in 6:   # horn crown
+		var a := -1.2 + k * 0.48
+		var h := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = 0.04
+		cm.height = 0.3 if k == 0 or k == 5 else 0.2
+		cm.radial_segments = 5
+		h.mesh = cm
+		h.material_override = bone
+		h.transform = Transform3D(b * Basis(Vector3.FORWARD, a * 0.5) * Basis(Vector3.RIGHT, -0.3), b * Vector3(sin(a) * 0.17, 1.38, 0.12 + cos(a) * 0.06))
+		n.add_child(h)
+	var l := OmniLight3D.new()
+	l.light_color = Color("#9aff5a")
+	l.light_energy = 2.0
+	l.omni_range = 5.0
+	l.position = b * Vector3(0, 0.9, 0.5)
+	n.add_child(l)
+
+
 ## A Gloam nest: a heaped mound of dark sludge, ringed with bone spikes, a green glowing maw.
 func nest() -> void:
 	var n := node_at(Vector3.ZERO)
@@ -1169,7 +1260,7 @@ const SCALE := {
 	"hearth": 0.5, "cottage": 0.62, "farm": 0.42, "woodcut": 0.36, "fisher": 0.4, "quarry": 0.38, "manawell": 0.45,
 	"lantern": 0.6, "tower": 0.4, "barracks": 0.5, "sanctum": 0.36, "lorehall": 0.48,
 	"swordsman": 0.6, "paladin": 0.6, "archer": 0.6, "mage": 0.6, "cleric": 0.6, "warden": 0.6,
-	"husk": 0.55, "skitter": 0.55, "brute": 0.55, "nest": 0.62,
+	"husk": 0.55, "skitter": 0.55, "brute": 0.55, "nest": 0.62, "bloater": 0.55, "thornback": 0.55, "behemoth": 0.55,
 }
 
 
@@ -1181,6 +1272,9 @@ func _build(kind: String) -> void:
 		"husk": gloam(1.0, 0.28)
 		"skitter": gloam(0.62, 0.9)
 		"brute": gloam(2.1, 0.15, true)
+		"bloater": bloater()
+		"thornback": thornback()
+		"behemoth": behemoth()
 		"nest": nest()
 		"hearth": hearth(Vector3.ZERO)
 		"cottage": cottage(Vector3.ZERO, 0)

@@ -36,6 +36,8 @@ var info_text: RichTextLabel
 var info_buttons: HFlowContainer
 var info_hp: ProgressBar
 var queue_box: VBoxContainer
+var boss_name: Label
+var boss_bar: ProgressBar
 var queue_label: Label
 var queue_slots: HBoxContainer
 var queue_bar: ProgressBar
@@ -131,6 +133,29 @@ func _ready() -> void:
 		b.pressed.connect(func(): build_pressed.emit(t))
 		bar.add_child(b)
 		build_buttons[t] = b
+
+	# boss bar
+	var bp := _panel(root, "boss")
+	bp.add_theme_stylebox_override("panel", _box(Color(0.06, 0.08, 0.04, 0.94), Color("#7aa83a")))
+	var bv := VBoxContainer.new()
+	bp.add_child(bv)
+	boss_name = Label.new()
+	boss_name.add_theme_font_override("font", title_font)
+	boss_name.add_theme_font_size_override("font_size", 18)
+	boss_name.add_theme_color_override("font_color", Color("#c6ff6a"))
+	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bv.add_child(boss_name)
+	boss_bar = ProgressBar.new()
+	boss_bar.show_percentage = false
+	boss_bar.custom_minimum_size = Vector2(520, 14)
+	var bbg := StyleBoxFlat.new()
+	bbg.bg_color = Color("#141a0e")
+	var bfill := StyleBoxFlat.new()
+	bfill.bg_color = Color("#8ad43a")
+	boss_bar.add_theme_stylebox_override("background", bbg)
+	boss_bar.add_theme_stylebox_override("fill", bfill)
+	bv.add_child(boss_bar)
+	bp.visible = false
 
 	# hero portrait strip: click to select, double-press H to jump
 	hero_text = _rich(root, "hero", 218)
@@ -269,6 +294,7 @@ func _layout() -> void:
 		var sz := p.get_combined_minimum_size()
 		match k:
 			"top": p.position = Vector2((vs.x - sz.x) / 2, 6)
+			"boss": p.position = Vector2((vs.x - sz.x) / 2, 50)
 			"clock": p.position = Vector2(vs.x - sz.x - 6, 6)
 			"help": p.position = Vector2(6, 44)
 			"goal": p.position = Vector2(6, 44 + panels.help.get_combined_minimum_size().y + 6)
@@ -289,7 +315,7 @@ func _layout() -> void:
 	var bar_top: float = panels.bar.position.y
 	var max_x: float = vs.x - 6 - panels.mini.get_combined_minimum_size().x - 6 - isz.x
 	ip.position = Vector2(clampf((vs.x - isz.x) / 2, 6, maxf(6, max_x)), bar_top - isz.y - 6).floor()
-	log_box.position = Vector2((vs.x - 600) / 2, 56)
+	log_box.position = Vector2((vs.x - 600) / 2, 56 + (64 if panels.boss.visible else 0))
 
 
 func _box(bg: Color, border: Color, bottom = null) -> StyleBoxFlat:
@@ -526,6 +552,7 @@ func _process(dt: float) -> void:
 
 
 func refresh() -> void:
+	_refresh_boss()
 	var s := sim.stats()
 	var r := sim.res
 	var free_w: int = s.workers - s.used
@@ -715,6 +742,18 @@ func _refresh_info() -> void:
 			btn.pressed.connect(func(): demolish_pressed.emit() if id == "__demolish" else train_pressed.emit(id))
 		info_buttons.add_child(btn)
 	_layout.call_deferred()
+
+
+## The boss bar: the final horde's leader, its name and health, across the top of the screen.
+func _refresh_boss() -> void:
+	var b = sim.boss
+	var on: bool = b != null and b.alive and _game_hud
+	if panels.boss.visible != on:
+		panels.boss.visible = on
+		_layout.call_deferred()
+	if on:
+		boss_name.text = "%s   %d / %d" % [sim.boss_name(), ceili(b.hp), ceili(b.max_hp)]
+		boss_bar.value = b.hp / b.max_hp * 100.0
 
 
 var _icons := {}

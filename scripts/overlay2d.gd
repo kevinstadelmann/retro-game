@@ -51,13 +51,13 @@ func _draw() -> void:
 		if u.hp < u.max_hp or sel or u.rank > 0:
 			if u.team != Defs.Team.PLAYER and not sim.visible_at(u.pos):
 				continue
-			var big: bool = u.type == "brute" or u.type == "nest"
-			var h: float = 2.0 if u.type == "nest" else (1.4 if big else 1.0)
+			var big: bool = u.type in ["brute", "nest", "behemoth", "thornback", "bloater"]
+			var h: float = 2.0 if u.type == "nest" else (2.6 if u.type == "behemoth" else (1.4 if big else 1.0))
 			var ip: Vector2 = u.prev.lerp(u.pos, main.sim_alpha)
 			var sp = _screen(Vector3(ip.x / T, h, ip.y / T))
 			if sp != null:
 				if u.hp < u.max_hp or sel:
-					_bar(sp, 16 if not big else (56 if u.type == "nest" else 30), u.hp / u.max_hp, u.team != Defs.Team.PLAYER)
+					_bar(sp, 16 if not big else (56 if u.type in ["nest", "behemoth"] else 30), u.hp / u.max_hp, u.team != Defs.Team.PLAYER)
 				for k in u.rank:   # gold chevrons for veteran ranks
 					var cx: float = sp.x + (k - (u.rank - 1) / 2.0) * 6
 					draw_polyline(PackedVector2Array([Vector2(cx - 3, sp.y - 4), Vector2(cx, sp.y - 7), Vector2(cx + 3, sp.y - 4)]), Color("#ffd36a"), 2.0)

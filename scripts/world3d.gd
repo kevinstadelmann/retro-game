@@ -39,9 +39,11 @@ var _prune_t := 5.0
 var nest_nodes := {}  # nest id -> MeshInstance3D
 var gloam_mm := {}    # gloam type -> MultiMeshInstance3D
 var troop_mm := {}
-const ANIM_STYLE := {"swordsman": 1, "paladin": 1, "warden": 1, "archer": 2, "mage": 3, "cleric": 3, "husk": 4, "skitter": 4, "brute": 4}
+const GLOAM_KINDS := ["husk", "skitter", "brute", "bloater", "thornback", "behemoth"]
+const ANIM_STYLE := {"swordsman": 1, "paladin": 1, "warden": 1, "archer": 2, "mage": 3, "cleric": 3, "husk": 4, "skitter": 4, "brute": 4,
+	"bloater": 4, "thornback": 4, "behemoth": 4}
 const STRIDE := 0.5          # world units per full walk cycle for a man-sized unit
-const STRIDE_SCALE := {"skitter": 0.55, "brute": 1.8, "paladin": 1.15, "warden": 1.25}    # player unit type -> MultiMeshInstance3D
+const STRIDE_SCALE := {"skitter": 0.55, "brute": 1.8, "paladin": 1.15, "warden": 1.25, "bloater": 0.7, "thornback": 1.1, "behemoth": 2.8}    # player unit type -> MultiMeshInstance3D
 var ring_mm: MultiMeshInstance3D
 var arrow_mm: MultiMeshInstance3D
 var fire_mm: MultiMeshInstance3D
@@ -124,7 +126,7 @@ func _ready() -> void:
 	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	bmat.vertex_color_use_as_albedo = true
 	burst_mm = _make_mm(bm, bmat, true)
-	for t in ["husk", "skitter", "brute"]:
+	for t in GLOAM_KINDS:
 		gloam_mm[t] = _make_mm(models.get_baked(t).mesh, null, false, true)
 		gloam_mm[t].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for t in ["swordsman", "archer", "paladin", "mage", "cleric", "warden"]:
@@ -682,7 +684,9 @@ func _sync_units() -> void:
 ## The Gloam are drawn with one MultiMesh per kind, only where your people can see them.
 func _sync_gloam() -> void:
 	var dt := get_process_delta_time()
-	var lists := {"husk": [[], []], "skitter": [[], []], "brute": [[], []]}
+	var lists := {}
+	for t in GLOAM_KINDS:
+		lists[t] = [[], []]
 	var view: Rect2 = main.view_rect_px().grow(48)
 	for u in sim.units_in_rect(view):
 		if u.team != TEAM_GLOAM or not u.alive or u.state == Sim.STATE_NEST or not sim.visible_at(u.pos):

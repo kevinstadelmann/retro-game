@@ -280,6 +280,28 @@ func _screenshots(dir: String) -> void:
 	for i in 3:
 		await get_tree().process_frame
 	await _shot(dir + "/6b_hero.png")
+	# the final horde's leader with its new escorts (in a fresh colony)
+	new_game()
+	started = true
+	hud.hide_overlay()
+	c = sim.map.center
+	var bp := Vector2((c.x + 4) * T, (c.y + 14) * T)
+	sim.boss = sim.spawn_unit("behemoth", bp)
+	sim.boss.state = Sim.STATE_IDLE
+	sim.boss.hp *= 0.7
+	for k in 6:
+		var e2 := sim.spawn_unit(["bloater", "thornback"][k % 2], bp + Vector2(-50 + k * 20, -30))
+		e2.state = Sim.STATE_IDLE
+	var spot := sim.spawn_unit("archer", bp + Vector2(0, -70))
+	sim.update(1.0 / 30.0)
+	sim.update_fog()
+	selected = []
+	focus = Vector3(bp.x / T, 0, bp.y / T - 1)
+	cam_dist = 16.0
+	for i in 6:
+		await get_tree().process_frame
+	await _shot(dir + "/6c_boss.png")
+	spot.alive = false
 	_open_menu()
 	for i in 3:
 		await get_tree().process_frame

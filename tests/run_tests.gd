@@ -33,6 +33,7 @@ func _init() -> void:
 	test_waypoints()
 	test_train_queue()
 	test_save_load()
+	test_new_gloam()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -242,6 +243,37 @@ func test_save_load() -> void:
 	var old: Dictionary = data.duplicate()
 	old.version = 0
 	check(not Sim.new().load_state(old), "a save from another version is refused")
+
+
+func test_new_gloam() -> void:
+	var sim := Sim.new()
+	sim.new_game(4)
+	var c := sim.map.center
+	sim.units = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER)
+	sim.sleep_cells.clear(); sim.sleeper_count = 0
+	sim.res.gold = 999; sim.res.wood = 999; sim.res.stone = 999
+	var wall := sim.place_building("palisade", c.x + 6, c.y)
+	var hp0 := wall.hp
+	var bl := sim.spawn_unit("bloater", wall.pos + Vector2(10, 0))
+	var sw := sim.spawn_unit("swordsman", wall.pos + Vector2(14, 10))
+	var sw_hp := sw.hp
+	sim._rebuild_grid()
+	sim.damage(bl, 9999)
+	check(not wall.alive or wall.hp < hp0 - 100, "a bursting Bloater wrecks the wall next to it")
+	check(sw.hp < sw_hp, "and hurts soldiers nearby")
+	var tb := sim.spawn_unit("thornback", Vector2(c) * Defs.T + Vector2(0, 200))
+	var hp1 := tb.hp
+	sim.damage(tb, 100)
+	check(absf((hp1 - tb.hp) - 55.0) < 0.1, "Thornbacks shrug off 45%% of each blow")
+	# the final horde brings a named boss
+	sim.game_time = Defs.WAVES[-1].t - 0.01
+	sim.wave_idx = Defs.WAVES.size() - 1
+	for i in 3:
+		sim.update(1.0 / 30.0)
+	check(sim.boss != null and sim.boss.alive, "the Gloamtide is led by %s" % sim.boss_name())
+	var gold0: int = sim.res.gold
+	sim.damage(sim.boss, 1e9)
+	check(sim.boss == null and sim.res.gold == gold0 + Defs.BOSS_LOOT.gold, "slaying the boss pays out")
 
 
 func test_waypoints() -> void:
