@@ -5,6 +5,10 @@ signal build_pressed(type: String)
 signal train_pressed(type: String)
 signal research_pressed(id: String)
 signal keys_changed
+signal resume_pressed
+signal menu_requested
+signal abandon_pressed
+signal quit_pressed
 signal demolish_pressed
 signal minimap_clicked(world_pos: Vector2)
 signal start_pressed
@@ -34,6 +38,15 @@ var overlay: Control
 var overlay_title: Label
 var overlay_body: Label
 var overlay_go: Label
+var menu_box: VBoxContainer       # main menu / pause menu buttons
+var play_row: HBoxContainer       # Back + Light the Hearth under the world picker
+var end_row: HBoxContainer        # Play again / Main menu after a game
+var end_play: Button
+var ach_panel: PanelContainer
+var ach_list: VBoxContainer
+var ach_head: Label
+var page := "menu"
+var unlocked_ach := {}
 var world_row: HBoxContainer
 var world_desc: Label
 var _ui_timer := 0.0
@@ -74,6 +87,7 @@ func _ready() -> void:
 	top = _rich(root, "top", 660)
 	clock = _rich(root, "clock", 230)
 	goal = _rich(root, "goal", 300)
+	panels.goal.visible = false
 	help = _rich(root, "help", 300)
 	help.add_theme_font_size_override("normal_font_size", 12)
 	help_refresh()
@@ -130,7 +144,6 @@ func _ready() -> void:
 	# title / end overlay
 	overlay = ColorRect.new()
 	overlay.color = Color(0.03, 0.02, 0.05, 0.78)
-	overlay.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: start_pressed.emit())
 	root.add_child(overlay)
 	var ov := VBoxContainer.new()
 	panels["overlay_box"] = ov
@@ -185,7 +198,15 @@ func _ready() -> void:
 		diff_row.add_child(b)
 	overlay_go = _label(ov, 22, GOLD)
 	overlay_go.add_theme_font_override("font", title_font)
+	play_row = _button_row(ov, [["Back", func(): show_title()], ["Light the Hearth", func(): start_pressed.emit()]])
+	end_row = _button_row(ov, [["Play again", func(): start_pressed.emit()], ["Main menu", func(): abandon_pressed.emit()]])
+	end_play = end_row.get_child(0)
+	menu_box = VBoxContainer.new()
+	menu_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	menu_box.add_theme_constant_override("separation", 10)
+	ov.add_child(menu_box)
 	_build_settings(root)
+	_build_achievements(root)
 	show_title()
 	_layout()
 	get_viewport().size_changed.connect(_layout)
@@ -216,7 +237,9 @@ func _layout() -> void:
 			"info": p.position = Vector2(6, vs.y - sz.y - 6)
 			"mini": p.position = Vector2(vs.x - sz.x - 6, vs.y - sz.y - 6)
 			"overlay_box": p.position = (vs - sz) / 2
+			"ach": p.position = (vs - sz) / 2
 			"settings_btn": p.position = Vector2(vs.x - sz.x - 6, 6 + panels.clock.get_combined_minimum_size().y + 6)
+			"menu_btn": p.position = Vector2(vs.x - sz.x - 6 - panels.settings_btn.get_combined_minimum_size().x - 6, 6 + panels.clock.get_combined_minimum_size().y + 6)
 			"settings": p.position = Vector2(vs.x - sz.x - 6, 6 + panels.clock.get_combined_minimum_size().y + 50)
 	log_box.position = Vector2((vs.x - 600) / 2, 56)
 
@@ -280,21 +303,82 @@ static func _fmt(t: float) -> String:
 
 # ---------------------------------------------------------------- overlay
 
+func _button_row(parent: Control, items: Array) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	parent.add_child(row)
+	for it in items:
+		row.add_child(_big_button(it[0], it[1]))
+	return row
+
+
+func _big_button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(240, 46)
+	b.add_theme_font_override("font", title_font)
+	b.add_theme_font_size_override("font_size", 20)
+	b.pressed.connect(cb)
+	return b
+
+
+## Shows one overlay page: "menu" (main menu), "play" (world picker), "pause", "end".
+func _show_page(p: String) -> void:
+	page = p
+	overlay.visible = true
+	overlay_body.visible = p != "menu" and p != "pause"
+	world_row.visible = p == "play"
+	world_desc.visible = p == "play"
+	diff_row.visible = p == "play"
+	play_row.visible = p == "play"
+	end_row.visible = p == "end"
+	menu_box.visible = p == "menu" or p == "pause"
+	overlay_go.visible = p == "menu"
+	for c in menu_box.get_children():
+		c.queue_free()
+	var items := []
+	if p == "menu":
+		items = [["Play", func(): show_play()], ["Achievements", func(): show_achievements()],
+			["Settings", func(): settings_panel.visible = not settings_panel.visible], ["Quit", func(): quit_pressed.emit()]]
+	elif p == "pause":
+		items = [["Resume", func(): resume_pressed.emit()], ["Achievements", func(): show_achievements()],
+			["Settings", func(): settings_panel.visible = not settings_panel.visible], ["Abandon run", func(): abandon_pressed.emit()],
+			["Quit", func(): quit_pressed.emit()]]
+	for it in items:
+		menu_box.add_child(_big_button(it[0], it[1]))
+	call_deferred("_layout")
+
+
+func show_pause() -> void:
+	overlay_title.text = "Paused"
+	overlay_title.add_theme_color_override("font_color", Color("#c9a868"))
+	_show_page("pause")
+
+
+const STORY := "The Gloam came up out of the salt marshes and swallowed the river towns. Your caravan carries the last Ember-Hearth. Light it, raise a stockade, and gather an order of swordsmen, paladins, archers, mages and clerics. Every few minutes the Gloam marches on the light. When the Gloamtide rolls in, everything left out there comes at once.\n\nBuild only inside the hearth's warm glow (Lanterns spread it). Cottages house colonists who pay taxes and staff your work-sheds. Farms on fertile grass feed them. Research at a Lorehall to reach the Age of Stone and then the Age of Arcana, where magic awaits. Gloam Nests glow green in the wilds: raze them for plunder, but they spit out defenders while you attack. If the Gloam breaks into a Cottage, the people inside rise as more of it. Survive to unlock the next world."
+
+
+func show_play() -> void:
+	overlay_title.text = "Choose your land"
+	overlay_body.text = STORY
+	_show_page("play")
+
+
 func show_title() -> void:
 	overlay.visible = true
+	overlay_title.add_theme_color_override("font_color", Color("#c9a868"))
+	_show_page("menu")
+	overlay_go.text = "%d / %d achievement points" % [Achievements.points(unlocked_ach), Achievements.total_points()]
 	overlay_title.text = "Emberhold"
-	overlay_body.text = "The Gloam came up out of the salt marshes and swallowed the river towns. Your caravan carries the last Ember-Hearth. Light it, raise a stockade, and gather an order of swordsmen, paladins, archers, mages and clerics. Every few minutes the Gloam marches on the light. When the Gloamtide rolls in, everything left out there comes at once.\n\nBuild only inside the hearth's warm glow (Lanterns spread it). Cottages house colonists who pay taxes and staff your work-sheds. Farms on fertile grass feed them. Research at a Lorehall to reach the Age of Stone and then the Age of Arcana, where magic awaits. Gloam Nests glow green in the wilds: raze them for plunder, but they spit out defenders while you attack. If the Gloam breaks into a Cottage, the people inside rise as more of it. Survive to unlock the next world."
-	overlay_go.text = "[ choose a world, then click to light the hearth ]"
-	if world_row:
-		world_row.visible = true
-		world_desc.visible = true
 
 
 const MARK_NAMES := ["Survive the Gloamtide", "Lose no Cottage", "Reach the Age of Arcana"]
 
 
 func show_end(win: bool, r: Dictionary = {}) -> void:
-	overlay.visible = true
+	_show_page("end")
 	overlay_title.text = "Dawn" if win else "The Ember Dies"
 	overlay_title.add_theme_color_override("font_color", Color("#c9a868") if win else Color("#8e2a22"))
 	var t := ("The Gloamtide broke against your walls and drained back into the marsh. The Ember-Hearth still burns. Survived %s with %d colonists." % [_fmt(sim.game_time), sim.stats().pop]) if win \
@@ -311,8 +395,14 @@ func show_end(win: bool, r: Dictionary = {}) -> void:
 			t += "\n\nNew world unlocked: %s! Click to march on." % Defs.WORLDS[r.unlocked].name
 		elif not win:
 			t += "\n\nThe next horde would have come in %s." % _next_wave_text()
+	if not r.get("achievements", []).is_empty():
+		var names := []
+		for id in r.achievements:
+			var a := Achievements.by_id(id)
+			names.append("%s (+%d)" % [a.name, a.pts])
+		t += "\n\nAchievements: " + ", ".join(names)
 	overlay_body.text = t
-	overlay_go.text = "[ click to found a new colony ]" if win else "[ click to try again ]"
+	end_play.text = "March on" if r.get("unlocked", "") != "" else ("Play again" if win else "Try again")
 
 
 func _next_wave_text() -> String:
@@ -576,6 +666,85 @@ func _input(e: InputEvent) -> void:
 	_refresh_keys()
 
 
+## The achievements screen: every achievement by category, earned ones lit, with the point total.
+func _build_achievements(parent: Control) -> void:
+	ach_panel = _panel(parent, "ach")
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	ach_panel.add_child(v)
+	var title := Label.new()
+	title.text = "Achievements"
+	title.add_theme_font_override("font", title_font)
+	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_color_override("font_color", GOLD)
+	v.add_child(title)
+	ach_head = Label.new()
+	ach_head.add_theme_color_override("font_color", Color("#e6d6b4"))
+	v.add_child(ach_head)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(640, 440)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	ach_list = VBoxContainer.new()
+	ach_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(ach_list)
+	var close := Button.new()
+	close.text = "Back"
+	close.focus_mode = Control.FOCUS_NONE
+	close.custom_minimum_size = Vector2(160, 36)
+	close.pressed.connect(func(): ach_panel.visible = false)
+	v.add_child(close)
+	ach_panel.visible = false
+
+
+func show_achievements() -> void:
+	for c in ach_list.get_children():
+		c.queue_free()
+	var got := 0
+	for a in Achievements.LIST:
+		if unlocked_ach.has(a.id):
+			got += 1
+	ach_head.text = "%d of %d unlocked · %d / %d points" % [got, Achievements.LIST.size(), Achievements.points(unlocked_ach), Achievements.total_points()]
+	for cat in Achievements.CAT_ORDER:
+		var h := Label.new()
+		h.text = cat
+		h.add_theme_font_override("font", title_font)
+		h.add_theme_font_size_override("font_size", 17)
+		h.add_theme_color_override("font_color", GOLD)
+		ach_list.add_child(h)
+		for a in Achievements.LIST:
+			if a.cat != cat:
+				continue
+			var on := unlocked_ach.has(a.id)
+			var row := PanelContainer.new()
+			row.add_theme_stylebox_override("panel", _box(Color(0.16, 0.12, 0.06, 0.95) if on else Color(0.06, 0.055, 0.05, 0.9),
+				Color("#c9a868") if on else Color("#3a3226")))
+			var hb := HBoxContainer.new()
+			row.add_child(hb)
+			var tl := RichTextLabel.new()
+			tl.bbcode_enabled = true
+			tl.fit_content = true
+			tl.scroll_active = false
+			tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tl.text = ("[color=#ffd36a][b]%s[/b][/color]\n[color=#e6d6b4]%s[/color]" if on else "[color=#8a7e6a][b]%s[/b][/color]\n[color=#6e6658]%s[/color]") % [a.name, a.desc]
+			hb.add_child(tl)
+			var pl := Label.new()
+			pl.text = ("%d pts" % a.pts) if on else ("%d pts · locked" % a.pts)
+			pl.add_theme_color_override("font_color", Color("#ffd36a") if on else Color("#6e6658"))
+			hb.add_child(pl)
+			ach_list.add_child(row)
+	ach_panel.visible = true
+	ach_panel.move_to_front()
+	call_deferred("_layout")
+
+
+## A short gold banner when an achievement unlocks mid-game.
+func achievement_toast(id: String) -> void:
+	var a := Achievements.by_id(id)
+	say("Achievement unlocked: %s (+%d pts)" % [a.name, a.pts], Color("#ffd36a"))
+
+
 func _build_settings(parent: Control) -> void:
 	var holder := Control.new()  # sized wrapper so the button sits in the layout like a panel
 	var btn := Button.new()
@@ -585,6 +754,16 @@ func _build_settings(parent: Control) -> void:
 	holder.custom_minimum_size = btn.get_combined_minimum_size()
 	parent.add_child(holder)
 	panels["settings_btn"] = holder
+	var mh := Control.new()
+	var mb := Button.new()
+	mb.text = "Menu"
+	mb.tooltip_text = "Pause and open the menu (Esc with nothing selected)"
+	mb.focus_mode = Control.FOCUS_NONE
+	mb.pressed.connect(func(): menu_requested.emit())
+	mh.add_child(mb)
+	mh.custom_minimum_size = mb.get_combined_minimum_size()
+	parent.add_child(mh)
+	panels["menu_btn"] = mh
 	settings_panel = _panel(parent, "settings")
 	var v := VBoxContainer.new()
 	settings_panel.add_child(v)

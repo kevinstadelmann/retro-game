@@ -17,7 +17,8 @@ var audio
 var night := 0.0            # 0 = golden day, 1 = horde night
 var show_fps := false
 var world_id := "vale"
-var settings := {"always_grid": false, "worlds_unlocked": 1, "records": {}, "difficulty": "normal"}   # worlds open in WORLD_ORDER; winning one opens the next
+var _ach_t := 2.0
+var settings := {"always_grid": false, "worlds_unlocked": 1, "records": {}, "difficulty": "normal", "achievements": {}}   # worlds open in WORLD_ORDER; winning one opens the next
 const SETTINGS_PATH := "user://settings.cfg"
 
 var started := false
@@ -70,6 +71,17 @@ func _ready() -> void:
 	hud.set_settings(settings)
 	hud.setting_changed.connect(_on_setting_changed)
 	hud.keys_changed.connect(_save_settings)
+	hud.resume_pressed.connect(_resume)
+	hud.menu_requested.connect(_open_menu)
+	hud.abandon_pressed.connect(func():
+		started = false
+		paused = false
+		new_game()
+		hud.show_title())
+	hud.quit_pressed.connect(func():
+		finish_and_quit())
+	hud.unlocked_ach = settings.achievements
+	hud.show_title()
 
 	sim.message.connect(func(t, c): hud.say(t, c))
 	sim.sound.connect(func(n): audio.play(n))
@@ -85,6 +97,18 @@ func _ready() -> void:
 ## Dev helper: `godot --path . -- --screenshots <dir>` plays a scripted opening and saves screenshots.
 func _screenshots(dir: String) -> void:
 	await _shot(dir + "/0_title.png")
+	hud.show_play()
+	for i in 3:
+		await get_tree().process_frame
+	await _shot(dir + "/0b_play.png")
+	var real: Dictionary = hud.unlocked_ach
+	hud.unlocked_ach = {"first_light": true, "dawn": true, "kills_100": true, "nest_1": true, "steel_only": true, "pop_40": true}
+	hud.show_achievements()
+	for i in 3:
+		await get_tree().process_frame
+	await _shot(dir + "/0c_achievements.png")
+	hud.ach_panel.visible = false
+	hud.unlocked_ach = real
 	_on_start()
 	var c := sim.map.center
 	sim.res.gold = 4000; sim.res.wood = 4000; sim.res.stone = 1000; sim.res.mana = 600
@@ -158,6 +182,10 @@ func _screenshots(dir: String) -> void:
 	for i in 5:
 		await get_tree().process_frame
 	await _shot(dir + "/6_nest.png")
+	_open_menu()
+	for i in 3:
+		await get_tree().process_frame
+	await _shot(dir + "/7_pause.png")
 	get_tree().quit()
 
 
@@ -250,15 +278,51 @@ func _on_game_over() -> void:
 			new_marks += 1
 		rec.marks[k] = rec.marks[k] or marks[k]
 	rec.score = maxi(int(rec.score), score)
+	if sim.won and sim.difficulty == "brutal":
+		rec["brutal"] = true
 	rec.kills = maxi(int(rec.kills), sim.kills)
 	settings.records[world_id] = rec
+	var fresh := _check_achievements(true)
 	_save_settings()
 	hud.set_settings(settings)
 	hud.show_end(sim.won, {"score": score, "best": rec.score, "new_best": new_best, "marks": marks,
-		"new_marks": new_marks, "unlocked": unlocked_now})
+		"new_marks": new_marks, "unlocked": unlocked_now, "achievements": fresh})
 	if unlocked_now != "":   # a click goes straight on to the new world
 		world_id = unlocked_now
 		hud.select_world(world_id)
+
+
+func finish_and_quit() -> void:
+	sim.finish_background_work()
+	get_tree().quit()
+
+
+func _open_menu() -> void:
+	if started and not sim.over:
+		paused = true
+		hud.show_pause()
+
+
+func _resume() -> void:
+	paused = false
+	hud.settings_panel.visible = false
+	hud.ach_panel.visible = false
+	hud.hide_overlay()
+
+
+## Checks achievements now and then during play, and at the end of a game.
+func _check_achievements(at_end := false) -> Array:
+	var fresh := []
+	for id in Achievements.check(sim, world_id, settings.records):
+		if not settings.achievements.has(id):
+			settings.achievements[id] = true
+			fresh.append(id)
+			if not at_end:
+				hud.achievement_toast(id)
+				audio.play("horn")
+	if fresh.size() > 0:
+		_save_settings()
+	return fresh
 
 
 func _on_start() -> void:
@@ -278,7 +342,11 @@ func _process(dt: float) -> void:
 	if not started:
 		return
 	if not paused and not sim.over:
-		sim.update(dt * speed)  # one bigger step keeps 3x speed smooth with huge hordes
+		sim.update(dt * speed)
+		_ach_t -= dt
+		if _ach_t <= 0.0:
+			_ach_t = 2.0
+			_check_achievements()  # one bigger step keeps 3x speed smooth with huge hordes
 	selected = selected.filter(func(s): return s.alive)
 	_update_atmosphere(dt)
 	_update_grid()
@@ -436,6 +504,13 @@ func _on_key(e: InputEventKey) -> void:
 	var action := Keybinds.action_for(e.keycode)
 	if e.keycode == KEY_BACKSPACE and action == "":
 		action = "demolish"
+	if hud.overlay.visible:   # pause menu open: only Cancel works, and it resumes
+		if action == "cancel" and hud.page == "pause":
+			_resume()
+		return
+	if action == "cancel" and placing == "" and selected.is_empty():
+		_open_menu()
+		return
 	match action:
 		"pause": paused = not paused; hud.say("Paused. Plan your defence." if paused else "Resumed.")
 		"cancel": placing = ""; selected.clear()

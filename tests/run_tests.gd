@@ -24,6 +24,7 @@ func _init() -> void:
 	test_kills_and_marks()
 	test_nests()
 	test_ranks_goals_difficulty()
+	test_achievements()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -119,6 +120,30 @@ func test_gloam_walk_around_trees() -> void:
 			hits = true
 			break
 	check(hits, "a Gloam walks around a tree line to reach its prey (ended %.1f tiles away)" % (husk.pos.distance_to(sw.pos) / Defs.T))
+
+
+func test_achievements() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	sim.game_time = 5.0
+	var got := Achievements.check(sim, "vale", {})
+	check("first_light" in got and not "dawn" in got, "starting a game earns First Light only")
+	sim.won = true
+	sim.trained_types = {"swordsman": 4, "paladin": 2}
+	got = Achievements.check(sim, "vale", {})
+	check("dawn" in got and "steel_only" in got and "no_magic" in got and "timber" in got, "a soldiers-only win earns the challenges")
+	sim.trained_types["mage"] = 1
+	got = Achievements.check(sim, "vale", {})
+	check(not "steel_only" in got and not "no_magic" in got, "training a Mage breaks Steel Only")
+	var recs := {}
+	for w in ["vale", "desert", "mountain"]:
+		recs[w] = {"marks": [true, false, false]}
+	got = Achievements.check(sim, "lakes", recs)
+	check("all_worlds" in got and "win_lakes" in got, "the fourth world win completes the campaign")
+	var ids := {}
+	for a in Achievements.LIST:
+		ids[a.id] = true
+	check(ids.size() == Achievements.LIST.size() and Achievements.total_points() > 500, "achievement ids unique, %d points in all" % Achievements.total_points())
 
 
 func test_ranks_goals_difficulty() -> void:

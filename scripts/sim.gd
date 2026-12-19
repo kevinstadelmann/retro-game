@@ -106,6 +106,11 @@ var deaths := 0
 var nests: Array[Unit] = []
 var objective := 0      # index into Defs.OBJECTIVES
 var trained := 0
+var trained_types := {}   # unit type -> count, for challenges
+var built_types := {}     # building type -> count (placed by the player)
+var units_lost := 0
+var best_streak := 0
+var max_pop := 0
 var difficulty := "normal"
 var diff: Dictionary = Defs.DIFFICULTY.normal
 var nests_razed := 0
@@ -142,6 +147,7 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal") -> void:
 	for k in res:
 		res[k] = int(res[k] * diff.res)
 	objective = 0; trained = 0
+	trained_types.clear(); built_types.clear(); units_lost = 0; best_streak = 0; max_pop = 0
 	units.clear(); buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
 	age = 1; techs.clear()
 	nests.clear(); nests_razed = 0
@@ -294,6 +300,7 @@ func spawn_unit(type: String, p: Vector2) -> Unit:
 func place_building(type: String, tx: int, ty: int, free := false) -> Building:
 	var d: Dictionary = Defs.BUILDINGS[type]
 	if not free:
+		built_types[type] = built_types.get(type, 0) + 1
 		for k in d.cost:
 			res[k] -= d.cost[k]
 	var b := Building.new()
@@ -835,6 +842,7 @@ func damage(t, amt: float, src = null) -> void:
 				if src is Unit and src.alive and src.team == PLAYER:
 					_credit(src)
 		if t.team == PLAYER:
+			units_lost += 1
 			sound.emit("die")
 			if rng.randf() < 0.5:
 				spawn_unit("husk", t.pos)
@@ -905,6 +913,7 @@ func _on_kill() -> void:
 		message.emit("%d Gloam slain!" % kills, GOLD_C)
 	_streak += 1
 	_streak_t = 4.0
+	best_streak = maxi(best_streak, _streak)
 	if _streak in [15, 40, 100, 200]:
 		message.emit({15: "Killing spree! 15 Gloam in one fight", 40: "Rampage! 40 Gloam in one fight",
 			100: "Unbroken line! 100 Gloam in one fight", 200: "Legend of the Hearth! 200 in one fight"}[_streak], GOLD_C)
@@ -1094,6 +1103,7 @@ func _update_economy(dt: float) -> void:
 		return
 	econ_timer -= Defs.ECON_TICK
 	_update_objectives()
+	max_pop = maxi(max_pop, stats().pop)
 	for b in buildings:
 		res.gold += b.d.get("gold", 0)
 		res.mana += b.d.get("mana", 0)
@@ -1115,6 +1125,7 @@ func _update_training(dt: float) -> void:
 				u.has_order = true; u.order_pos = b.rally; u.amove = true
 				u.path = map.find_path(u.pos, b.rally)
 			trained += 1
+			trained_types[t] = trained_types.get(t, 0) + 1
 			message.emit(u.d.name + " ready.", Color("#a8d0ff"))
 
 
