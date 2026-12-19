@@ -52,6 +52,7 @@ class Unit:
 	var path_t := 0.0
 	var los_t := 0.0
 	var los := true
+	var buff_t := 0.0     # Rallying Cry
 	var kills := 0        # troops: Gloam slain, for ranks
 	var rank := 0
 	var brood := 0        # nests: defenders spawned so far
@@ -106,6 +107,12 @@ var deaths := 0
 var nests: Array[Unit] = []
 var objective := 0      # index into Defs.OBJECTIVES
 var trained := 0
+var hero: Unit = null
+var hero_lvl := 1
+var hero_xp := 0
+var hero_dead_t := 0.0
+var burst_cd := 0.0
+var rally_cd := 0.0
 var trained_types := {}   # unit type -> count, for challenges
 var built_types := {}     # building type -> count (placed by the player)
 var units_lost := 0
@@ -147,6 +154,7 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal") -> void:
 	for k in res:
 		res[k] = int(res[k] * diff.res)
 	objective = 0; trained = 0
+	hero = null; hero_lvl = 1; hero_xp = 0; hero_dead_t = 0.0; burst_cd = 0.0; rally_cd = 0.0
 	trained_types.clear(); built_types.clear(); units_lost = 0; best_streak = 0; max_pop = 0
 	units.clear(); buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
 	age = 1; techs.clear()
@@ -164,7 +172,9 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal") -> void:
 	var c := map.center
 	hearth = place_building("hearth", c.x - 1, c.y - 1, true)
 	for a in Defs.START_ARMY:
-		spawn_unit(a[0], Vector2((c.x + a[1]) * T, (c.y + a[2]) * T))
+		var su := spawn_unit(a[0], Vector2((c.x + a[1]) * T, (c.y + a[2]) * T))
+		if su.d.get("hero", false):
+			hero = su
 	# wandering Gloam packs in the wilds
 	# the wilds teem with Gloam: lurkers just past the clearing, bigger packs and Brutes further out
 	var packs := 0
@@ -472,6 +482,10 @@ func hp_mult(d: Dictionary) -> float:
 
 func dmg_of(u: Unit) -> float:
 	var m := 1.0 + u.rank * Defs.RANK_BONUS
+	if u == hero:
+		m *= 1.0 + (hero_lvl - 1) * Defs.HERO_LVL_BONUS
+	if u.buff_t > 0.0:
+		m *= Defs.RALLY.dmg
 	if techs.has("steel") and u.team == PLAYER and u.d.get("melee", false):
 		m *= 1.25
 	return u.d.dmg * m
@@ -835,12 +849,17 @@ func damage(t, amt: float, src = null) -> void:
 		deaths += 1
 		burst(t.pos, Color("#a8bd7a") if t.team == GLOAM else Color("#c4472e"), 8)
 		if t.team == GLOAM and not over:
+			if hero != null and hero.alive and hero.pos.distance_to(t.pos) < 8 * T:
+				hero_gain(15 if t.d.get("nest", false) else (4 if t.type == "brute" else 1))
 			if t.d.get("nest", false):
 				_raze_nest(t)
 			else:
 				_on_kill()
 				if src is Unit and src.alive and src.team == PLAYER:
 					_credit(src)
+		if t == hero:
+			hero_dead_t = Defs.HERO_REVIVE
+			message.emit("The Ember Warden has fallen! He rises again at the Hearth in %d s." % int(Defs.HERO_REVIVE), RED)
 		if t.team == PLAYER:
 			units_lost += 1
 			sound.emit("die")
@@ -848,9 +867,88 @@ func damage(t, amt: float, src = null) -> void:
 				spawn_unit("husk", t.pos)
 
 
+func hero_gain(xp: int) -> void:
+	hero_xp += xp
+	while hero_lvl < Defs.HERO_XP.size() and hero_xp >= Defs.HERO_XP[hero_lvl]:
+		hero_lvl += 1
+		var f := (1.0 + (hero_lvl - 1) * Defs.HERO_LVL_BONUS) / (1.0 + (hero_lvl - 2) * Defs.HERO_LVL_BONUS)
+		hero.max_hp *= f
+		hero.hp = hero.max_hp
+		message.emit("The Ember Warden reaches level %d!%s" % [hero_lvl, "  Rallying Cry learned (C)." if hero_lvl == Defs.RALLY.level else ""], GOLD_C)
+		sound.emit("heal")
+		for i in 16:
+			bursts.append({"p": hero.pos + Vector2(rng.randi_range(-8, 8), -rng.randi_range(4, 18)), "v": Vector2(0, -40), "t": 0.8, "c": Color("#ffb050")})
+
+
+func hero_xp_next() -> int:
+	return Defs.HERO_XP[hero_lvl] if hero_lvl < Defs.HERO_XP.size() else -1
+
+
+## Why an ability can't be cast right now ("" if it can).
+func why_not_ability(id: String) -> String:
+	if hero == null or not hero.alive:
+		return "The Warden is down."
+	var a: Dictionary = Defs.BURST if id == "burst" else Defs.RALLY
+	if hero_lvl < a.get("level", 1):
+		return "Needs hero level %d." % a.level
+	var cd := burst_cd if id == "burst" else rally_cd
+	if cd > 0:
+		return "Ready in %d s." % ceili(cd)
+	if res.mana < a.mana:
+		return "Needs %d mana." % a.mana
+	return ""
+
+
+func cast(id: String) -> String:
+	var why := why_not_ability(id)
+	if why != "":
+		return why
+	if id == "burst":
+		var a := Defs.BURST
+		res.mana -= a.mana
+		burst_cd = a.cd
+		var dmg: float = a.dmg + a.dmg_lvl * hero_lvl
+		for e in units_near(hero.pos, a.radius):
+			if e.team == GLOAM and e.alive and e.pos.distance_to(hero.pos) <= a.radius:
+				damage(e, dmg, hero)
+		for i in 40:
+			var ang := rng.randf() * TAU
+			bursts.append({"p": hero.pos, "v": Vector2(cos(ang), sin(ang)) * rng.randf_range(60, 140), "t": 0.6, "c": Color("#ff9a3c") if i % 2 else Color("#ffd36a")})
+		sound.emit("fire")
+		wake_gloam(hero.pos)
+	else:
+		var a := Defs.RALLY
+		res.mana -= a.mana
+		rally_cd = a.cd
+		for u in units_near(hero.pos, a.radius):
+			if u.team == PLAYER and u.alive and u.pos.distance_to(hero.pos) <= a.radius:
+				u.hp = minf(u.max_hp, u.hp + u.max_hp * a.heal)
+				u.buff_t = a.buff
+				bursts.append({"p": u.pos + Vector2(0, -10), "v": Vector2(0, -30), "t": 0.7, "c": Color("#9dff9a")})
+		message.emit("Rallying Cry! Nearby troops are healed and strike harder.", GOLD_C)
+		sound.emit("horn")
+	return ""
+
+
+func _update_hero(dt: float) -> void:
+	burst_cd = maxf(0.0, burst_cd - dt)
+	rally_cd = maxf(0.0, rally_cd - dt)
+	if hero != null and not hero.alive and hero_dead_t > 0.0:
+		hero_dead_t -= dt
+		if hero_dead_t <= 0.0:
+			var old := hero
+			hero = spawn_unit("warden", hearth.pos + Vector2(0, 2.5 * T))
+			hero.max_hp = old.max_hp
+			hero.hp = hero.max_hp
+			message.emit("The Ember Warden rises from the Hearth!", GOLD_C)
+			sound.emit("heal")
+
+
 ## A troop's kill tally; enough kills promote it (more hp and damage, healed by the promotion).
 func _credit(u: Unit) -> void:
 	u.kills += 1
+	if u.d.get("hero", false):
+		return   # the hero grows by levels instead
 	var r := u.rank
 	while r + 1 < Defs.RANKS.size() and u.kills >= Defs.RANKS[r + 1].kills:
 		r += 1
@@ -963,6 +1061,7 @@ func update(dt: float) -> void:
 		return
 	game_time += dt
 	sfx_budget = 0
+	_update_hero(dt)
 	if _streak_t > 0.0:
 		_streak_t -= dt
 		if _streak_t <= 0.0:
@@ -1150,6 +1249,8 @@ func _update_towers(dt: float) -> void:
 
 func _update_player(u: Unit, dt: float) -> void:
 	var d := u.d
+	if u.buff_t > 0.0:
+		u.buff_t -= dt
 	if d.has("regen") and u.hp < u.max_hp:
 		u.hp = minf(u.max_hp, u.hp + d.regen * dt)
 	if d.has("heal"):  # clerics heal the most wounded ally in range, paid from the mana pool

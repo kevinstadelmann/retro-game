@@ -73,6 +73,11 @@ func _ready() -> void:
 	hud.keys_changed.connect(_save_settings)
 	hud.resume_pressed.connect(_resume)
 	hud.menu_requested.connect(_open_menu)
+	hud.hero_clicked.connect(select_hero)
+	hud.ability_pressed.connect(func(id):
+		var why: String = sim.cast(id)
+		if why != "":
+			hud.say(why, Color("#ff6a5a")))
 	hud.abandon_pressed.connect(func():
 		started = false
 		paused = false
@@ -182,6 +187,23 @@ func _screenshots(dir: String) -> void:
 	for i in 5:
 		await get_tree().process_frame
 	await _shot(dir + "/6_nest.png")
+	# the hero in action
+	sim.hero.pos = nest.pos + Vector2(0, 40)
+	sim.hero_gain(70)
+	sim.res.mana = 200
+	selected = [sim.hero]
+	for i in 30:
+		sim.update(1.0 / 30.0)
+		await get_tree().process_frame
+	sim.cast("burst")
+	for i in 4:
+		sim.update(1.0 / 30.0)
+		await get_tree().process_frame
+	focus = Vector3(sim.hero.pos.x / T, 0, sim.hero.pos.y / T + 1)
+	cam_dist = 12.0
+	for i in 3:
+		await get_tree().process_frame
+	await _shot(dir + "/6b_hero.png")
 	_open_menu()
 	for i in 3:
 		await get_tree().process_frame
@@ -290,6 +312,16 @@ func _on_game_over() -> void:
 	if unlocked_now != "":   # a click goes straight on to the new world
 		world_id = unlocked_now
 		hud.select_world(world_id)
+
+
+## Selects the hero; asking again while he is selected jumps the camera to him.
+func select_hero() -> void:
+	if sim.hero == null or not sim.hero.alive:
+		hud.say("The Warden rises again in %d s." % ceili(sim.hero_dead_t), Color("#ff6a5a"))
+		return
+	if selected.size() == 1 and selected[0] == sim.hero:
+		focus = Vector3(sim.hero.pos.x / T, 0, sim.hero.pos.y / T)
+	selected = [sim.hero]
 
 
 func finish_and_quit() -> void:
@@ -523,6 +555,15 @@ func _on_key(e: InputEventKey) -> void:
 			hud.say("Tile grid: always shown" if settings.always_grid else "Tile grid: only when building")
 		"all_troops": selected = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER)
 		"demolish": _demolish()
+		"hero": select_hero()
+		"hero_burst", "hero_rally":
+			var why: String = sim.cast("burst" if action == "hero_burst" else "rally")
+			if why != "":
+				hud.say(why, Color("#ff6a5a"))
+				audio.play("no")
+		"idle":
+			selected = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER and u.alive and not u.has_order and u.target == null and not u.d.has("heal"))
+			hud.say("%d idle troops selected" % selected.size() if selected.size() > 0 else "No idle troops")
 		_:
 			if action.begins_with("build_"):
 				start_placing(action.substr(6))

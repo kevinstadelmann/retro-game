@@ -266,6 +266,11 @@ func soldier(pos: Vector3, rot: float, kind: String) -> void:
 	if kind == "paladin":
 		s = 1.28
 		armor = mat("palarmor", Color("#a9a597"), 0.3)
+	elif kind == "warden":
+		s = 1.42
+		armor = mat("wardarmor", Color("#b8873a"), 0.25)
+		team = mat("wardteam", Color("#8e2a22"))
+		team_d = mat("wardteamd", Color("#5e1a16"))
 	n.scale = Vector3.ONE * s
 	# legs, boots, belt
 	for x in [-0.13, 0.13]:
@@ -286,9 +291,9 @@ func soldier(pos: Vector3, rot: float, kind: String) -> void:
 		cape.material_override = mat("purplecape", Color("#3a2a62"))
 	# shoulders and arms
 	for x in [-0.33, 0.33]:
-		if kind == "swordsman" or kind == "paladin":
-			sphere(n, 0.17, Vector3(x, 1.02, 0), armor if kind == "paladin" else dsteel, Vector3(1.1, 0.8, 1.1))
-			if kind == "paladin":
+		if kind == "swordsman" or kind == "paladin" or kind == "warden":
+			sphere(n, 0.17, Vector3(x, 1.02, 0), dsteel if kind == "swordsman" else armor, Vector3(1.1, 0.8, 1.1))
+			if kind != "swordsman":
 				sphere(n, 0.08, Vector3(x * 1.05, 1.12, 0), gold)
 		box(n, Vector3(0.14, 0.48, 0.16), Vector3(x, 0.75, 0.02), skin if kind == "archer" else armor)
 	sphere(n, 0.19, Vector3(0, 1.3, 0), skin)
@@ -325,6 +330,27 @@ func soldier(pos: Vector3, rot: float, kind: String) -> void:
 			aura.omni_range = 1.6
 			aura.position = Vector3(0, 1.0, 0.4)
 			n.add_child(aura)
+		"warden":
+			# crowned helm with an ember in the brow, and a burning greatsword
+			sphere(n, 0.225, Vector3(0, 1.36, 0), armor, Vector3(1, 0.95, 1))
+			for k in 5:
+				var a := -0.9 + k * 0.45
+				cyl(n, 0.0, 0.045, 0.2, Vector3(sin(a) * 0.2, 1.58, cos(a) * 0.2 - 0.02), gold, 4)
+			var ember := mat("ember", Color("#ffb050"), 0.3, Color("#ff7a20"), 5.0)
+			sphere(n, 0.06, Vector3(0, 1.42, 0.21), ember)
+			var gs := Node3D.new()
+			gs.position = Vector3(0.38, 0.6, 0.18)
+			gs.rotation_degrees = Vector3(40, 0, 0)
+			n.add_child(gs)
+			box(gs, Vector3(0.09, 1.0, 0.03), Vector3(0, 0.62, 0), ember)
+			box(gs, Vector3(0.34, 0.06, 0.06), Vector3(0, 0.1, 0), gold)
+			box(gs, Vector3(0.06, 0.22, 0.06), Vector3(0, -0.04, 0), leather)
+			var fl := OmniLight3D.new()
+			fl.light_color = Color("#ff8a30")
+			fl.light_energy = 1.2
+			fl.omni_range = 2.8
+			fl.position = Vector3(0.38, 1.2, 0.5)
+			n.add_child(fl)
 		"archer":
 			sphere(n, 0.23, Vector3(0, 1.38, -0.03), mat("hood", Color("#3e5230")), Vector3(1, 0.95, 1.15))
 			var bow := Node3D.new()
@@ -873,14 +899,14 @@ func willow(kind: int) -> void:
 const SCALE := {
 	"hearth": 0.5, "cottage": 0.62, "farm": 0.42, "woodcut": 0.36, "quarry": 0.38, "manawell": 0.45,
 	"lantern": 0.6, "tower": 0.4, "barracks": 0.5, "sanctum": 0.36, "lorehall": 0.48,
-	"swordsman": 0.6, "paladin": 0.6, "archer": 0.6, "mage": 0.6, "cleric": 0.6,
+	"swordsman": 0.6, "paladin": 0.6, "archer": 0.6, "mage": 0.6, "cleric": 0.6, "warden": 0.6,
 	"husk": 0.55, "skitter": 0.55, "brute": 0.55, "nest": 0.62,
 }
 
 
 func _build(kind: String) -> void:
 	match kind:
-		"swordsman", "paladin", "archer", "mage":
+		"swordsman", "paladin", "archer", "mage", "warden":
 			soldier(Vector3.ZERO, 0, kind)
 		"cleric": cleric(Vector3.ZERO, 0)
 		"husk": gloam(1.0, 0.28)

@@ -7,6 +7,8 @@ signal research_pressed(id: String)
 signal keys_changed
 signal resume_pressed
 signal menu_requested
+signal hero_clicked
+signal ability_pressed(id: String)
 signal abandon_pressed
 signal quit_pressed
 signal demolish_pressed
@@ -114,6 +116,12 @@ func _ready() -> void:
 		b.pressed.connect(func(): build_pressed.emit(t))
 		bar.add_child(b)
 		build_buttons[t] = b
+
+	# hero portrait strip: click to select, double-press H to jump
+	hero_text = _rich(root, "hero", 218)
+	hero_text.add_theme_font_size_override("normal_font_size", 13)
+	panels.hero.tooltip_text = "Ember Warden: click to select (H). E: Emberburst, C: Rallying Cry."
+	panels.hero.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: hero_clicked.emit())
 
 	# info panel
 	var info_panel := _panel(root, "info")
@@ -235,6 +243,7 @@ func _layout() -> void:
 				var right: float = vs.x - 6 - panels.mini.get_combined_minimum_size().x - 6
 				p.position = Vector2(maxf(left, left + (right - left - sz.x) / 2), vs.y - sz.y - 6)
 			"info": p.position = Vector2(6, vs.y - sz.y - 6)
+			"hero": p.position = Vector2(6, vs.y - panels.info.get_combined_minimum_size().y - 6 - sz.y - 6)
 			"mini": p.position = Vector2(vs.x - sz.x - 6, vs.y - sz.y - 6)
 			"overlay_box": p.position = (vs - sz) / 2
 			"ach": p.position = (vs - sz) / 2
@@ -467,6 +476,7 @@ func refresh() -> void:
 	else:
 		ct += "[color=#ff6a5a]Hold the line! %d Gloam left[/color]" % sim.marching_count()
 	_refresh_goal()
+	_refresh_hero()
 	if sim.kills > 0:
 		ct += "\n[color=#b9a888]Gloam slain: %d[/color]" % sim.kills
 	clock.text = ct + "[/right]"
@@ -479,6 +489,24 @@ func refresh() -> void:
 	if _mini_tick % 3 == 0:   # the minimap walks every unit: every 0.6 s is plenty
 		_refresh_minimap()
 	_layout()
+
+
+func _refresh_hero() -> void:
+	var h: Sim.Unit = sim.hero
+	if h == null:
+		hero_text.text = ""
+		return
+	var k := func(a): return Keybinds.key_name(Keybinds.key_of(a))
+	if not h.alive:
+		hero_text.text = "[color=#ffcf6a][b]Ember Warden[/b][/color]  Lv %d\n[color=#ff6a5a]Fallen. Rises in %d s[/color]" % [sim.hero_lvl, ceili(sim.hero_dead_t)]
+		return
+	var nx := sim.hero_xp_next()
+	var xp := ("XP %d/%d" % [sim.hero_xp, nx]) if nx > 0 else "max level"
+	var ab := func(id: String, key: String, name: String) -> String:
+		var why := sim.why_not_ability(id)
+		return ("[color=#ffd36a]%s %s[/color]" % [k.call(key), name]) if why == "" else ("[color=#7e7462]%s %s[/color]" % [k.call(key), name])
+	hero_text.text = "[color=#ffcf6a][b]Ember Warden[/b][/color]  Lv %d · %s\nHP %d/%d   %s   %s" % [sim.hero_lvl, xp, ceili(h.hp), ceili(h.max_hp),
+		ab.call("burst", "hero_burst", "Burst"), ab.call("rally", "hero_rally", "Rally")]
 
 
 func _refresh_goal() -> void:
@@ -534,6 +562,14 @@ func _refresh_info() -> void:
 			nxt = " (%s at %d)" % [Defs.RANKS[u.rank + 1].name, Defs.RANKS[u.rank + 1].kills]
 		html = "[color=#ffcf6a][b]%s[/b][/color]  [color=#ffd36a]%s[/color]\nHP %d/%d · Damage %d\nKills %d%s\n%s" % [u.d.name, Defs.RANKS[u.rank].name,
 			ceili(u.hp), ceili(u.max_hp), roundi(sim.dmg_of(u)), u.kills, nxt, u.d.get("desc", "")]
+		if u == sim.hero:
+			html = "[color=#ffcf6a][b]Ember Warden[/b][/color]  [color=#ffd36a]Level %d[/color]\nHP %d/%d · Damage %d\nYour hero. Levels up from kills nearby." % [sim.hero_lvl,
+				ceili(u.hp), ceili(u.max_hp), roundi(sim.dmg_of(u))]
+			for ab in [["burst", "Burst", Defs.BURST, "hero_burst"], ["rally", "Rally", Defs.RALLY, "hero_rally"]]:
+				var why := sim.why_not_ability(ab[0])
+				var cd: float = sim.burst_cd if ab[0] == "burst" else sim.rally_cd
+				buttons.append(["%s (%s) %dm%s" % [ab[1], Keybinds.key_name(Keybinds.key_of(ab[3])), ab[2].mana, (" · %ds" % ceili(cd)) if cd > 0 else ""],
+					"__ab:" + ab[0], why if why != "" else ("Emberburst: scorch every Gloam around the Warden." if ab[0] == "burst" else "Rallying Cry: heal nearby troops and spur them to strike harder.")])
 	elif sel.size() > 0:
 		var c := {}
 		for u in sel:
@@ -560,7 +596,9 @@ func _refresh_info() -> void:
 		btn.tooltip_text = bt[2]
 		btn.focus_mode = Control.FOCUS_NONE
 		var id: String = bt[1]
-		if id.begins_with("__tech:"):
+		if id.begins_with("__ab:"):
+			btn.pressed.connect(func(): ability_pressed.emit(id.substr(5)))
+		elif id.begins_with("__tech:"):
 			btn.pressed.connect(func(): research_pressed.emit(id.substr(7)))
 		else:
 			btn.pressed.connect(func(): demolish_pressed.emit() if id == "__demolish" else train_pressed.emit(id))
@@ -628,6 +666,7 @@ var settings_panel: PanelContainer
 var help: RichTextLabel
 var goal: RichTextLabel
 var diff_row: HBoxContainer
+var hero_text: RichTextLabel
 
 
 ## The help box always lists the keys as currently bound.
@@ -636,9 +675,10 @@ func help_refresh() -> void:
 		return
 	var k := func(a): return Keybinds.key_name(Keybinds.key_of(a))
 	var pan: String = k.call("pan_up") + k.call("pan_left") + k.call("pan_down") + k.call("pan_right")
-	help.text = "[color=#b9a888]%s/arrows/edges: pan · wheel: zoom\nL-drag: select · double-click: all of a type\nR-click: move / attack\nCtrl+R-click: attack-move\nBuild keys on each button · shift: keep building\n%s: all troops · %s: demolish · %s: cancel\n%s: pause · %s: speed · %s: music · %s: grid · %s: fps[/color]" % [
+	help.text = "[color=#b9a888]%s/arrows/edges: pan · wheel: zoom\nL-drag: select · double-click: all of a type\nR-click: move / attack\nCtrl+R-click: attack-move\nBuild keys on each button · shift: keep building\n%s: all troops · %s: demolish · %s: cancel\n%s: pause · %s: speed · %s: music · %s: grid · %s: fps\n%s: hero · %s / %s: hero abilities · %s: idle troops[/color]" % [
 		pan, k.call("all_troops"), k.call("demolish"), k.call("cancel"), k.call("pause"),
-		k.call("speed"), k.call("music"), k.call("grid"), k.call("fps")]
+		k.call("speed"), k.call("music"), k.call("grid"), k.call("fps"),
+		k.call("hero"), k.call("hero_burst"), k.call("hero_rally"), k.call("idle")]
 	if grid_check:
 		grid_check.text = "Always show the tile grid (%s)" % k.call("grid")
 var key_buttons := {}

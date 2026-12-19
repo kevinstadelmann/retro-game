@@ -46,6 +46,13 @@ const DIFFICULTY := {
 }
 const DIFF_ORDER := ["story", "normal", "brutal"]
 
+## Hero tuning
+const HERO_XP := [0, 10, 30, 60, 100, 150, 220, 300, 400, 520]   # xp needed for levels 1..10
+const HERO_LVL_BONUS := 0.08      # hp and damage per level
+const HERO_REVIVE := 40.0
+const BURST := {"mana": 25, "cd": 18.0, "radius": 3.5 * T, "dmg": 50, "dmg_lvl": 12}
+const RALLY := {"mana": 40, "cd": 45.0, "radius": 6 * T, "heal": 0.4, "buff": 8.0, "dmg": 1.3, "level": 3}
+
 const NEST_COUNT := 22           # nests scattered through the wilds
 const NEST_BROOD := 36           # most defenders one nest can spit out
 const NEST_LOOT := {"gold": 90, "wood": 60, "stone": 30, "mana": 25}   # base payout, grows with distance
@@ -92,6 +99,10 @@ const BUILDINGS := {
 const BUILD_ORDER := ["cottage", "farm", "woodcut", "quarry", "lantern", "palisade", "barracks", "lorehall", "stonewall", "tower", "manawell", "sanctum"]
 
 const UNITS := {
+	# the hero: one per game, levels up from kills nearby, revives at the Hearth when slain
+	"warden": {"age": 1, "name": "Ember Warden", "team": Team.PLAYER, "hp": 520, "speed": 44, "range": 15, "acq": 5 * T, "melee": true,
+		"dmg": 26, "rate": 0.9, "armor": 0.3, "regen": 3.0, "food": 0, "vision": 8, "r": 7, "hero": true, "cost": {},
+		"desc": "Your hero. Gains levels from nearby kills. Emberburst (E) scorches the Gloam around him; Rallying Cry (C, level 3) heals and spurs nearby troops."},
 	"swordsman": {"age": 1, "name": "Swordsman", "team": Team.PLAYER, "hp": 128, "speed": 46, "range": 13, "acq": 4 * T, "melee": true,
 		"dmg": 10, "rate": 0.8, "cost": {"gold": 25, "wood": 5}, "food": 1, "vision": 6, "r": 5,
 		"desc": "Sturdy melee fighter."},
@@ -162,4 +173,4 @@ const WAVES := [
 	{"t": 960, "n": {"husk": 260, "skitter": 110, "brute": 16}, "final": true},
 ]
 
-const START_ARMY := [["swordsman", -2, 3], ["swordsman", 3, 3], ["paladin", 0.5, 4], ["archer", -2, -2], ["archer", 3, -2], ["cleric", -2.5, 1]]
+const START_ARMY := [["warden", 0.5, 2], ["swordsman", -2, 3], ["swordsman", 3, 3], ["paladin", 0.5, 4], ["archer", -2, -2], ["archer", 3, -2], ["cleric", -2.5, 1]]

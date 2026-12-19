@@ -25,6 +25,7 @@ func _init() -> void:
 	test_nests()
 	test_ranks_goals_difficulty()
 	test_achievements()
+	test_hero()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -120,6 +121,35 @@ func test_gloam_walk_around_trees() -> void:
 			hits = true
 			break
 	check(hits, "a Gloam walks around a tree line to reach its prey (ended %.1f tiles away)" % (husk.pos.distance_to(sw.pos) / Defs.T))
+
+
+func test_hero() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	check(sim.hero != null and sim.hero.alive, "the Ember Warden starts with the army")
+	var h: Sim.Unit = sim.hero
+	var hp0 := h.max_hp
+	for k in 12:
+		var e := sim.spawn_unit("husk", h.pos + Vector2(20, 0))
+		sim.damage(e, 99999)
+	check(sim.hero_lvl >= 2 and h.max_hp > hp0, "kills near the hero level him up (lv %d)" % sim.hero_lvl)
+	sim.res.mana = 100
+	var e2 := sim.spawn_unit("husk", h.pos + Vector2(16, 0))
+	sim._update_active(1.0)
+	sim._rebuild_grid()
+	check(sim.cast("burst") == "" and e2.hp < e2.max_hp, "Emberburst scorches nearby Gloam")
+	check(sim.cast("burst") != "", "Emberburst has a cooldown")
+	check(sim.why_not_ability("rally") != "", "Rallying Cry needs level 3")
+	sim.damage(h, 99999)
+	check(not h.alive and sim.hero_dead_t > 0, "the hero can fall")
+	for k in int(Defs.HERO_REVIVE * 10) + 5:
+		sim._update_hero(0.1)
+	check(sim.hero != null and sim.hero.alive and sim.hero != h, "the hero rises again at the Hearth")
+	Keybinds.reset()
+	var used := {}
+	for a in Keybinds.actions():
+		used[Keybinds.key_of(a)] = true
+	check(used.size() == Keybinds.actions().size(), "hero keys don't clash with other keys")
 
 
 func test_achievements() -> void:

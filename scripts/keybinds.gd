@@ -3,11 +3,12 @@ extends RefCounted
 ## Rebindable hotkeys. Every action has one key; the arrow keys always pan too, and
 ## Backspace always demolishes, as fixed extras. Saved in user://settings.cfg under [keys].
 
-const ORDER := ["pan_up", "pan_down", "pan_left", "pan_right", "pause", "speed", "all_troops", "demolish",
+const ORDER := ["pan_up", "pan_down", "pan_left", "pan_right", "pause", "speed", "all_troops", "hero", "hero_burst", "hero_rally", "idle", "demolish",
 	"cancel", "music", "grid", "fps"]
 const LABELS := {
 	"pan_up": "Camera up", "pan_down": "Camera down", "pan_left": "Camera left", "pan_right": "Camera right",
-	"pause": "Pause", "speed": "Game speed", "all_troops": "Select all troops", "demolish": "Demolish",
+	"pause": "Pause", "speed": "Game speed", "all_troops": "Select all troops", "hero": "Select hero (twice: jump to)",
+	"hero_burst": "Hero: Emberburst", "hero_rally": "Hero: Rallying Cry", "idle": "Select idle troops", "demolish": "Demolish",
 	"cancel": "Cancel / deselect", "music": "Music on/off", "grid": "Tile grid", "fps": "FPS counter",
 }
 
@@ -17,7 +18,7 @@ static var keys := {}
 static func defaults() -> Dictionary:
 	var d := {
 		"pan_up": KEY_W, "pan_down": KEY_S, "pan_left": KEY_A, "pan_right": KEY_D,
-		"pause": KEY_SPACE, "speed": KEY_F, "all_troops": KEY_Q, "demolish": KEY_DELETE,
+		"pause": KEY_SPACE, "speed": KEY_F, "all_troops": KEY_Q, "hero": KEY_H, "hero_burst": KEY_E, "hero_rally": KEY_C, "idle": KEY_I, "demolish": KEY_DELETE,
 		"cancel": KEY_ESCAPE, "music": KEY_M, "grid": KEY_G, "fps": KEY_F3,
 	}
 	for t in Defs.BUILD_ORDER:
