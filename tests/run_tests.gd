@@ -32,6 +32,7 @@ func _init() -> void:
 	test_repair()
 	test_waypoints()
 	test_train_queue()
+	test_save_load()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -209,6 +210,38 @@ func test_train_queue() -> void:
 	sim.cancel_train(b, 1)
 	check(b.queue.size() == Defs.QUEUE_MAX - 2, "cancel removes the slot")
 	check(sim.res.gold == gold0 - Defs.UNITS.archer.cost.gold * (Defs.QUEUE_MAX - 2), "cancelled troops are fully refunded")
+
+
+func test_save_load() -> void:
+	var sim := Sim.new()
+	sim.new_game(21, "desert", "brutal")
+	var c := sim.map.center
+	sim.res.gold = 999; sim.res.wood = 999; sim.res.stone = 999
+	var p := _find_spot(sim, "barracks", c, 10)
+	var b := sim.place_building("barracks", p.x, p.y)
+	sim.train(b, "archer")
+	b.rally = Vector2(100, 120); b.has_rally = true
+	b.hp = 200
+	for i in 30 * 20:
+		sim.update(1.0 / 30.0)
+	sim.hero.kills = 7
+	var data: Dictionary = JSON.parse_string(JSON.stringify(sim.save_state()))   # the same trip a save file makes
+	var sim2 := Sim.new()
+	check(sim2.load_state(data), "a saved run loads")
+	check(sim2.map.world == "desert" and sim2.difficulty == "brutal", "world and difficulty come back")
+	check(sim2.buildings.size() == sim.buildings.size() and sim2.gloam_total() == sim.gloam_total(), "every building and Gloam comes back (%d / %d)" % [sim2.buildings.size(), sim2.gloam_total()])
+	var b2: Sim.Building = sim2.by_id.get(b.id)
+	check(b2 != null and b2.queue.size() == b.queue.size() and b2.has_rally and absf(b2.hp - 200) < 0.01, "a building keeps its queue, rally point and damage")
+	check(sim2.res.gold == sim.res.gold and absf(sim2.game_time - sim.game_time) < 0.01, "resources and the clock come back")
+	check(sim2.hero != null and sim2.hero.kills == 7, "the hero comes back with his record")
+	check(sim2.fog_seen == sim.fog_seen, "explored land stays explored")
+	check(sim2.nests.size() == sim.nests.size(), "nests come back")
+	for i in 30 * 5:
+		sim2.update(1.0 / 30.0)
+	check(not sim2.over, "the loaded run plays on")
+	var old: Dictionary = data.duplicate()
+	old.version = 0
+	check(not Sim.new().load_state(old), "a save from another version is refused")
 
 
 func test_waypoints() -> void:

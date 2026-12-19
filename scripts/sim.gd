@@ -152,7 +152,11 @@ const GH := MH * T / CELL
 var grid: Array = []
 
 
+var game_seed := 0
+
+
 func new_game(seed_value: int, world_id := "vale", diff_id := "normal") -> void:
+	game_seed = seed_value
 	difficulty = diff_id
 	diff = Defs.DIFFICULTY[diff_id]
 	finish_background_work()
@@ -1663,6 +1667,119 @@ func _end(win: bool) -> void:
 	won = win
 	sound.emit("horn" if win else "crash")
 	game_over.emit(win)
+
+
+# ---------------------------------------------------------------- save / load
+## A run is saved as plain data: the map is rebuilt from its seed (terrain never changes in
+## play), then every unit, building, resource and counter is put back. Targets and paths are
+## not saved; everyone picks them up again within a tick.
+
+const SAVE_VERSION := 1
+const _SIM_VARS := ["game_time", "wave_idx", "alarm", "econ_timer", "objective", "trained", "hero_lvl", "hero_xp",
+	"hero_dead_t", "burst_cd", "rally_cd", "units_lost", "best_streak", "max_pop", "nests_razed", "kills",
+	"cottages_lost", "age", "next_id"]
+
+
+func save_state() -> Dictionary:
+	var d := {"version": SAVE_VERSION, "seed": game_seed, "world": map.world, "difficulty": difficulty,
+		"res": res.duplicate(), "techs": techs.keys(), "trained_types": trained_types.duplicate(),
+		"built_types": built_types.duplicate(), "wave_warned": Array(wave_warned), "wave_side": Array(wave_side),
+		"fog_seen": Marshalls.raw_to_base64(fog_seen.compress(FileAccess.COMPRESSION_DEFLATE)),
+		"hero": hero.id if hero != null else -1, "hero_max_hp": hero.max_hp if hero != null else 0.0,
+		"units": [], "buildings": [], "nests": []}
+	for k in _SIM_VARS:
+		d[k] = get(k)
+	for b in buildings:
+		if b.alive:
+			d.buildings.append({"id": b.id, "type": b.type, "tx": b.tx, "ty": b.ty, "hp": b.hp, "max_hp": b.max_hp,
+				"queue": Array(b.queue), "qt": b.qt, "rally": [b.rally.x, b.rally.y], "has_rally": b.has_rally,
+				"tech": b.tech, "tech_t": b.tech_t, "repairing": b.repairing})
+	for u in units + sleeping():
+		if u.alive:
+			d.units.append(_unit_data(u))
+	for n in nests:
+		d.nests.append(n.id)
+	return d
+
+
+func _unit_data(u: Unit) -> Dictionary:
+	var wp := []
+	for w in u.waypoints:
+		wp.append([w.x, w.y])
+	return {"id": u.id, "type": u.type, "x": u.pos.x, "y": u.pos.y, "hp": u.hp, "max_hp": u.max_hp, "state": u.state,
+		"home": [u.home.x, u.home.y], "order": [u.order_pos.x, u.order_pos.y] if u.has_order else null, "amove": u.amove,
+		"wp": wp, "kills": u.kills, "rank": u.rank, "brood": u.brood, "cd": u.cd, "buff_t": u.buff_t,
+		"hunt": [u.hunt.x, u.hunt.y], "alive": u.alive}
+
+
+func load_state(d: Dictionary) -> bool:
+	if int(d.get("version", 0)) != SAVE_VERSION or not Defs.WORLDS.has(d.get("world", "")):
+		return false
+	new_game(int(d.seed), d.world, d.difficulty)
+	# throw away the fresh start and put the saved run in its place
+	for b in buildings.duplicate():
+		remove_building(b)
+	units.clear(); sleep_cells.clear(); sleeper_count = 0; nests.clear(); by_id.clear(); hero = null
+	res = d.res.duplicate()
+	for k in res:
+		res[k] = int(res[k])
+	techs.clear()
+	for t in d.techs:
+		techs[t] = true
+	trained_types = d.trained_types.duplicate()
+	built_types = d.built_types.duplicate()
+	wave_warned.assign(d.wave_warned)
+	wave_side.assign(d.wave_side)
+	for k in _SIM_VARS:
+		set(k, d[k])
+	for bd in d.buildings:
+		var b := place_building(bd.type, int(bd.tx), int(bd.ty), true)
+		by_id.erase(b.id)
+		map.set_occupied(b.tx, b.ty, b.d.w, b.d.h, int(bd.id))
+		b.id = int(bd.id)
+		by_id[b.id] = b
+		b.hp = bd.hp; b.max_hp = bd.max_hp
+		b.queue.assign(bd.queue)
+		b.qt = bd.qt; b.rally = Vector2(bd.rally[0], bd.rally[1]); b.has_rally = bd.has_rally
+		b.tech = bd.tech; b.tech_t = bd.tech_t; b.repairing = bd.repairing
+		if b.type == "hearth":
+			hearth = b
+	recompute_gather()
+	for ud in d.units:
+		var u := spawn_unit(ud.type, Vector2(ud.x, ud.y))
+		by_id.erase(u.id)
+		u.id = int(ud.id)
+		by_id[u.id] = u
+		u.hp = ud.hp; u.max_hp = ud.max_hp; u.state = int(ud.state)
+		u.home = Vector2(ud.home[0], ud.home[1]); u.hunt = Vector2(ud.hunt[0], ud.hunt[1])
+		u.amove = ud.amove; u.kills = int(ud.kills); u.rank = int(ud.rank); u.brood = int(ud.brood)
+		u.cd = ud.cd; u.buff_t = ud.buff_t
+		if ud.order != null:
+			u.has_order = true
+			u.order_pos = Vector2(ud.order[0], ud.order[1])
+			u.repath = true
+		for w in ud.wp:
+			u.waypoints.append(Vector2(w[0], w[1]))
+		if u.state == STATE_NEST:
+			u.last_hp = u.hp
+	for nid in d.nests:
+		var n = by_id.get(int(nid))
+		if n is Unit:
+			nests.append(n)
+	hero = by_id.get(int(d.hero)) if by_id.get(int(d.hero)) is Unit else null
+	if hero == null and float(d.get("hero_max_hp", 0.0)) > 0.0:   # saved while the Warden was down
+		hero = Unit.new()
+		hero.type = "warden"; hero.d = Defs.UNITS.warden; hero.team = PLAYER
+		hero.alive = false; hero.max_hp = d.hero_max_hp
+	next_id = maxi(next_id, int(d.next_id))
+	var raw := Marshalls.base64_to_raw(d.fog_seen)
+	fog_seen = raw.decompress(MW * MH, FileAccess.COMPRESSION_DEFLATE)
+	fog_vis.resize(MW * MH)
+	flow_dirty = true; flow_sync = true
+	active_timer = 0.0
+	_update_active(0.0)
+	update_fog()
+	return true
 
 
 # ---------------------------------------------------------------- fog of war

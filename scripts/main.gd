@@ -20,6 +20,9 @@ var world_id := "vale"
 var _ach_t := 2.0
 var settings := {"always_grid": false, "soft_shadows": true, "msaa": 1, "worlds_unlocked": 1, "records": {}, "difficulty": "normal", "achievements": {}, "best": {}}   # worlds open in WORLD_ORDER; winning one opens the next
 const SETTINGS_PATH := "user://settings.cfg"
+const SAVE_PATH := "user://run.save"
+const AUTOSAVE_EVERY := 60.0   # seconds of play between autosaves
+var _autosave_t := AUTOSAVE_EVERY
 
 var started := false
 var paused := false
@@ -92,12 +95,25 @@ func _ready() -> void:
 		if why != "":
 			hud.say(why, Color("#ff6a5a")))
 	hud.abandon_pressed.connect(func():
+		if started and not sim.over:
+			delete_save()
 		started = false
 		paused = false
 		new_game()
+		hud.has_save = has_save()
 		hud.show_title())
+	hud.save_quit_pressed.connect(func():
+		save_run()
+		started = false
+		paused = false
+		new_game()
+		hud.has_save = has_save()
+		hud.show_title()
+		hud.say("Run saved."))
+	hud.continue_pressed.connect(load_run)
 	hud.quit_pressed.connect(func():
 		finish_and_quit())
+	hud.has_save = has_save()
 	hud.unlocked_ach = settings.achievements
 	hud.best_stats = settings.best
 	hud.show_title()
@@ -366,6 +382,8 @@ func new_game() -> void:
 
 ## Saves the run: unlocks the next world on a win, and keeps the best score and marks per world.
 func _on_game_over() -> void:
+	delete_save()
+	hud.has_save = false
 	var unlocked_now := ""
 	var i := Defs.WORLD_ORDER.find(world_id)
 	if sim.won and i + 1 < Defs.WORLD_ORDER.size() and i + 1 >= int(settings.worlds_unlocked):
@@ -406,8 +424,69 @@ func select_hero() -> void:
 
 
 func finish_and_quit() -> void:
+	save_run()
 	sim.finish_background_work()
 	get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:   # closing the window keeps the run
+		save_run()
+
+
+# ---------------------------------------------------------------- save / load
+
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+
+func delete_save() -> void:
+	if has_save():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+
+
+## Writes the current run (only a run in progress; a finished one has nothing to continue).
+func save_run() -> void:
+	if not started or sim.over:
+		return
+	var data := {"sim": sim.save_state(), "world_id": world_id, "focus": [focus.x, focus.z], "cam_dist": cam_dist, "speed": speed,
+		"saved_at": Time.get_datetime_string_from_system()}
+	var tmp := SAVE_PATH + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(SAVE_PATH))   # never leave half a save
+
+
+func load_run() -> void:
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		hud.say("No saved run.", Color("#ff6a5a"))
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not data is Dictionary or not data.has("sim") or not sim.load_state(data.sim):
+		hud.say("That save is from an older version and can't be loaded.", Color("#ff6a5a"))
+		delete_save()
+		hud.has_save = false
+		hud.show_title()
+		return
+	world_id = data.world_id
+	hud.select_world(world_id)
+	world.build_map()
+	hud.mini_base = world.mini_base
+	hud.mini_tex = null
+	night = 0.0
+	focus = Vector3(data.focus[0], 0, data.focus[1])
+	cam_dist = data.cam_dist
+	selected.clear(); placing = ""; paused = false; speed = int(data.get("speed", 1)); groups.clear()
+	_autosave_t = AUTOSAVE_EVERY
+	started = true
+	hud.hide_overlay()
+	audio.start_music()
+	hud.say("Run continued. Day %d." % (int(sim.game_time / 60.0) + 1))
 
 
 func _open_menu() -> void:
@@ -484,6 +563,10 @@ func _process(dt: float) -> void:
 		if steps >= 3 * speed:
 			_sim_acc = minf(_sim_acc, SIM_STEP)
 		sim_alpha = clampf(_sim_acc / SIM_STEP, 0.0, 1.0)
+		_autosave_t -= dt
+		if _autosave_t <= 0.0:
+			_autosave_t = AUTOSAVE_EVERY
+			save_run()
 		_ach_t -= dt
 		if _ach_t <= 0.0:
 			_ach_t = 2.0

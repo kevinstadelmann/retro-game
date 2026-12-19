@@ -13,6 +13,8 @@ signal abandon_pressed
 signal quit_pressed
 signal demolish_pressed
 signal repair_pressed
+signal continue_pressed
+signal save_quit_pressed
 signal cancel_pressed(building_id: int, index: int)
 signal minimap_clicked(world_pos: Vector2)
 signal start_pressed
@@ -56,6 +58,7 @@ var end_play: Button
 var ach_panel: AchView
 var best_stats := {}
 var page := "menu"
+var has_save := false
 var unlocked_ach := {}
 var world_row: HBoxContainer
 var world_desc: Label
@@ -386,11 +389,13 @@ func _show_page(p: String) -> void:
 		c.queue_free()
 	var items := []
 	if p == "menu":
-		items = [["Play", func(): show_play()], ["Achievements", func(): show_achievements()],
+		items = [["Continue", func(): continue_pressed.emit()]] if has_save else []
+		items += [["New run" if has_save else "Play", func(): show_play()], ["Achievements", func(): show_achievements()],
 			["Settings", func(): settings_panel.visible = not settings_panel.visible], ["Quit", func(): quit_pressed.emit()]]
 	elif p == "pause":
 		items = [["Resume", func(): resume_pressed.emit()], ["Achievements", func(): show_achievements()],
-			["Settings", func(): settings_panel.visible = not settings_panel.visible], ["Abandon run", func(): abandon_pressed.emit()],
+			["Settings", func(): settings_panel.visible = not settings_panel.visible], ["Save and quit to menu", func(): save_quit_pressed.emit()],
+			["Abandon run", func(): abandon_pressed.emit()],
 			["Quit", func(): quit_pressed.emit()]]
 	for it in items:
 		menu_box.add_child(_big_button(it[0], it[1]))
