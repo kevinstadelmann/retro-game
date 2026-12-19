@@ -42,8 +42,8 @@ func _draw() -> void:
 				_bar(sp, clampf(b.d.w * 700.0 / main.cam_dist, 24, 120), b.hp / b.max_hp)
 		if sel and b.d.has("range"):
 			_circle(Vector3(b.tx + b.d.w / 2.0, 0.05, b.ty + b.d.h / 2.0), b.d.range / T, Color(1, 0.81, 0.42, 0.6))
-	for u in sim.units:
-		if not view.has_point(u.pos):
+	for u in sim.units_in_rect(view):
+		if not u.alive:
 			continue
 		var sel: bool = main.is_selected(u)
 		if u.hp < u.max_hp or sel:
@@ -71,6 +71,8 @@ func _draw() -> void:
 				var sz := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
 				draw_rect(Rect2(sp - Vector2(sz.x / 2 + 6, 18), Vector2(sz.x + 12, 24)), Color(0.06, 0.05, 0.04, 0.75))
 				draw_string(font, sp - Vector2(sz.x / 2, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#ffd36b"))
+	if main.show_fps:
+		draw_string(font, Vector2(get_viewport_rect().size.x - 110, 112), "%d fps" % Engine.get_frames_per_second(), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#ffd36b"))
 	if main.drag_active():
 		var r: Rect2 = main.drag_rect_screen()
 		draw_rect(r, Color(1, 0.83, 0.42, 0.08))

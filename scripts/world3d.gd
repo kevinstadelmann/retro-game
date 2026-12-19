@@ -67,7 +67,7 @@ func _ready() -> void:
 	sun.light_color = Color("#ffd9a8")
 	sun.light_energy = 1.1
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL  # one shadow pass
 	sun.directional_shadow_max_distance = 60.0
 	sun.rotation_degrees = Vector3(-50, -35, 0)
 	add_child(sun)
@@ -203,6 +203,7 @@ func build_map() -> void:
 func _build_decorations() -> void:
 	for c in deco_root.get_children():
 		c.queue_free()
+	_chunk_seen.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1234
 	var m := sim.map
@@ -243,6 +244,8 @@ func _build_decorations() -> void:
 					mm.set_instance_transform(i, xs[i])
 				var mmi := MultiMeshInstance3D.new()
 				mmi.multimesh = mm
+				mmi.visible = false   # shown once any tile of its chunk has been explored
+				mmi.set_meta("chunk", Vector2i(cx, cy))
 				if kind == "tuft":
 					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				deco_root.add_child(mmi)
@@ -287,6 +290,7 @@ func update_fog() -> void:
 	fog_version = sim.fog_version
 	var vis := Image.create_from_data(MW, MH, false, Image.FORMAT_L8, sim.fog_vis)
 	var seen := Image.create_from_data(MW, MH, false, Image.FORMAT_L8, sim.fog_seen)
+	_reveal_chunks()
 	if fog_vis_tex == null:
 		fog_vis_tex = ImageTexture.create_from_image(vis)
 		fog_seen_tex = ImageTexture.create_from_image(seen)
@@ -297,6 +301,33 @@ func update_fog() -> void:
 		fog_seen_tex.update(seen)
 
 
+## Forest chunks nobody has explored are pure black under the fog: don't draw them at all.
+var _chunk_seen := {}
+func _reveal_chunks() -> void:
+	if _chunk_seen.size() == (MW / CHUNK) * (MH / CHUNK):
+		return
+	var seen := sim.fog_seen
+	for cy in range(0, MH, CHUNK):
+		for cx in range(0, MW, CHUNK):
+			var key := Vector2i(cx, cy)
+			if _chunk_seen.has(key):
+				continue
+			var found := false
+			for y in range(cy, mini(cy + CHUNK, MH), 2):
+				var row := y * MW
+				for x in range(cx, mini(cx + CHUNK, MW), 2):
+					if seen[row + x]:
+						found = true
+						break
+				if found:
+					break
+			if found:
+				_chunk_seen[key] = true
+				for c in deco_root.get_children():
+					if c.get_meta("chunk", Vector2i(-1, -1)) == key:
+						c.visible = true
+
+
 ## Golden afternoon by day; a cold blue night when a horde marches. Fires and lanterns take over.
 func _update_lighting() -> void:
 	var night: float = main.night
@@ -305,13 +336,22 @@ func _update_lighting() -> void:
 	env.ambient_light_energy = lerpf(0.55, 0.34, night)
 	env.ambient_light_color = Color("#8a90a8").lerp(Color("#4a5890"), night)
 	var t := Time.get_ticks_msec() / 1000.0
-	for id in blights:
+	# Every light costs an extra pass in this renderer, so only the few nearest the
+	# camera burn (more at night, when they matter); the rest stay dark.
+	var max_lights := 4 + int(night * 6.0)
+	var focus: Vector3 = main.focus
+	var order := blights.keys()
+	order.sort_custom(func(a, b): return blights[a][0].global_position.distance_squared_to(focus) < blights[b][0].global_position.distance_squared_to(focus))
+	for i in order.size():
+		var id: int = order[i]
 		var pair: Array = blights[id]
 		var l: OmniLight3D = pair[0]
-		var flicker := 1.0 + sin(t * 11.0 + id) * 0.06 + sin(t * 23.0 + id * 2.0) * 0.04
-		l.light_energy = pair[1] * lerpf(0.35, 1.25, night) * flicker
+		l.visible = i < max_lights
+		if l.visible:
+			var flicker := 1.0 + sin(t * 11.0 + id) * 0.06 + sin(t * 23.0 + id * 2.0) * 0.04
+			l.light_energy = pair[1] * lerpf(0.35, 1.25, night) * flicker
 	# keep crisp shadows around what the camera looks at
-	sun.directional_shadow_max_distance = clampf(main.cam_dist * 2.2, 30.0, 110.0)
+	sun.directional_shadow_max_distance = clampf(main.cam_dist * 1.8, 25.0, 80.0)
 
 
 func _sync_buildings() -> void:
@@ -445,8 +485,8 @@ func _sync_gloam() -> void:
 	var dt := get_process_delta_time()
 	var lists := {"husk": [], "skitter": [], "brute": []}
 	var view: Rect2 = main.view_rect_px().grow(48)
-	for u in sim.units:
-		if u.team != TEAM_GLOAM or not view.has_point(u.pos) or not sim.visible_at(u.pos):
+	for u in sim.units_in_rect(view):
+		if u.team != TEAM_GLOAM or not u.alive or not sim.visible_at(u.pos):
 			continue
 		lists[u.type].append(_unit_xform(u, dt))
 	for t in lists:

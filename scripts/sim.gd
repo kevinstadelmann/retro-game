@@ -516,6 +516,19 @@ func _rebuild_grid() -> void:
 		grid[cy * GW + cx].append(u)
 
 
+## Units whose grid cell overlaps r (sim pixels). Sleeping Gloam far from you are not in the grid.
+func units_in_rect(r: Rect2) -> Array:
+	var out := []
+	var x0 := clampi(int(r.position.x / CELL), 0, GW - 1)
+	var x1 := clampi(int(r.end.x / CELL), 0, GW - 1)
+	var y0 := clampi(int(r.position.y / CELL), 0, GH - 1)
+	var y1 := clampi(int(r.end.y / CELL), 0, GH - 1)
+	for cy in range(y0, y1 + 1):
+		for cx in range(x0, x1 + 1):
+			out.append_array(grid[cy * GW + cx])
+	return out
+
+
 func units_near(p: Vector2, radius: float) -> Array:
 	var out := []
 	var x0 := clampi(int((p.x - radius) / CELL), 0, GW - 1)

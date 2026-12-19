@@ -15,6 +15,7 @@ const CAM_MAX := 70.0
 var hud
 var audio
 var night := 0.0            # 0 = golden day, 1 = horde night
+var show_fps := false
 var settings := {"always_grid": false}
 const SETTINGS_PATH := "user://settings.cfg"
 
@@ -310,6 +311,7 @@ func _on_key(e: InputEventKey) -> void:
 		KEY_ESCAPE: placing = ""; selected.clear()
 		KEY_F: speed = 1 if speed >= 3 else speed + 1
 		KEY_M: hud.say("Music on" if audio.toggle_music() else "Music off")
+		KEY_F3: show_fps = not show_fps
 		KEY_G:
 			_on_setting_changed("always_grid", not settings.always_grid)
 			hud.set_settings(settings)

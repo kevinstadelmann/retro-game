@@ -26,6 +26,7 @@ var log_box: VBoxContainer
 var mini_rect: TextureRect
 var mini_tex: ImageTexture
 var mini_base: Image
+var _mini_tick := 0
 var overlay: Control
 var overlay_title: Label
 var overlay_body: Label
@@ -69,7 +70,7 @@ func _ready() -> void:
 	clock = _rich(root, "clock", 230)
 	var help := _rich(root, "help", 300)
 	help.add_theme_font_size_override("normal_font_size", 12)
-	help.text = "[color=#b9a888]WASD/arrows/edges: pan · wheel: zoom\nL-drag: select · double-click: all of a type\nR-click: move / attack\nCtrl+R-click: attack-move\n1-0, T: build · shift: keep building\nQ: all troops · Del: demolish · Esc: cancel\nSpace: pause · F: speed · M: music · G: grid[/color]"
+	help.text = "[color=#b9a888]WASD/arrows/edges: pan · wheel: zoom\nL-drag: select · double-click: all of a type\nR-click: move / attack\nCtrl+R-click: attack-move\n1-0, T: build · shift: keep building\nQ: all troops · Del: demolish · Esc: cancel\nSpace: pause · F: speed · M: music · G: grid · F3: fps[/color]"
 
 	log_box = VBoxContainer.new()
 	log_box.custom_minimum_size = Vector2(600, 0)
@@ -311,7 +312,9 @@ func refresh() -> void:
 		b.modulate = Color(1, 1, 1, 0.45) if sim.why_not(t) != "" else Color.WHITE
 		b.button_pressed = main.placing == t
 	_refresh_info()
-	_refresh_minimap()
+	_mini_tick += 1
+	if _mini_tick % 3 == 0:   # the minimap walks every unit: every 0.6 s is plenty
+		_refresh_minimap()
 	_layout()
 
 
