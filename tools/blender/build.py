@@ -242,7 +242,7 @@ def hearth():
             box((0.07, 0.12, 0.42), (x * 1.02 + nx * s * 0.17, y * 1.02 + ny * s * 0.17, 0.66), st2, rot=(0, 0, a + 90), bevel=0.01)
     # iron brazier bowl, coals and the flame
     cyl(0.62, 0.42, 0.32, (0, 0, 1.84), iron, seg=16, bevel=0.01)
-    cyl(0.66, 0.66, 0.05, (0, 0, 2.0), gold, seg=16, bevel=0.005)
+    cyl(0.66, 0.66, 0.05, (0, 0, 2.0), iron, seg=16, bevel=0.005)
     for x, y, a in _ring(6, 0.5):
         box((0.06, 0.06, 0.4), (x, y, 1.75), iron, rot=(0, 0, a), bevel=0.005)
     coal = mat("coal", "rock", "#2a1c14")
@@ -257,7 +257,7 @@ def hearth():
         h = 0.45 + (i % 3) * 0.15
         cyl(0.0, 0.13, h, (_m.cos(a) * r, _m.sin(a) * r, 2.02 + h / 2), fire, rot=(_m.sin(a) * -14, _m.cos(a) * 14, 0), seg=6, bevel=0)
     cyl(0.0, 0.26, 0.85, (0, 0, 2.02 + 0.42), fire2, seg=7, bevel=0)
-    mark("light", (0, 0, 2.6))
+    mark("light", (0, 0, 3.4))
     # steps up to the drum, front
     for i in range(3):
         box((0.7, 0.22, 0.1), (0, -1.5 + i * 0.12, 0.05 + i * 0.1), st2, bevel=0.012)
@@ -593,7 +593,7 @@ def sanctum():
     st3 = mat("tstone3", "stone", "#6e695f", brick=(0.3, 0.14))
     violet = mat("violetroof", "shingle", "#4a3a7a", axes=("x+y", "z"), tile=(0.1, 0.07))
     gold = mat("gold", "metal", "#c9a868")
-    win = mat("manawin", "glow", "#c8b0ff", energy=2.2)
+    win = mat("manawin", "glow", "#7e58d8", energy=1.6)
     m = M()
     cyl(0.84, 0.9, 0.18, (0, 0, 0.09), st3, seg=8, bevel=0.02)
     cyl(0.66, 0.72, 0.7, (0, 0, 0.18 + 0.35), st, seg=8, bevel=0.015)
@@ -604,7 +604,7 @@ def sanctum():
     cyl(0.2, 0.25, 0.8, (0, 0, 1.3 + 0.4), st, seg=8)
     cyl(0.27, 0.27, 0.03, (0, 0, 1.9), gold, seg=8, bevel=0)
     cyl(0.0, 0.28, 0.5, (0, 0, 2.17), violet, seg=8, bevel=0)
-    sphere(0.09, (0, 0, 2.55), mat("crystal", "glow", "#b89cff", energy=3.0), scale=(0.7, 0.7, 1.5), sub=1)
+    sphere(0.09, (0, 0, 2.55), mat("crystal", "glow", "#8a62e8", energy=2.0), scale=(0.7, 0.7, 1.5), sub=1)
     door(0, -0.67, 0.18, 0.26, 0.4)
     for a in (-50, 50, 180):
         r = math.radians(a - 90)
