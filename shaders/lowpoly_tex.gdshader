@@ -4,10 +4,13 @@ shader_type spatial;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D rough_tex : hint_default_white, filter_linear_mipmap, repeat_disable;
+uniform bool has_rough = false;
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform float roughness = 0.82;
 uniform float normal_depth = 1.0;
 uniform float flash = 0.0;
+uniform float lift = 0.0;             // faint self-light so dark creatures read at dusk
 
 global uniform sampler2D fog_vis_map : filter_linear;
 global uniform sampler2D fog_seen_map : filter_linear;
@@ -33,8 +36,10 @@ void fragment() {
 	ALBEDO = c * f;
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	NORMAL_MAP_DEPTH = normal_depth;
-	ROUGHNESS = roughness;
-	SPECULAR = 0.3 * f;
-	RIM = 0.2;
+	float r = has_rough ? clamp(texture(rough_tex, UV).g, 0.2, 1.0) : roughness;
+	ROUGHNESS = r;
+	SPECULAR = mix(0.7, 0.25, smoothstep(0.25, 0.8, r)) * f;
+	EMISSION = c * lift * f;
+	RIM = 0.2 + lift * 3.0;
 	RIM_TINT = 0.4;
 }

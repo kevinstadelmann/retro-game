@@ -33,7 +33,9 @@
 					"index":1
 				},
 				"metallicFactor":0,
-				"roughnessFactor":0.8500000238418579
+				"metallicRoughnessTexture":{
+					"index":2
+				}
 			}
 		},
 		{
@@ -70,21 +72,19 @@
 						"POSITION":0,
 						"NORMAL":1,
 						"TEXCOORD_0":2,
-						"TEXCOORD_1":3,
-						"TANGENT":4
+						"TEXCOORD_1":3
 					},
-					"indices":5,
+					"indices":4,
 					"material":0
 				},
 				{
 					"attributes":{
-						"POSITION":6,
-						"NORMAL":7,
-						"TEXCOORD_0":8,
-						"TEXCOORD_1":9,
-						"TANGENT":10
+						"POSITION":5,
+						"NORMAL":6,
+						"TEXCOORD_0":7,
+						"TEXCOORD_1":8
 					},
-					"indices":11,
+					"indices":9,
 					"material":1
 				}
 			]
@@ -98,6 +98,10 @@
 		{
 			"sampler":0,
 			"source":1
+		},
+		{
+			"sampler":0,
+			"source":2
 		}
 	],
 	"images":[
@@ -110,13 +114,18 @@
 			"mimeType":"image/jpeg",
 			"name":"thornback_col",
 			"uri":"thornback_col.jpg"
+		},
+		{
+			"mimeType":"image/jpeg",
+			"name":"thornback_rgh",
+			"uri":"thornback_rgh.jpg"
 		}
 	],
 	"accessors":[
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":1395,
+			"count":1387,
 			"max":[
 				0.2841746211051941,
 				0.8198462724685669,
@@ -132,37 +141,31 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":1395,
+			"count":1387,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":1395,
+			"count":1387,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":1395,
+			"count":1387,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
-			"componentType":5126,
-			"count":1395,
-			"type":"VEC4"
-		},
-		{
-			"bufferView":5,
 			"componentType":5123,
 			"count":2574,
 			"type":"SCALAR"
 		},
 		{
-			"bufferView":6,
+			"bufferView":5,
 			"componentType":5126,
-			"count":120,
+			"count":64,
 			"max":[
 				0.060912832617759705,
 				0.6718871593475342,
@@ -176,31 +179,25 @@
 			"type":"VEC3"
 		},
 		{
+			"bufferView":6,
+			"componentType":5126,
+			"count":64,
+			"type":"VEC3"
+		},
+		{
 			"bufferView":7,
 			"componentType":5126,
-			"count":120,
-			"type":"VEC3"
+			"count":64,
+			"type":"VEC2"
 		},
 		{
 			"bufferView":8,
 			"componentType":5126,
-			"count":120,
+			"count":64,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":9,
-			"componentType":5126,
-			"count":120,
-			"type":"VEC2"
-		},
-		{
-			"bufferView":10,
-			"componentType":5126,
-			"count":120,
-			"type":"VEC4"
-		},
-		{
-			"bufferView":11,
 			"componentType":5123,
 			"count":120,
 			"type":"SCALAR"
@@ -209,74 +206,62 @@
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":16740,
+			"byteLength":16644,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":16740,
-			"byteOffset":16740,
+			"byteLength":16644,
+			"byteOffset":16644,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":11160,
-			"byteOffset":33480,
+			"byteLength":11096,
+			"byteOffset":33288,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":11160,
-			"byteOffset":44640,
-			"target":34962
-		},
-		{
-			"buffer":0,
-			"byteLength":22320,
-			"byteOffset":55800,
+			"byteLength":11096,
+			"byteOffset":44384,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":5148,
-			"byteOffset":78120,
+			"byteOffset":55480,
 			"target":34963
 		},
 		{
 			"buffer":0,
-			"byteLength":1440,
-			"byteOffset":83268,
+			"byteLength":768,
+			"byteOffset":60628,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":1440,
-			"byteOffset":84708,
+			"byteLength":768,
+			"byteOffset":61396,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":960,
-			"byteOffset":86148,
+			"byteLength":512,
+			"byteOffset":62164,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":960,
-			"byteOffset":87108,
-			"target":34962
-		},
-		{
-			"buffer":0,
-			"byteLength":1920,
-			"byteOffset":88068,
+			"byteLength":512,
+			"byteOffset":62676,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":240,
-			"byteOffset":89988,
+			"byteOffset":63188,
 			"target":34963
 		}
 	],
@@ -288,7 +273,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":90228,
+			"byteLength":63428,
 			"uri":"thornback.bin"
 		}
 	]

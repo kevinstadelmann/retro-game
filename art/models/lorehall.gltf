@@ -42,7 +42,9 @@
 					"index":1
 				},
 				"metallicFactor":0,
-				"roughnessFactor":0.8500000238418579
+				"metallicRoughnessTexture":{
+					"index":2
+				}
 			}
 		},
 		{
@@ -79,7 +81,7 @@
 						"POSITION":0,
 						"NORMAL":1,
 						"TEXCOORD_0":2,
-						"TANGENT":3
+						"TEXCOORD_1":3
 					},
 					"indices":4,
 					"material":0
@@ -89,7 +91,7 @@
 						"POSITION":5,
 						"NORMAL":6,
 						"TEXCOORD_0":7,
-						"TANGENT":8
+						"TEXCOORD_1":8
 					},
 					"indices":9,
 					"material":1
@@ -105,6 +107,10 @@
 		{
 			"sampler":0,
 			"source":1
+		},
+		{
+			"sampler":0,
+			"source":2
 		}
 	],
 	"images":[
@@ -117,13 +123,18 @@
 			"mimeType":"image/jpeg",
 			"name":"lorehall_col",
 			"uri":"lorehall_col.jpg"
+		},
+		{
+			"mimeType":"image/jpeg",
+			"name":"lorehall_rgh",
+			"uri":"lorehall_rgh.jpg"
 		}
 	],
 	"accessors":[
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":4340,
+			"count":4181,
 			"max":[
 				0.9709740281105042,
 				2.121683359146118,
@@ -139,20 +150,20 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":4340,
+			"count":4181,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":4340,
+			"count":4181,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":4340,
-			"type":"VEC4"
+			"count":4181,
+			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
@@ -163,7 +174,7 @@
 		{
 			"bufferView":5,
 			"componentType":5126,
-			"count":152,
+			"count":192,
 			"max":[
 				0.6700000166893005,
 				1.190000057220459,
@@ -179,20 +190,20 @@
 		{
 			"bufferView":6,
 			"componentType":5126,
-			"count":152,
+			"count":192,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":7,
 			"componentType":5126,
-			"count":152,
+			"count":192,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":8,
 			"componentType":5126,
-			"count":152,
-			"type":"VEC4"
+			"count":192,
+			"type":"VEC2"
 		},
 		{
 			"bufferView":9,
@@ -204,62 +215,62 @@
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":52080,
+			"byteLength":50172,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":52080,
-			"byteOffset":52080,
+			"byteLength":50172,
+			"byteOffset":50172,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":34720,
-			"byteOffset":104160,
+			"byteLength":33448,
+			"byteOffset":100344,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":69440,
-			"byteOffset":138880,
+			"byteLength":33448,
+			"byteOffset":133792,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":21264,
-			"byteOffset":208320,
+			"byteOffset":167240,
 			"target":34963
 		},
 		{
 			"buffer":0,
-			"byteLength":1824,
-			"byteOffset":229584,
+			"byteLength":2304,
+			"byteOffset":188504,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":1824,
-			"byteOffset":231408,
+			"byteLength":2304,
+			"byteOffset":190808,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":1216,
-			"byteOffset":233232,
+			"byteLength":1536,
+			"byteOffset":193112,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":2432,
-			"byteOffset":234448,
+			"byteLength":1536,
+			"byteOffset":194648,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":648,
-			"byteOffset":236880,
+			"byteOffset":196184,
 			"target":34963
 		}
 	],
@@ -271,7 +282,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":237528,
+			"byteLength":196832,
 			"uri":"lorehall.bin"
 		}
 	]

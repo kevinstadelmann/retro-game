@@ -10,6 +10,8 @@ config/name="Emberhold"
 config/description="Retro real-time colony survival: hold the Ember-Hearth against the Gloam."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.8")
+config/icon="res://icon.png"
+config/windows_native_icon="res://icon.ico"
 
 [display]
 

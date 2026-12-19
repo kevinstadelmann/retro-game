@@ -33,7 +33,9 @@
 					"index":1
 				},
 				"metallicFactor":0,
-				"roughnessFactor":0.8500000238418579
+				"metallicRoughnessTexture":{
+					"index":2
+				}
 			}
 		},
 		{
@@ -70,7 +72,7 @@
 						"POSITION":0,
 						"NORMAL":1,
 						"TEXCOORD_0":2,
-						"TANGENT":3
+						"TEXCOORD_1":3
 					},
 					"indices":4,
 					"material":0
@@ -80,7 +82,7 @@
 						"POSITION":5,
 						"NORMAL":6,
 						"TEXCOORD_0":7,
-						"TANGENT":8
+						"TEXCOORD_1":8
 					},
 					"indices":9,
 					"material":1
@@ -96,6 +98,10 @@
 		{
 			"sampler":0,
 			"source":1
+		},
+		{
+			"sampler":0,
+			"source":2
 		}
 	],
 	"images":[
@@ -108,13 +114,18 @@
 			"mimeType":"image/jpeg",
 			"name":"woodcut_col",
 			"uri":"woodcut_col.jpg"
+		},
+		{
+			"mimeType":"image/jpeg",
+			"name":"woodcut_rgh",
+			"uri":"woodcut_rgh.jpg"
 		}
 	],
 	"accessors":[
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":3286,
+			"count":3168,
 			"max":[
 				0.4700000286102295,
 				0.800000011920929,
@@ -130,20 +141,20 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":3286,
+			"count":3168,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":3286,
+			"count":3168,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":3286,
-			"type":"VEC4"
+			"count":3168,
+			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
@@ -183,7 +194,7 @@
 			"bufferView":8,
 			"componentType":5126,
 			"count":24,
-			"type":"VEC4"
+			"type":"VEC2"
 		},
 		{
 			"bufferView":9,
@@ -195,62 +206,62 @@
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":39432,
+			"byteLength":38016,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":39432,
-			"byteOffset":39432,
+			"byteLength":38016,
+			"byteOffset":38016,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":26288,
-			"byteOffset":78864,
+			"byteLength":25344,
+			"byteOffset":76032,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":52576,
-			"byteOffset":105152,
+			"byteLength":25344,
+			"byteOffset":101376,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":15276,
-			"byteOffset":157728,
+			"byteOffset":126720,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":288,
-			"byteOffset":173004,
+			"byteOffset":141996,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":288,
-			"byteOffset":173292,
+			"byteOffset":142284,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":192,
-			"byteOffset":173580,
+			"byteOffset":142572,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":384,
-			"byteOffset":173772,
+			"byteLength":192,
+			"byteOffset":142764,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":72,
-			"byteOffset":174156,
+			"byteOffset":142956,
 			"target":34963
 		}
 	],
@@ -262,7 +273,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":174228,
+			"byteLength":143028,
 			"uri":"woodcut.bin"
 		}
 	]

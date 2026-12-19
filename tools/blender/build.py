@@ -504,8 +504,8 @@ def manawell():
     import math
     st = mat("mstone", "stone", "#6e695f", brick=(0.22, 0.11))
     mono = mat("monolith", "rock", "#5a5862")
-    rune = mat("rune", "glow", "#a07aff", energy=2.4)
-    mana = mat("manapool", "glow", "#6a48d0", energy=1.4)
+    rune = mat("rune", "glow", "#8a62e8", energy=1.6)
+    mana = mat("manapool", "glow", "#5a3cb8", energy=1.2)
     cyl(0.78, 0.86, 0.32, (0, 0, 0.16), st, seg=16)
     cyl(0.7, 0.7, 0.05, (0, 0, 0.34), mat("mcap", "stone", "#8a8478", brick=(0.2, 0.2), axes=("x", "y")), seg=16, caps=False)
     cyl(0.66, 0.66, 0.02, (0, 0, 0.335), mana, seg=16, bevel=0)
@@ -515,7 +515,7 @@ def manawell():
         box((0.18, 0.18, 1.1), (x, y, 0.55), mono, rot=(math.copysign(5, y), -math.copysign(5, x), a), bevel=0.02, taper=(0.7, 0.7))
         box((0.04, 0.2, 0.36), (x * 0.92, y * 0.92, 0.6), rune, rot=(0, 0, a), bevel=0)
     sphere(0.1, (0, 0, 0.75), mat("manaorb", "glow", "#b89cff", energy=2.0), sub=2)
-    mark("light", (0, 0, 0.8))
+    mark("light", (0, 0, 1.6))
     scatter_stones(0, 0, 1.0, 1.0, 10)
 
 
@@ -658,7 +658,7 @@ def nest():
     sludge = mat("sludge", "rock", "#3a2a34")
     sludge2 = mat("sludge2", "rock", "#4a3040")
     bone = mat("bone", "beam", "#cfc6a8", axes=("z", "x+y"))
-    glow = mat("nestglow", "glow", "#8aff3a", energy=4.0)
+    glow = mat("nestglow", "glow", "#5ac82a", energy=1.8)
     sphere(1.0, (0, 0, 0.0), sludge, scale=(1.25, 1.1, 0.45), sub=3, rough=0.12)
     for i in range(7):
         a = math.tau * i / 7 + rng.random() * 0.4
@@ -842,6 +842,302 @@ def bloater():
 GLOAM = {"husk": husk, "skitter": skitter, "brute": brute, "thornback": thornback, "behemoth": behemoth, "bloater": bloater}
 KINDS.update(GLOAM)
 SIZES.update({"husk": 256, "skitter": 256, "brute": 512, "thornback": 512, "behemoth": 1024, "bloater": 512})
+
+
+
+# ---------------------------------------------------------------- troops
+# Same proportions as the old code-built soldiers (raw units, scaled by 0.6 and the kind's size).
+
+def _rg(ob, b, code, piv_y, piv_z=0.0):
+    kit.rig(ob, code, *b.h(0, piv_y, piv_z))
+    return ob
+
+
+def _sph(b, r, at, m, scale=(1, 1, 1), sub=2, rough=0.0, rot=(0, 0, 0)):
+    import math
+    # game (x, y, z) scale -> Blender (x, z, y)
+    ob = sphere(r * b.sc, b.p(*at), m, scale=(scale[0], scale[2], scale[1]), sub=sub, rough=rough)
+    ob.rotation_euler = [math.radians(a) for a in rot]
+    return ob
+
+
+def _box(b, size, at, m, rot=(0, 0, 0), bevel=0.02):
+    # game size (x, y, z) -> Blender (x, z, y); game rotation (rx, ry, rz) -> Blender (rx, -rz, ry)
+    return box((size[0] * b.sc, size[2] * b.sc, size[1] * b.sc), b.p(*at), m, rot=(rot[0], -rot[2], rot[1]), bevel=bevel * b.sc)
+
+
+def _cyl(b, top, bot, h, at, m, rot=(0, 0, 0), seg=10):
+    return cyl(top * b.sc, bot * b.sc, h * b.sc, b.p(*at), m, rot=(rot[0], -rot[2], rot[1]), seg=seg, bevel=0)
+
+
+def troop(kind):
+    import math
+    s = {"paladin": 1.28, "warden": 1.42}.get(kind, 1.0)
+    b = Body(0.6 * s, 0.0)
+    team = mat("team", "cloth", "#2f56a8")
+    team_d = mat("teamd", "cloth", "#1f3a78")
+    steel = mat("steel", "metal", "#a0a6ae")
+    dsteel = mat("dsteel", "metal", "#5c6168")
+    gold = mat("gold", "metal", "#c9a868")
+    skin = mat("skin", "plain", "#c99a78")
+    leather = mat("leather", "cloth", "#5a4a30")
+    legm = mat("legcloth", "cloth", "#3a3028")
+    bootm = mat("boot", "cloth", "#2a201a")
+    armor = steel
+    if kind == "paladin":
+        armor = mat("palarmor", "metal", "#b4b0a2")
+    elif kind == "warden":
+        armor = mat("wardarmor", "metal", "#b8873a")
+        team = mat("wardteam", "cloth", "#8e2a22")
+        team_d = mat("wardteamd", "cloth", "#5e1a16")
+    robe = mat("robe", "cloth", "#4a3a7a")
+    if kind == "cleric":
+        robe = mat("clrobe", "cloth", "#d8cfb8")
+    # legs and boots (pivot at the hip)
+    for code, x in ((1, -0.13), (2, 0.13)):
+        _rg(_cyl(b, 0.1, 0.085, 0.46, (x, 0.3, 0), legm), b, code, 0.52)
+        _rg(_sph(b, 0.11, (x, 0.07, 0.04), bootm, scale=(0.9, 0.7, 1.35), sub=1), b, code, 0.52)
+        if kind in ("swordsman", "paladin", "warden"):
+            _rg(_sph(b, 0.085, (x, 0.34, 0.06), armor, scale=(1, 1.1, 0.8), sub=1), b, code, 0.52)   # knee guard
+    if kind in ("mage", "cleric"):
+        _cyl(b, 0.24, 0.42, 1.0, (0, 0.5, 0), robe, seg=12)
+        _cyl(b, 0.3, 0.3, 0.06, (0, 0.95, 0), gold, seg=12)
+        _sph(b, 0.27, (0, 1.1, 0), robe, scale=(1.0, 0.85, 0.7), sub=2)
+        if kind == "cleric":
+            _box(b, (0.16, 0.95, 0.03), (0, 0.6, 0.27), team, rot=(-12, 0, 0), bevel=0.005)
+            _cyl(b, 0.09, 0.09, 0.03, (0, 1.08, 0.2), gold, rot=(90, 0, 0), seg=12)
+    else:
+        torso = armor if kind != "archer" else leather
+        _sph(b, 0.29, (0, 0.82, 0), torso, scale=(1.0, 1.15, 0.7), sub=2)
+        _cyl(b, 0.26, 0.28, 0.1, (0, 0.52, 0), mat("belt", "cloth", "#2a1e14"), seg=12)
+        _box(b, (0.12, 0.1, 0.04), (0, 0.52, 0.2), gold, bevel=0.01)
+        _box(b, (0.36, 0.46, 0.03), (0, 0.72, 0.205), team, rot=(-4, 0, 0), bevel=0.005)  # tabard
+        _box(b, (0.1, 0.1, 0.035), (0, 0.82, 0.22), gold, rot=(0, 0, 45), bevel=0.005)
+    cape = team_d if kind not in ("archer", "mage", "cleric") else mat("cape_" + kind, "cloth", {"archer": "#3e5230", "mage": "#3a2a62", "cleric": "#a89f88"}[kind])
+    _box(b, (0.5, 0.85, 0.04), (0, 0.66, -0.22), cape, rot=(-12, 0, 0), bevel=0.01)
+    # shoulders and arms (pivot at the shoulder)
+    for code, x in ((3, -0.33), (4, 0.33)):
+        if kind in ("swordsman", "paladin", "warden"):
+            _sph(b, 0.17, (x, 1.02, 0), dsteel if kind == "swordsman" else armor, scale=(1.1, 0.8, 1.1), sub=2)
+            if kind != "swordsman":
+                _sph(b, 0.07, (x * 1.05, 1.13, 0), gold, sub=1)
+        sleeve = skin if kind == "archer" else (robe if kind in ("mage", "cleric") else armor)
+        _rg(_cyl(b, 0.075, 0.065, 0.5, (x, 0.76, 0.02), sleeve), b, code, 1.0)
+        if kind == "archer":
+            _rg(_cyl(b, 0.08, 0.08, 0.16, (x, 0.62, 0.03), leather), b, code, 1.0)   # bracer
+        _rg(_sph(b, 0.07, (x, 0.5, 0.04), skin if kind not in ("mage",) else robe, sub=1), b, code, 1.0)
+    # head and neck
+    _cyl(b, 0.06, 0.07, 0.12, (0, 1.13, 0), skin)
+    _sph(b, 0.19, (0, 1.3, 0), skin, scale=(1, 1.05, 1), sub=2)
+    for x in (-0.06, 0.06):
+        _sph(b, 0.022, (x, 1.33, 0.17), mat("eyes", "plain", "#1a1410"), sub=1)
+    _sph(b, 0.04, (0, 1.29, 0.19), skin, sub=1)   # nose
+    if kind == "swordsman":
+        _sph(b, 0.215, (0, 1.36, 0), steel, scale=(1, 0.85, 1))
+        _box(b, (0.36, 0.05, 0.05), (0, 1.3, 0.17), dsteel, bevel=0.01)
+        _cyl(b, 0.23, 0.23, 0.04, (0, 1.29, 0), steel, seg=14)   # brim
+        for ob in (_box(b, (0.05, 0.62, 0.44), (-0.43, 0.78, 0.12), team, bevel=0.015),
+                   _box(b, (0.06, 0.64, 0.07), (-0.44, 0.78, 0.12), gold, bevel=0.01),
+                   _box(b, (0.06, 0.07, 0.46), (-0.44, 0.86, 0.12), gold, bevel=0.01)):
+            _rg(ob, b, 3, 1.0)
+        # sword tilted forward from the right hand
+        tilt = 55
+        from mathutils import Vector
+        c, sn = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+        base = Vector((0.36, 0.55, 0.15))
+
+        def along(d):
+            return tuple(base + Vector((0, c * d, sn * d)))
+        for ob in (_box(b, (0.06, 0.7, 0.02), along(0.45), steel, rot=(tilt, 0, 0), bevel=0.005),
+                   _box(b, (0.24, 0.05, 0.05), along(0.1), gold, rot=(tilt, 0, 0), bevel=0.008),
+                   _box(b, (0.05, 0.15, 0.05), along(0.0), leather, rot=(tilt, 0, 0), bevel=0.008)):
+            _rg(ob, b, 4, 1.0)
+    elif kind == "paladin":
+        _sph(b, 0.225, (0, 1.36, 0), armor, scale=(1, 0.95, 1))
+        _box(b, (0.3, 0.04, 0.05), (0, 1.33, 0.2), dsteel, bevel=0.008)
+        _box(b, (0.05, 0.22, 0.32), (0, 1.6, -0.02), mat("plume", "cloth", "#a8302a"), bevel=0.02)
+        _box(b, (0.07, 0.85, 0.55), (-0.44, 0.72, 0.14), team, bevel=0.02)
+        _cyl(b, 0.12, 0.12, 0.04, (-0.49, 0.78, 0.14), gold, rot=(0, 0, 90), seg=12)
+        for z in (0.42, -0.14):
+            _box(b, (0.08, 0.87, 0.04), (-0.44, 0.72, z), gold, bevel=0.008)
+        _cyl(b, 0.03, 0.03, 0.95, (0.38, 0.85, 0.2), leather, seg=6)
+        _box(b, (0.28, 0.16, 0.16), (0.38, 1.3, 0.2), gold, bevel=0.02)
+    elif kind == "warden":
+        _sph(b, 0.215, (0, 1.4, -0.06), armor, scale=(1, 0.85, 0.95))
+        _box(b, (0.05, 0.14, 0.05), (0, 1.3, 0.18), armor, bevel=0.01)
+        for k in range(5):
+            a = -0.9 + k * 0.45
+            _cyl(b, 0.0, 0.045, 0.2, (math.sin(a) * 0.2, 1.58, math.cos(a) * 0.2 - 0.02), gold, seg=4)
+        ember = mat("ember", "glow", "#ff8a30", energy=2.4)
+        _sph(b, 0.05, (0, 1.47, 0.15), ember, sub=1)
+        tilt = 40
+        from mathutils import Vector
+        c, sn = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+        base = Vector((0.38, 0.6, 0.18))
+
+        def along(d):
+            return tuple(base + Vector((0, c * d, sn * d)))
+        for ob in (_box(b, (0.09, 1.0, 0.03), along(0.62), ember, rot=(tilt, 0, 0), bevel=0.0),
+                   _box(b, (0.34, 0.06, 0.06), along(0.1), gold, rot=(tilt, 0, 0), bevel=0.01),
+                   _box(b, (0.06, 0.22, 0.06), along(-0.04), leather, rot=(tilt, 0, 0), bevel=0.01)):
+            _rg(ob, b, 4, 1.0)
+    elif kind == "archer":
+        _sph(b, 0.23, (0, 1.38, -0.03), mat("hood", "cloth", "#3e5230"), scale=(1, 0.95, 1.15))
+        bark = mat("bowwood", "beam", "#5a3a20", axes=("z", "x+y"))
+        for k in range(3):
+            ob = _box(b, (0.045, 0.42, 0.045), (-0.34, 0.9 + (k - 1) * 0.36, 0.18 - abs(k - 1) * 0.1), bark, rot=((k - 1) * -28, 0, 0), bevel=0.01)
+            _rg(ob, b, 3, 1.0)
+        _rg(_box(b, (0.008, 1.05, 0.008), (-0.34, 0.9, 0.01), mat("string", "plain", "#d8d0c0"), bevel=0), b, 3, 1.0)
+        _cyl(b, 0.1, 0.09, 0.55, (0.12, 0.9, -0.24), leather, rot=(-15, 0, -20), seg=8)
+        for k in range(4):
+            _box(b, (0.02, 0.18, 0.02), (0.16 + k * 0.03, 1.22, -0.3), mat("fletch", "plain", "#d8d0c0"), rot=(-15, 0, -20), bevel=0)
+    elif kind == "mage":
+        _cyl(b, 0.36, 0.36, 0.04, (0, 1.46, 0), robe, seg=14)
+        _cyl(b, 0.0, 0.22, 0.6, (0.03, 1.75, -0.04), robe, rot=(-14, 0, 8), seg=10)
+        _sph(b, 0.1, (0, 1.2, 0.15), mat("beard", "cloth", "#cfc8b8"), scale=(1, 1.6, 0.8), sub=1)
+        staff = mat("staff", "beam", "#3d2a1c", axes=("z", "x+y"))
+        _cyl(b, 0.03, 0.035, 1.6, (0.36, 0.8, 0.05), staff, seg=6)
+        _sph(b, 0.11, (0.36, 1.66, 0.05), mat("orb", "glow", "#ff9a40", energy=2.4), sub=1)
+    elif kind == "cleric":
+        _sph(b, 0.235, (0, 1.36, -0.04), mat("hoodc", "cloth", "#a89f88"), scale=(1, 0.95, 1.15))
+        staff = mat("staff", "beam", "#3d2a1c", axes=("z", "x+y"))
+        _cyl(b, 0.03, 0.035, 1.7, (0.36, 0.85, 0.05), staff, seg=6)
+        _cyl(b, 0.17, 0.17, 0.04, (0.36, 1.78, 0.05), gold, rot=(90, 0, 0), seg=14)
+        _sph(b, 0.085, (0.36, 1.78, 0.09), mat("holy", "glow", "#ffe08a", energy=2.2), sub=1)
+
+
+TROOPS = {k: (lambda k=k: troop(k)) for k in ("swordsman", "archer", "paladin", "mage", "cleric", "warden")}
+KINDS.update(TROOPS)
+SIZES.update({k: 512 for k in TROOPS})
+
+
+
+# ---------------------------------------------------------------- trees and the farm (final world size)
+
+def _jag_cone(r, h, loc, m, seg=10, droop=0.06, jag=0.25, rot_z=0.0):
+    import math
+    import bmesh
+    from kit import _obj
+    bm = bmesh.new()
+    tip = bm.verts.new((0, 0, h))
+    ring, inner = [], []
+    for i in range(seg):
+        a = math.tau * i / seg + rot_z
+        rr = r * (1.0 + (jag if i % 2 == 0 else -jag * 0.6)) * (0.9 + rng.random() * 0.2)
+        ring.append(bm.verts.new((math.cos(a) * rr, math.sin(a) * rr, -droop * (1 if i % 2 == 0 else 0.3))))
+        inner.append(bm.verts.new((math.cos(a) * rr * 0.35, math.sin(a) * rr * 0.35, h * 0.12)))
+    for i in range(seg):
+        j = (i + 1) % seg
+        bm.faces.new((ring[i], ring[j], tip))
+        bm.faces.new((ring[j], ring[i], inner[i], inner[j]))
+    c = bm.verts.new((0, 0, h * 0.12))
+    for i in range(seg):
+        bm.faces.new((inner[(i + 1) % seg], inner[i], c))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _obj("tier", bm, m, loc, (rng.uniform(-3, 3), rng.uniform(-3, 3), 0), 0, 1, 70)
+
+
+def conifer(kind):
+    g = ["#2c4a26", "#36552a", "#26402a"][kind]
+    bark = mat("bark", "beam", "#3d2a1c", axes=("z", "x+y"))
+    needles = mat("needles" + g, "leaf", g, scale=40.0)
+    k = 0.42
+    cyl(0.11 * k, 0.2 * k, 1.3 * k, (0, 0, 0.65 * k), bark, seg=7, bevel=0)
+    for i in range(3):
+        import math
+        a = math.tau * i / 3 + rng.random()
+        box((0.3 * k, 0.08 * k, 0.07 * k), (math.cos(a) * 0.14 * k, math.sin(a) * 0.14 * k, 0.03 * k), bark, rot=(0, 8, math.degrees(a)), bevel=0)
+    tiers = 5
+    for t in range(tiers):
+        f = t / (tiers - 1)
+        r = (1.25 - 0.9 * f) * k * rng.uniform(0.92, 1.06)
+        h = (1.4 - 0.55 * f) * k
+        _jag_cone(r, h, (rng.uniform(-0.02, 0.02), rng.uniform(-0.02, 0.02), (1.05 + t * 0.5) * k), needles, seg=10, droop=0.08 * k, rot_z=rng.random())
+
+
+def broadleaf(kind):
+    import math
+    lc = ["#4a5a2a", "#3f522a"][kind]
+    bark = mat("bark", "beam", "#3d2a1c", axes=("z", "x+y"))
+    leaves = mat("leaves" + lc, "leaf", lc, scale=26.0)
+    k = 0.42
+    cyl(0.1 * k, 0.2 * k, 1.9 * k, (0, 0, 0.95 * k), bark, seg=7, bevel=0)
+    for i in range(3):
+        a = math.tau * i / 3 + rng.random()
+        cyl(0.03 * k, 0.07 * k, 0.9 * k, (math.cos(a) * 0.22 * k, math.sin(a) * 0.22 * k, 1.75 * k), bark,
+            rot=(math.sin(a) * -35, math.cos(a) * 35, 0), seg=5, bevel=0)
+    for i in range(8):
+        a = math.tau * i / 8 + rng.random() * 0.5
+        rr = (0.35 + rng.random() * 0.4) * k if i < 6 else 0.1 * k
+        hh = (2.05 + rng.random() * 0.45 + (0.6 if i >= 6 else 0.0)) * k
+        sphere(rng.uniform(0.5, 0.75) * k, (math.cos(a) * rr, math.sin(a) * rr, hh), leaves, scale=(1, 1, 0.8), sub=2, rough=0.3)
+
+
+def deadtree():
+    import math
+    dm = mat("deadwood", "beam", "#4a4038", axes=("z", "x+y"))
+    k = 0.42
+    cyl(0.08 * k, 0.2 * k, 2.6 * k, (0, 0, 1.3 * k), dm, seg=6, bevel=0)
+    for i in range(4):
+        a = i * 2.1 + rng.random()
+        L = (0.8 + rng.random() * 0.5) * k
+        z = (1.4 + i * 0.32) * k
+        tilt = rng.uniform(35, 60)
+        cyl(0.02 * k, 0.06 * k, L, (math.cos(a) * L * 0.35, math.sin(a) * L * 0.35, z + L * 0.35), dm,
+            rot=(math.sin(a) * -tilt, math.cos(a) * tilt, 0), seg=5, bevel=0)
+
+
+def farm():
+    import math
+    m = M()
+    soil = mat("soil", "planks", "#4f3a26", axes=("x", "y"), plank_w=0.22, plank_len=40.0)
+    wheat = [mat("wheat0", "thatch", "#9c8a4a", axes=("x", "y", "z"), course=0.05),
+             mat("wheat1", "thatch", "#86853f", axes=("x", "y", "z"), course=0.05)]
+    box((2.1, 1.84, 0.05), (0, 0, 0.025), soil, bevel=0.02)
+    for i in range(6):
+        y = -0.72 + i * 0.29
+        import bmesh
+        from kit import _obj
+        bm = bmesh.new()
+        n = 24
+        top, bot = [], []
+        for j in range(n + 1):
+            x = -0.95 + 1.9 * j / n
+            hgt = 0.2 + 0.05 * math.sin(j * 1.7 + i) + rng.uniform(-0.02, 0.03)
+            for sy in (-1, 1):
+                pass
+            top.append((bm.verts.new((x, -0.09, 0.05)), bm.verts.new((x, -0.04, hgt)), bm.verts.new((x, 0.04, hgt)), bm.verts.new((x, 0.09, 0.05))))
+        for j in range(n):
+            a, b2 = top[j], top[j + 1]
+            for q in range(3):
+                bm.faces.new((a[q], b2[q], b2[q + 1], a[q + 1]))
+        bm.faces.new((top[0][3], top[0][2], top[0][1], top[0][0]))
+        bm.faces.new((top[n][0], top[n][1], top[n][2], top[n][3]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        _obj("crop", bm, wheat[i % 2], (0, y, 0), (0, 0, 0), 0, 1, 50)
+    # wattle fence along the back and one side, a scarecrow and a hay bale
+    for k in range(11):
+        x = -1.0 + k * 0.2
+        cyl(0.018, 0.022, 0.28, (x, 0.95, 0.14), m["log"], seg=5, bevel=0)
+    for z in (0.1, 0.22):
+        beam((-1.0, 0.95, z), (1.0, 0.95, z), 0.025, m)
+    for k in range(9):
+        y = -0.85 + k * 0.22
+        cyl(0.018, 0.022, 0.28, (1.08, y, 0.14), m["log"], seg=5, bevel=0)
+    for z in (0.1, 0.22):
+        beam((1.08, -0.85, z), (1.08, 0.92, z), 0.025, m)
+    sx, sy = 0.62, 0.15
+    cyl(0.02, 0.022, 0.78, (sx, sy, 0.39), m["beam_z"], seg=6, bevel=0)
+    beam((sx - 0.24, sy, 0.6), (sx + 0.24, sy, 0.6), 0.025, m)
+    box((0.2, 0.1, 0.24), (sx, sy, 0.53), mat("rags", "cloth", "#3a3226"), bevel=0.01)
+    sphere(0.075, (sx, sy, 0.72), mat("hay", "thatch", "#9a8448", axes=("z", "x", "y"), course=0.05), sub=1)
+    cyl(0.0, 0.13, 0.11, (sx, sy, 0.8), m["thatch"], seg=8, bevel=0)
+    cyl(0.12, 0.12, 0.2, (-0.85, -1.0, 0.12), mat("hay", "thatch", "#9a8448", axes=("z", "x", "y"), course=0.05), rot=(0, 90, 10), seg=12)
+
+
+KINDS.update({"tree0": lambda: conifer(0), "tree1": lambda: conifer(1), "tree2": lambda: conifer(2),
+              "tree3": lambda: broadleaf(0), "tree4": lambda: broadleaf(1), "tree5": deadtree, "farm": farm})
+SIZES.update({"tree0": 256, "tree1": 256, "tree2": 256, "tree3": 256, "tree4": 256, "tree5": 256, "farm": 1024})
 
 
 if __name__ == "__main__":

@@ -42,7 +42,9 @@
 					"index":1
 				},
 				"metallicFactor":0,
-				"roughnessFactor":0.8500000238418579
+				"metallicRoughnessTexture":{
+					"index":2
+				}
 			}
 		},
 		{
@@ -103,7 +105,7 @@
 						"POSITION":0,
 						"NORMAL":1,
 						"TEXCOORD_0":2,
-						"TANGENT":3
+						"TEXCOORD_1":3
 					},
 					"indices":4,
 					"material":0
@@ -113,7 +115,7 @@
 						"POSITION":5,
 						"NORMAL":6,
 						"TEXCOORD_0":7,
-						"TANGENT":8
+						"TEXCOORD_1":8
 					},
 					"indices":9,
 					"material":1
@@ -123,7 +125,7 @@
 						"POSITION":10,
 						"NORMAL":11,
 						"TEXCOORD_0":12,
-						"TANGENT":13
+						"TEXCOORD_1":13
 					},
 					"indices":14,
 					"material":2
@@ -139,6 +141,10 @@
 		{
 			"sampler":0,
 			"source":1
+		},
+		{
+			"sampler":0,
+			"source":2
 		}
 	],
 	"images":[
@@ -151,13 +157,18 @@
 			"mimeType":"image/jpeg",
 			"name":"sanctum_col",
 			"uri":"sanctum_col.jpg"
+		},
+		{
+			"mimeType":"image/jpeg",
+			"name":"sanctum_rgh",
+			"uri":"sanctum_rgh.jpg"
 		}
 	],
 	"accessors":[
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":2574,
+			"count":2540,
 			"max":[
 				0.9094081521034241,
 				2.4200000762939453,
@@ -173,20 +184,20 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":2574,
+			"count":2540,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":2574,
+			"count":2540,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":2574,
-			"type":"VEC4"
+			"count":2540,
+			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
@@ -197,7 +208,7 @@
 		{
 			"bufferView":5,
 			"componentType":5126,
-			"count":12,
+			"count":32,
 			"max":[
 				0.0563487745821476,
 				2.684999942779541,
@@ -213,20 +224,20 @@
 		{
 			"bufferView":6,
 			"componentType":5126,
-			"count":12,
+			"count":32,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":7,
 			"componentType":5126,
-			"count":12,
+			"count":32,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":8,
 			"componentType":5126,
-			"count":12,
-			"type":"VEC4"
+			"count":32,
+			"type":"VEC2"
 		},
 		{
 			"bufferView":9,
@@ -266,7 +277,7 @@
 			"bufferView":13,
 			"componentType":5126,
 			"count":168,
-			"type":"VEC4"
+			"type":"VEC2"
 		},
 		{
 			"bufferView":14,
@@ -278,92 +289,92 @@
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":30888,
+			"byteLength":30480,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":30888,
-			"byteOffset":30888,
+			"byteLength":30480,
+			"byteOffset":30480,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":20592,
-			"byteOffset":61776,
+			"byteLength":20320,
+			"byteOffset":60960,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":41184,
-			"byteOffset":82368,
+			"byteLength":20320,
+			"byteOffset":81280,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":13104,
-			"byteOffset":123552,
+			"byteOffset":101600,
 			"target":34963
 		},
 		{
 			"buffer":0,
-			"byteLength":144,
-			"byteOffset":136656,
+			"byteLength":384,
+			"byteOffset":114704,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":144,
-			"byteOffset":136800,
+			"byteLength":384,
+			"byteOffset":115088,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":96,
-			"byteOffset":136944,
+			"byteLength":256,
+			"byteOffset":115472,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":192,
-			"byteOffset":137040,
+			"byteLength":256,
+			"byteOffset":115728,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":120,
-			"byteOffset":137232,
+			"byteOffset":115984,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":2016,
-			"byteOffset":137352,
+			"byteOffset":116104,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":2016,
-			"byteOffset":139368,
+			"byteOffset":118120,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":1344,
-			"byteOffset":141384,
+			"byteOffset":120136,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":2688,
-			"byteOffset":142728,
+			"byteLength":1344,
+			"byteOffset":121480,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":504,
-			"byteOffset":145416,
+			"byteOffset":122824,
 			"target":34963
 		}
 	],
@@ -375,7 +386,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":145920,
+			"byteLength":123328,
 			"uri":"sanctum.bin"
 		}
 	]

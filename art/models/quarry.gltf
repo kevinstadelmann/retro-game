@@ -30,7 +30,9 @@
 					"index":1
 				},
 				"metallicFactor":0,
-				"roughnessFactor":0.8500000238418579
+				"metallicRoughnessTexture":{
+					"index":2
+				}
 			}
 		}
 	],
@@ -43,7 +45,7 @@
 						"POSITION":0,
 						"NORMAL":1,
 						"TEXCOORD_0":2,
-						"TANGENT":3
+						"TEXCOORD_1":3
 					},
 					"indices":4,
 					"material":0
@@ -59,6 +61,10 @@
 		{
 			"sampler":0,
 			"source":1
+		},
+		{
+			"sampler":0,
+			"source":2
 		}
 	],
 	"images":[
@@ -71,13 +77,18 @@
 			"mimeType":"image/jpeg",
 			"name":"quarry_col",
 			"uri":"quarry_col.jpg"
+		},
+		{
+			"mimeType":"image/jpeg",
+			"name":"quarry_rgh",
+			"uri":"quarry_rgh.jpg"
 		}
 	],
 	"accessors":[
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":1621,
+			"count":1572,
 			"max":[
 				0.47995418310165405,
 				0.6036717891693115,
@@ -93,20 +104,20 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":1621,
+			"count":1572,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":1621,
+			"count":1572,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":1621,
-			"type":"VEC4"
+			"count":1572,
+			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
@@ -118,32 +129,32 @@
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":19452,
+			"byteLength":18864,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":19452,
-			"byteOffset":19452,
+			"byteLength":18864,
+			"byteOffset":18864,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":12968,
-			"byteOffset":38904,
+			"byteLength":12576,
+			"byteOffset":37728,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":25936,
-			"byteOffset":51872,
+			"byteLength":12576,
+			"byteOffset":50304,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":7428,
-			"byteOffset":77808,
+			"byteOffset":62880,
 			"target":34963
 		}
 	],
@@ -155,7 +166,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":85236,
+			"byteLength":70308,
 			"uri":"quarry.bin"
 		}
 	]

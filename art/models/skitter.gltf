@@ -33,7 +33,9 @@
 					"index":1
 				},
 				"metallicFactor":0,
-				"roughnessFactor":0.8500000238418579
+				"metallicRoughnessTexture":{
+					"index":2
+				}
 			}
 		},
 		{
@@ -70,21 +72,19 @@
 						"POSITION":0,
 						"NORMAL":1,
 						"TEXCOORD_0":2,
-						"TEXCOORD_1":3,
-						"TANGENT":4
+						"TEXCOORD_1":3
 					},
-					"indices":5,
+					"indices":4,
 					"material":0
 				},
 				{
 					"attributes":{
-						"POSITION":6,
-						"NORMAL":7,
-						"TEXCOORD_0":8,
-						"TEXCOORD_1":9,
-						"TANGENT":10
+						"POSITION":5,
+						"NORMAL":6,
+						"TEXCOORD_0":7,
+						"TEXCOORD_1":8
 					},
-					"indices":11,
+					"indices":9,
 					"material":1
 				}
 			]
@@ -98,6 +98,10 @@
 		{
 			"sampler":0,
 			"source":1
+		},
+		{
+			"sampler":0,
+			"source":2
 		}
 	],
 	"images":[
@@ -110,13 +114,18 @@
 			"mimeType":"image/jpeg",
 			"name":"skitter_col",
 			"uri":"skitter_col.jpg"
+		},
+		{
+			"mimeType":"image/jpeg",
+			"name":"skitter_rgh",
+			"uri":"skitter_rgh.jpg"
 		}
 	],
 	"accessors":[
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":1270,
+			"count":1248,
 			"max":[
 				0.11789260804653168,
 				0.294173002243042,
@@ -132,37 +141,31 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":1270,
+			"count":1248,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":1270,
+			"count":1248,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":1270,
+			"count":1248,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
-			"componentType":5126,
-			"count":1270,
-			"type":"VEC4"
-		},
-		{
-			"bufferView":5,
 			"componentType":5123,
 			"count":2334,
 			"type":"SCALAR"
 		},
 		{
-			"bufferView":6,
+			"bufferView":5,
 			"componentType":5126,
-			"count":120,
+			"count":64,
 			"max":[
 				0.03283996134996414,
 				0.18985137343406677,
@@ -176,31 +179,25 @@
 			"type":"VEC3"
 		},
 		{
+			"bufferView":6,
+			"componentType":5126,
+			"count":64,
+			"type":"VEC3"
+		},
+		{
 			"bufferView":7,
 			"componentType":5126,
-			"count":120,
-			"type":"VEC3"
+			"count":64,
+			"type":"VEC2"
 		},
 		{
 			"bufferView":8,
 			"componentType":5126,
-			"count":120,
+			"count":64,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":9,
-			"componentType":5126,
-			"count":120,
-			"type":"VEC2"
-		},
-		{
-			"bufferView":10,
-			"componentType":5126,
-			"count":120,
-			"type":"VEC4"
-		},
-		{
-			"bufferView":11,
 			"componentType":5123,
 			"count":120,
 			"type":"SCALAR"
@@ -209,74 +206,62 @@
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":15240,
+			"byteLength":14976,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":15240,
-			"byteOffset":15240,
+			"byteLength":14976,
+			"byteOffset":14976,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":10160,
-			"byteOffset":30480,
+			"byteLength":9984,
+			"byteOffset":29952,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":10160,
-			"byteOffset":40640,
-			"target":34962
-		},
-		{
-			"buffer":0,
-			"byteLength":20320,
-			"byteOffset":50800,
+			"byteLength":9984,
+			"byteOffset":39936,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":4668,
-			"byteOffset":71120,
+			"byteOffset":49920,
 			"target":34963
 		},
 		{
 			"buffer":0,
-			"byteLength":1440,
-			"byteOffset":75788,
+			"byteLength":768,
+			"byteOffset":54588,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":1440,
-			"byteOffset":77228,
+			"byteLength":768,
+			"byteOffset":55356,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":960,
-			"byteOffset":78668,
+			"byteLength":512,
+			"byteOffset":56124,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":960,
-			"byteOffset":79628,
-			"target":34962
-		},
-		{
-			"buffer":0,
-			"byteLength":1920,
-			"byteOffset":80588,
+			"byteLength":512,
+			"byteOffset":56636,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":240,
-			"byteOffset":82508,
+			"byteOffset":57148,
 			"target":34963
 		}
 	],
@@ -288,7 +273,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":82748,
+			"byteLength":57388,
 			"uri":"skitter.bin"
 		}
 	]

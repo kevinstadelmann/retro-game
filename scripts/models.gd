@@ -8,7 +8,7 @@ const LOWPOLY := preload("res://shaders/lowpoly.gdshader")
 const LOWPOLY_TEX := preload("res://shaders/lowpoly_tex.gdshader")
 ## Light of a modeled building's "light" marker: colour, energy, range.
 const MODEL_LIGHTS := {
-	"hearth": [Color("#ff9a40"), 4.0, 8.0], "tower": [Color("#ffa850"), 1.6, 2.8], "manawell": [Color("#8a60ff"), 2.0, 2.7],
+	"hearth": [Color("#ff9a40"), 4.0, 8.0], "tower": [Color("#ffa850"), 1.6, 2.8], "manawell": [Color("#8a60ff"), 1.3, 2.7],
 	"lantern": [Color("#ffa850"), 1.2, 3.0], "lorehall": [Color("#ffb060"), 1.2, 1.9], "sanctum": [Color("#8a60ff"), 1.6, 1.5],
 	"nest": [Color("#9aff5a"), 1.4, 2.5],
 }
@@ -1423,6 +1423,11 @@ func _model_mat(kind: String, src: Material) -> Material:
 	m.shader = LOWPOLY_TEX
 	m.set_shader_parameter("albedo_tex", sm.albedo_texture)
 	m.set_shader_parameter("normal_tex", sm.normal_texture)
+	if kind in ["husk", "skitter", "brute", "thornback", "behemoth", "bloater"]:
+		m.set_shader_parameter("lift", 0.14)
+	if sm.roughness_texture != null:
+		m.set_shader_parameter("rough_tex", sm.roughness_texture)
+		m.set_shader_parameter("has_rough", true)
 	return m
 
 

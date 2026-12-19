@@ -1,10 +1,10 @@
 # Emberhold
 
-A retro pixel-art, real-time colony survival game made with **Godot 4**.
+A real-time colony survival strategy game made with **Godot 4**.
 Build out from a single Ember-Hearth, raise walls, gather an order of swordsmen, paladins,
 archers, mages and clerics, and hold off the Gloam: ever-growing hordes that end in the **Gloamtide**.
 
-All art is painted in code (smooth, ink-outlined, shaded illustrations, a shader-painted landscape, dynamic lighting with dusk falling as hordes arrive) and the music is synthesised, so the only bundled assets are two open-licence fonts (Cinzel and Alegreya Sans, see `fonts/`).
+Buildings, walls, troops, Gloam and trees are modeled and textured in Blender by script (`tools/blender/`, exported to `art/models/`); the landscape is shader-painted and the music is synthesised. The only third-party assets are two open-licence fonts (Cinzel and Alegreya Sans, see `fonts/`).
 
 ## Play
 
@@ -23,13 +23,27 @@ All art is painted in code (smooth, ink-outlined, shaded illustrations, a shader
 | Select a building | Click it |
 | Move | Right-click (works mid-fight, for retreating) |
 | Attack a target | Right-click an enemy |
-| Attack-move | Ctrl+right-click (fight anything met on the way) |
+| Attack-move | Alt+right-click (fight anything met on the way) |
+| Waypoints | Ctrl or Shift+right-click queues a waypoint |
+| Control groups | Ctrl+1–9 to set, 1–9 to select, twice to jump |
 | Set a rally point | Select a Barracks or Sanctum, then right-click |
-| Build | 1–0 and T, or the build bar. Hold Shift to keep placing (great for walls) |
+| Build | Letter keys shown on the build bar. Hold Shift to keep placing (great for walls) |
+| Repair | R |
 | All troops | Q |
 | Demolish | Del (refunds half) |
 | Pause / speed / music | Space / F (1x, 2x, 3x) / M |
 | Tile grid | G, or Settings (top right): always show it, or only while building |
+
+## Windows build
+
+With the Godot 4.8 export templates installed, run
+`godot --headless --path . --export-release "Windows Desktop" build/windows/Emberhold.exe`.
+The preset in `export_presets.cfg` embeds the game data in a single .exe.
+
+## Rebuilding the models
+
+`tools/blender/build.py` needs Python with the `bpy` module (`pip install bpy`):
+`python tools/blender/build.py [kind ...]` rewrites `art/models/<kind>.gltf` and its textures.
 
 ## How it plays
 

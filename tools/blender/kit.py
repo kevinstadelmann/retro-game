@@ -300,8 +300,8 @@ def mat(name, kind, color, **kw):
         col = _ramp(nt, n.outputs[0], [(0.3, _shade(c, 0.8)), (0.7, _shade(c, 1.15))])
         rust = _noise(nt, vec, 5.0, 5.0)
         col = _mix(nt, col, hexc("#5a3420"), _ramp(nt, rust.outputs[0], [(0.6, (0, 0, 0)), (0.75, (0.6, 0.6, 0.6))]), "MIX")
-        bsdf.inputs["Metallic"].default_value = 0.7
-        bsdf.inputs["Roughness"].default_value = 0.4
+        # (no metallic: the colour bake would darken it; the game shades metal by roughness)
+        bsdf.inputs["Roughness"].default_value = kw.get("rough", 0.28)
         _bump(nt, bsdf, n.outputs[0], 0.2)
     elif kind == "cloth":
         vec, _ = _coords(nt, ("x", "y", "z"))
@@ -322,6 +322,23 @@ def mat(name, kind, color, **kw):
         col = _mix(nt, col, _ramp(nt, v.outputs["Distance"], [(0.0, (0.7, 0.7, 0.7)), (0.4, (1, 1, 1))]), 1.0)
         col = _ground_dirt(nt, col)
         _bump(nt, bsdf, n.outputs[0], 0.8)
+    elif kind == "leaf":
+        vec, _ = _coords(nt, ("x", "y", "z"))
+        v = nt.nodes.new("ShaderNodeTexVoronoi")
+        v.inputs["Scale"].default_value = kw.get("scale", 22.0)
+        nt.links.new(vec, v.inputs["Vector"])
+        n = _noise(nt, vec, 4.0, 4.0)
+        col = _ramp(nt, v.outputs["Distance"], [(0.0, _shade(c, 1.25)), (0.5, _shade(c, 0.85)), (0.9, _shade(c, 0.55))])
+        col = _mix(nt, col, _ramp(nt, n.outputs[0], [(0.3, (0.75, 0.75, 0.75)), (0.7, (1.1, 1.1, 1.0))]), 1.0)
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(geo.outputs["Normal"], sep.inputs[0])
+        col = _mix(nt, col, _ramp(nt, sep.outputs[2], [(0.0, (0.7, 0.7, 0.7)), (1.0, (1.15, 1.12, 0.95))]), 1.0)
+        inv = nt.nodes.new("ShaderNodeMath")
+        inv.operation = "SUBTRACT"
+        inv.inputs[0].default_value = 1.0
+        nt.links.new(v.outputs["Distance"], inv.inputs[1])
+        _bump(nt, bsdf, inv.outputs[0], 0.9)
     elif kind == "flesh":
         vec, _ = _coords(nt, ("x", "y", "z"))
         n = _noise(nt, vec, kw.get("scale", 9.0), 6.0, 0.6)
@@ -544,7 +561,7 @@ def finish(name, out_dir, size=1024, ao_samples=20):
     bpy.ops.object.mode_set(mode="OBJECT")
 
     imgs = {}
-    for key, cs in (("col", "sRGB"), ("ao", "Non-Color"), ("nrm", "Non-Color")):
+    for key, cs in (("col", "sRGB"), ("ao", "Non-Color"), ("nrm", "Non-Color"), ("rgh", "Non-Color")):
         im = bpy.data.images.new(f"{name}_{key}", size, size, alpha=False, float_buffer=(key == "nrm"))
         im.colorspace_settings.name = cs
         imgs[key] = im
@@ -566,6 +583,9 @@ def finish(name, out_dir, size=1024, ao_samples=20):
     target(imgs["ao"])
     scene.cycles.samples = ao_samples
     bpy.ops.object.bake(type="AO", use_clear=True)
+    scene.cycles.samples = 1
+    target(imgs["rgh"])
+    bpy.ops.object.bake(type="ROUGHNESS", use_clear=True)
 
     # colour x occlusion into one albedo map
     col = np.empty(size * size * 4, dtype=np.float32)
@@ -577,7 +597,7 @@ def finish(name, out_dir, size=1024, ao_samples=20):
     col[1::4] *= occ[0::4]
     col[2::4] *= occ[0::4]
     imgs["col"].pixels.foreach_set(col)
-    for key in ("col", "nrm"):
+    for key in ("col", "nrm", "rgh"):
         im = imgs[key]
         im.filepath_raw = f"/tmp/{name}_{key}.png"
         im.file_format = "PNG"
@@ -617,7 +637,11 @@ def finish(name, out_dir, size=1024, ao_samples=20):
     nmap = nt.nodes.new("ShaderNodeNormalMap")
     nt.links.new(ntex.outputs[0], nmap.inputs["Color"])
     nt.links.new(nmap.outputs[0], bsdf.inputs["Normal"])
-    bsdf.inputs["Roughness"].default_value = 0.85
+    rtex = nt.nodes.new("ShaderNodeTexImage")
+    rtex.image = imgs["rgh"]
+    sep = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(rtex.outputs[0], sep.inputs[0])
+    nt.links.new(sep.outputs[1], bsdf.inputs["Roughness"])
     for o in PARTS:
         o.data.materials.clear()
         o.data.materials.append(final)

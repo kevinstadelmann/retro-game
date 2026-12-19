@@ -30,7 +30,9 @@
 					"index":1
 				},
 				"metallicFactor":0,
-				"roughnessFactor":0.8500000238418579
+				"metallicRoughnessTexture":{
+					"index":2
+				}
 			}
 		}
 	],
@@ -43,7 +45,7 @@
 						"POSITION":0,
 						"NORMAL":1,
 						"TEXCOORD_0":2,
-						"TANGENT":3
+						"TEXCOORD_1":3
 					},
 					"indices":4,
 					"material":0
@@ -59,6 +61,10 @@
 		{
 			"sampler":0,
 			"source":1
+		},
+		{
+			"sampler":0,
+			"source":2
 		}
 	],
 	"images":[
@@ -71,13 +77,18 @@
 			"mimeType":"image/jpeg",
 			"name":"palisade_post_col",
 			"uri":"palisade_post_col.jpg"
+		},
+		{
+			"mimeType":"image/jpeg",
+			"name":"palisade_post_rgh",
+			"uri":"palisade_post_rgh.jpg"
 		}
 	],
 	"accessors":[
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":251,
+			"count":243,
 			"max":[
 				0.3100000023841858,
 				1.340000033378601,
@@ -93,20 +104,20 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":251,
+			"count":243,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":251,
+			"count":243,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":251,
-			"type":"VEC4"
+			"count":243,
+			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
@@ -118,32 +129,32 @@
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":3012,
+			"byteLength":2916,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":3012,
-			"byteOffset":3012,
+			"byteLength":2916,
+			"byteOffset":2916,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":2008,
-			"byteOffset":6024,
+			"byteLength":1944,
+			"byteOffset":5832,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":4016,
-			"byteOffset":8032,
+			"byteLength":1944,
+			"byteOffset":7776,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":1086,
-			"byteOffset":12048,
+			"byteOffset":9720,
 			"target":34963
 		}
 	],
@@ -155,7 +166,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":13136,
+			"byteLength":10808,
 			"uri":"palisade_post.bin"
 		}
 	]
