@@ -89,6 +89,9 @@ var alarm := 0.0
 var over := false
 var won := false
 var flow_dirty := true
+var flow_sync := true      # build the next flow field immediately (new game)
+var flow_task := -1
+var _flow_result := PackedInt32Array()
 var econ_timer := 0.0
 var path_budget := 0  # A* searches allowed this tick (keeps big fights smooth)
 var deaths := 0  # units that died this tick (so we only compact the list when needed)
@@ -109,12 +112,13 @@ var grid: Array = []
 
 
 func new_game(seed_value: int) -> void:
+	finish_background_work()
 	rng.seed = seed_value
 	map.generate(seed_value)
 	res = Defs.START_RES.duplicate()
 	units.clear(); buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
 	next_id = 1; game_time = 0.0; wave_idx = 0; alarm = 0.0; over = false; won = false
-	flow_dirty = true; econ_timer = 0.0
+	flow_dirty = true; flow_sync = true; econ_timer = 0.0
 	wave_warned.clear(); wave_side.clear()
 	for w in Defs.WAVES:
 		wave_warned.append(false)
@@ -466,10 +470,47 @@ func step_toward(u: Unit, to: Vector2, spd: float, dt: float) -> Dictionary:
 	return {"arrived": dl < 3.0, "blocker": blocker}
 
 
+## Coarse map of where anything of yours is (8x8-tile cells, padded by two cells).
+## Idle Gloam outside it don't think, move or take part in collisions.
+const ACT := 8
+const AW := (MW + ACT - 1) / ACT
+var active := PackedByteArray()
+var active_timer := 0.0
+
+
+func _update_active(dt: float) -> void:
+	active_timer -= dt
+	if active_timer > 0 and active.size() == AW * AW:
+		return
+	active_timer = 0.5
+	active.resize(AW * AW)
+	active.fill(0)
+	var marks := []
+	for b in buildings:
+		marks.append(b.pos)
+	for u in units:
+		if u.team == PLAYER:
+			marks.append(u.pos)
+	for p in marks:
+		var cx := int(p.x / T) / ACT
+		var cy := int(p.y / T) / ACT
+		for y in range(maxi(cy - 2, 0), mini(cy + 3, AW)):
+			for x in range(maxi(cx - 2, 0), mini(cx + 3, AW)):
+				active[y * AW + x] = 1
+
+
+func _active_at(p: Vector2) -> bool:
+	var x := clampi(int(p.x / T) / ACT, 0, AW - 1)
+	var y := clampi(int(p.y / T) / ACT, 0, AW - 1)
+	return active[y * AW + x] == 1
+
+
 func _rebuild_grid() -> void:
 	for cell in grid:
 		cell.clear()
 	for u in units:
+		if u.team == GLOAM and u.state == STATE_IDLE and not _active_at(u.pos):
+			continue
 		var cx := clampi(int(u.pos.x / CELL), 0, GW - 1)
 		var cy := clampi(int(u.pos.y / CELL), 0, GH - 1)
 		grid[cy * GW + cx].append(u)
@@ -581,14 +622,13 @@ func update(dt: float) -> void:
 		return
 	game_time += dt
 	sfx_budget = 0
-	if flow_dirty:
-		map.build_flow(Rect2i(hearth.tx, hearth.ty, 3, 3), _wall_cost)
-		flow_dirty = false
+	_update_flow()
 	_update_waves(dt)
 	if alarm > 0:
 		alarm -= dt
 	_update_economy(dt)
 	_update_training(dt)
+	_update_active(dt)
 	_rebuild_grid()
 	path_budget = 40
 	_update_towers(dt)
@@ -600,7 +640,9 @@ func update(dt: float) -> void:
 			continue
 		var udt := dt
 		if u.team == GLOAM and u.state == STATE_IDLE:
-			# far-off sleepers think even more rarely; the map is big
+			# sleepers nowhere near your people rest completely (nobody can see them anyway)
+			if not _active_at(u.pos):
+				continue
 			var slices := IDLE_SLICES if u.home.distance_squared_to(hearth.pos) < FAR_IDLE_SQ else FAR_SLICES
 			if (u.id + tick) % slices != 0:
 				continue
@@ -631,9 +673,41 @@ func update(dt: float) -> void:
 			_end(true)
 
 
-func _wall_cost(id: int) -> int:
-	var b: Building = by_id.get(id)
-	return 140 if b != null and b.d.get("wall", false) else 100
+## Rebuilds the Gloam's flow field after buildings change. The first one (new game) runs at once;
+## later ones run on a worker thread so placing a building never freezes the game.
+func _update_flow() -> void:
+	if flow_task >= 0 and WorkerThreadPool.is_task_completed(flow_task):
+		WorkerThreadPool.wait_for_task_completion(flow_task)
+		flow_task = -1
+		map.flow = _flow_result
+	if not flow_dirty or flow_task >= 0:
+		return
+	flow_dirty = false
+	var rect := Rect2i(hearth.tx, hearth.ty, 3, 3)
+	var extra := _flow_extra()
+	if flow_sync:
+		flow_sync = false
+		map.build_flow(rect, extra)
+	else:
+		flow_task = WorkerThreadPool.add_task(func(): _flow_result = map.compute_flow(rect, extra))
+
+
+func finish_background_work() -> void:
+	if flow_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(flow_task)
+		flow_task = -1
+		map.flow = _flow_result
+
+
+func _flow_extra() -> PackedInt32Array:
+	var extra := PackedInt32Array()
+	extra.resize(MW * MH)
+	for b in buildings:
+		var c := 140 if b.d.get("wall", false) else 100
+		for y in range(b.ty, b.ty + b.d.h):
+			for x in range(b.tx, b.tx + b.d.w):
+				extra[y * MW + x] = c
+	return extra
 
 
 func _update_waves(_dt: float) -> void:

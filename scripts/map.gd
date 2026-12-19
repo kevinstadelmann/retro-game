@@ -22,6 +22,7 @@ var reach := PackedByteArray()   # 1 = can walk to the hearth from here
 var flow := PackedInt32Array()    # Gloam distance-to-hearth (integer costs, 10 per straight step)
 var rng := RandomNumberGenerator.new()
 var astar := AStarGrid2D.new()
+var blocked_mask := PackedByteArray()  # 1 = terrain blocks walking (terrain never changes in play)
 var center := Vector2i(MW / 2, MH / 2)
 
 
@@ -150,6 +151,9 @@ func _clump(cx: int, cy: int, t: int, r: int) -> void:
 
 
 func _setup_astar() -> void:
+	blocked_mask.resize(MW * MH)
+	for i in MW * MH:
+		blocked_mask[i] = 1 if blocked_t(i % MW, i / MW) else 0
 	astar.region = Rect2i(0, 0, MW, MH)
 	astar.cell_size = Vector2(T, T)
 	astar.offset = Vector2(T / 2.0, T / 2.0)
@@ -221,75 +225,62 @@ func free_near(tx: int, ty: int, t: int) -> Array:
 	return out
 
 
-## Dijkstra from the hearth. Buildings are passable at a high cost: the Gloam chews through them.
-## wall_cost(id) returns the extra cost of stepping onto a building tile.
-func build_flow(hearth_rect: Rect2i, wall_cost: Callable) -> void:
-	flow.fill(1 << 30)
-	var heap: Array[int] = []
+## Dijkstra from the hearth with a bucket queue (edge costs are small integers).
+## Buildings are passable at a high cost: the Gloam chews through them. extra[i] is that cost.
+## Pure function of its inputs, so it can run on a worker thread while the game plays on.
+func compute_flow(hearth_rect: Rect2i, extra: PackedInt32Array) -> PackedInt32Array:
+	var f := PackedInt32Array()
+	f.resize(MW * MH)
+	f.fill(1 << 30)
+	const B := 512
+	var buckets: Array = []
+	for i in B:
+		var arr: Array[int] = []
+		buckets.append(arr)
+	var pending := 0
 	for y in range(hearth_rect.position.y, hearth_rect.end.y):
 		for x in range(hearth_rect.position.x, hearth_rect.end.x):
-			flow[y * MW + x] = 0
-			_heap_push(heap, y * MW + x)  # dist 0
-	while not heap.is_empty():
-		var top := _heap_pop(heap)
-		var dist := top >> 16
-		var i := top & 65535
-		if dist > flow[i]:
+			f[y * MW + x] = 0
+			buckets[0].append(y * MW + x)
+			pending += 1
+	var bl := blocked_mask
+	var d := 0
+	while pending > 0:
+		var slot := d % B
+		var bk: Array[int] = buckets[slot]
+		if bk.is_empty():
+			d += 1
 			continue
-		var x := i % MW
-		var y := i / MW
-		for k in 8:
-			var dv: Vector2i = DIRS[k]
-			var nx := x + dv.x
-			var ny := y + dv.y
-			if not in_map(nx, ny) or blocked_t(nx, ny):
+		var fresh: Array[int] = []
+		buckets[slot] = fresh
+		pending -= bk.size()
+		for i in bk:
+			if f[i] != d:
 				continue
-			if k >= 4 and (blocked_t(x + dv.x, y) or blocked_t(x, y + dv.y)):
-				continue
-			var ni := ny * MW + nx
-			var nd := dist + (14 if k >= 4 else 10)
-			if occ[ni] != 0:
-				nd += wall_cost.call(occ[ni])
-			if nd < flow[ni]:
-				flow[ni] = nd
-				_heap_push(heap, (nd << 16) | ni)
+			var x := i % MW
+			var y := i / MW
+			for k in 8:
+				var dv: Vector2i = DIRS[k]
+				var nx := x + dv.x
+				var ny := y + dv.y
+				if nx < 0 or ny < 0 or nx >= MW or ny >= MH:
+					continue
+				var ni := ny * MW + nx
+				if bl[ni]:
+					continue
+				if k >= 4 and (bl[y * MW + nx] or bl[ny * MW + x]):
+					continue
+				var nd := d + (14 if k >= 4 else 10) + extra[ni]
+				if nd < f[ni]:
+					f[ni] = nd
+					buckets[nd % B].append(ni)
+					pending += 1
+		d += 1
+	return f
 
 
-func _heap_push(h: Array[int], v: int) -> void:
-	h.append(v)
-	var i := h.size() - 1
-	while i > 0:
-		var p := (i - 1) >> 1
-		if h[p] <= h[i]:
-			break
-		var tmp := h[p]
-		h[p] = h[i]
-		h[i] = tmp
-		i = p
-
-
-func _heap_pop(h: Array[int]) -> int:
-	var top := h[0]
-	var last: int = h.pop_back()
-	if not h.is_empty():
-		h[0] = last
-		var i := 0
-		var n := h.size()
-		while true:
-			var l := 2 * i + 1
-			var r := l + 1
-			var m := i
-			if l < n and h[l] < h[m]:
-				m = l
-			if r < n and h[r] < h[m]:
-				m = r
-			if m == i:
-				break
-			var tmp := h[m]
-			h[m] = h[i]
-			h[i] = tmp
-			i = m
-	return top
+func build_flow(hearth_rect: Rect2i, extra: PackedInt32Array) -> void:
+	flow = compute_flow(hearth_rect, extra)
 
 
 ## Next tile downhill on the flow field, or (-1,-1) if none.
