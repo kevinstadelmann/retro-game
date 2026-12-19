@@ -167,7 +167,8 @@ func _ready() -> void:
 	var rows := 1
 	for tab in Defs.BUILD_TABS:
 		rows = maxi(rows, ceili(tab[1].size() / float(build_grid.columns)))
-	build_grid.custom_minimum_size = Vector2(0, rows * 66 + (rows - 1) * 2)
+	# fixed size whatever the tab, so the panel never jumps
+	build_grid.custom_minimum_size = Vector2(build_grid.columns * bw + (build_grid.columns - 1) * 2, rows * 66 + (rows - 1) * 2)
 	show_build_tab(0)
 
 	# boss bar
@@ -659,9 +660,10 @@ func refresh() -> void:
 	for t in build_buttons:
 		var b: Button = build_buttons[t]
 		b.modulate = Color(1, 1, 1, 0.45) if sim.why_not(t) != "" else Color.WHITE
-		b.button_pressed = main.placing == t
-	if main.placing != "" and _tab_of(main.placing) not in [-1, build_tab]:
-		show_build_tab(_tab_of(main.placing))
+		b.button_pressed = main.placing == t or Defs.BUILDINGS[main.placing].get("turned_of", "") == t if main.placing != "" else false
+	var pl: String = Defs.BUILDINGS[main.placing].get("turned_of", main.placing) if main.placing != "" else ""
+	if pl != "" and _tab_of(pl) not in [-1, build_tab]:
+		show_build_tab(_tab_of(pl))
 	_refresh_info()
 	_mini_tick += 1
 	if _mini_tick % 3 == 0:   # the minimap walks every unit: every 0.6 s is plenty
@@ -1356,6 +1358,19 @@ func _world_info_panel(parent: Control) -> PanelContainer:
 	wi_threat.custom_minimum_size = Vector2(940, 0)
 	wi_threat.add_theme_font_size_override("normal_font_size", 15)
 	v.add_child(wi_threat)
+	# one fixed size for every world: reserve the longest lore and the longest threat/tip text
+	# (with the "to unlock" line), so the box doesn't jump when you click through the worlds
+	var lore_h := 0.0
+	var threat_h := 0.0
+	for id in Defs.WORLD_ORDER:
+		var wd: Dictionary = Defs.WORLDS[id]
+		lore_h = maxf(lore_h, body_font.get_multiline_string_size(wd.lore, HORIZONTAL_ALIGNMENT_LEFT, 940, 16).y)
+		var plain := "Threat: %s\nTip: %s\nSurvive the Gloamtide in %s to unlock." % [wd.threat, wd.tip, "Deepforge Hollow"]
+		threat_h = maxf(threat_h, body_font.get_multiline_string_size(plain, HORIZONTAL_ALIGNMENT_LEFT, 936, 15).y)
+	wi_lore.custom_minimum_size.y = ceilf(lore_h) + 4
+	wi_lore.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	wi_threat.custom_minimum_size.y = ceilf(threat_h) + 6
+	wi_traits.custom_minimum_size.y = 26
 	return p
 
 

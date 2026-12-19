@@ -548,7 +548,7 @@ func _build_wall(b: Sim.Building) -> void:
 		return
 	for c in n.get_children():
 		c.queue_free()
-	if b.type == "gate":
+	if b.d.has("gate"):
 		_build_gate(b, n)
 		return
 	var kind := "palisade" if b.type == "palisade" else "stonewall"
@@ -570,24 +570,38 @@ func _build_wall(b: Sim.Building) -> void:
 ## A gate turns to line up with its wall (east-west unless the wall runs north-south),
 ## with two door leaves that swing open when your troops come near.
 func _build_gate(b: Sim.Building, n: Node3D) -> void:
-	var wall := func(o: Vector2i) -> bool:
-		var other: Sim.Building = sim.by_id.get(sim.map.occ_at(b.tx + o.x, b.ty + o.y))
-		return other != null and (other.d.has("wall") or other.type in ["tower", "lantern"])
-	var ns: bool = (wall.call(Vector2i(0, 1)) or wall.call(Vector2i(0, -1))) and not (wall.call(Vector2i(1, 0)) or wall.call(Vector2i(-1, 0)))
+	var ns: bool = b.d.h > b.d.w   # the turned gate sits in a north-south wall
+	if b.d.w == b.d.h:   # an old one-tile gate: line it up with its wall
+		var wall := func(o: Vector2i) -> bool:
+			var other: Sim.Building = sim.by_id.get(sim.map.occ_at(b.tx + o.x, b.ty + o.y))
+			return other != null and (other.d.has("wall") or other.type in ["tower", "lantern"])
+		ns = (wall.call(Vector2i(0, 1)) or wall.call(Vector2i(0, -1))) and not (wall.call(Vector2i(1, 0)) or wall.call(Vector2i(-1, 0)))
 	var pivot := Node3D.new()
 	pivot.rotation.y = PI / 2 if ns else 0.0
+	if b.d.w == b.d.h:
+		pivot.scale = Vector3(0.5, 1, 1)
 	n.add_child(pivot)
 	var frame := MeshInstance3D.new()
 	frame.mesh = models.get_baked("gate_frame").mesh
 	pivot.add_child(frame)
+	# tall banners on both towers, so a gate stands out from the wall from any angle
+	var pole_m := models.mat("gate_pole", Color("#3a2a1c"))
+	var flag_m := models.mat("gate_banner", Color("#2f5596"), 0.9)
+	var trim_m := models.mat("gate_trim", Color("#c9a868"), 0.5)
+	for sx in [-1.0, 1.0]:
+		models.cyl(pivot, 0.03, 0.035, 0.95, Vector3(sx * 0.9, 1.72 + 0.475, 0), pole_m, 6)
+		# flags fly at 45°, outwards, so they read whichever way the wall runs
+		var out := Vector3(sx, 0, -sx).normalized() * 0.2
+		models.box(pivot, Vector3(0.4, 0.5, 0.025), Vector3(sx * 0.9, 2.36, 0) + out, flag_m, Vector3(0, 45, 0))
+		models.box(pivot, Vector3(0.4, 0.05, 0.03), Vector3(sx * 0.9, 2.09, 0) + out, trim_m, Vector3(0, 45, 0))
 	var door: Mesh = models.get_baked("gate_door").mesh
 	var l := MeshInstance3D.new()
 	l.mesh = door
-	l.position = Vector3(-0.31, 0, 0)
+	l.position = Vector3(-0.78, 0, 0)
 	pivot.add_child(l)
 	var r := MeshInstance3D.new()
 	r.mesh = door
-	r.position = Vector3(0.31, 0, 0)
+	r.position = Vector3(0.78, 0, 0)
 	r.rotation.y = PI
 	pivot.add_child(r)
 	var was: float = gates[b.id][2] if gates.has(b.id) else 0.0
@@ -602,8 +616,8 @@ func _sync_gates(dt: float) -> void:
 			gates.erase(id)
 			continue
 		var want := 0.0
-		for u in sim.units_near(b.pos, 30):
-			if u.team == Defs.Team.PLAYER and u.alive and u.pos.distance_to(b.pos) < 28:
+		for u in sim.units_near(b.pos, 40):
+			if u.team == Defs.Team.PLAYER and u.alive and u.pos.distance_to(b.pos) < 36:
 				want = 1.0
 				break
 		g[2] = move_toward(g[2], want, dt * 2.5)
@@ -824,8 +838,11 @@ func _update_ghost() -> void:
 		ghost.visible = false
 		return
 	var kind := t
-	if Defs.BUILDINGS[t].has("wall"):
+	if Defs.BUILDINGS[t].has("gate"):
+		kind = "gate_frame"
+	elif Defs.BUILDINGS[t].has("wall"):
 		kind = t + "_post"
+	ghost.rotation.y = PI / 2 if t == "gate_v" else 0.0
 	if ghost_kind != kind:
 		ghost.mesh = models.get_baked(kind).mesh
 		ghost_kind = kind

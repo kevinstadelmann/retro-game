@@ -29,6 +29,7 @@ var paused := false
 var speed := 1
 var placing := ""
 var keep_placing := false
+var gate_turn := -1   # -1: the gate turns to fit the wall under the mouse; 0/1: turned by hand (Tab)
 var selected: Array = []
 var _drag_start := Vector2.ZERO
 var _drag_now := Vector2.ZERO
@@ -166,8 +167,9 @@ func _screenshots(dir: String) -> void:
 					if not done and sim.can_place(t, x, y):
 						sim.place_building(t, x, y); done = true
 	for k in 10:
-		if sim.can_place("palisade", c.x - 5 + k, c.y + 7):
-			sim.place_building("palisade", c.x - 5 + k, c.y + 7)
+		var wt := "gate" if k == 5 else "palisade"
+		if sim.can_place(wt, c.x - 5 + k, c.y + 7):
+			sim.place_building(wt, c.x - 5 + k, c.y + 7)
 	for t in ["mage", "cleric", "paladin", "archer", "swordsman"]:
 		sim.spawn_unit(t, Vector2((c.x + randi_range(-3, 3)) * T, (c.y + 4) * T))
 	sim.update_fog()
@@ -601,6 +603,7 @@ func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	if started:
 		_pan_camera(dt)
+		_orient_gate()
 	else:   # behind the menus the camera drifts slowly around the Hearth
 		var tt := Time.get_ticks_msec() / 1000.0
 		focus = Vector3(sim.map.center.x + 0.5 + sin(tt * 0.06) * 7.0, 0, sim.map.center.y + 0.5 + cos(tt * 0.045) * 5.0)
@@ -754,6 +757,28 @@ func mouse_world() -> Vector2:
 	return Vector2(g.x * T, g.z * T)
 
 
+## While placing a gate: lie east-west, or north-south when the wall under the mouse runs
+## that way (or Tab turned it).
+func _orient_gate() -> void:
+	if placing not in ["gate", "gate_v"]:
+		gate_turn = -1
+		return
+	if gate_turn >= 0:
+		placing = "gate" if gate_turn == 0 else "gate_v"
+		return
+	var w := mouse_world()
+	var c := Vector2i(floori(w.x / T), floori(w.y / T))
+	var wall := func(x: int, y: int) -> bool:
+		var b: Sim.Building = sim.by_id.get(sim.map.occ_at(x, y))
+		return b != null and b.d.has("wall")
+	var ew := 0
+	var ns := 0
+	for k in range(-3, 4):
+		ew += int(wall.call(c.x + k, c.y))
+		ns += int(wall.call(c.x, c.y + k))
+	placing = "gate_v" if ns > ew else "gate"
+
+
 func ghost_tile() -> Vector2i:
 	var d: Dictionary = Defs.BUILDINGS[placing]
 	var w := mouse_world()
@@ -780,12 +805,17 @@ func start_placing(t: String) -> void:
 	if why != "":
 		hud.say(why, Color("#ff9a3c")); audio.play("no")
 		return
-	placing = "" if placing == t else t
+	placing = "" if placing == t or Defs.BUILDINGS.get(placing, {}).get("turned_of", "") == t else t
 	selected.clear()
 
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not started or sim.over:
+		return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_TAB and placing in ["gate", "gate_v"]:
+		gate_turn = 0 if placing == "gate_v" else 1
+		placing = "gate" if gate_turn == 0 else "gate_v"
+		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		_on_key(e)

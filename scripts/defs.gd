@@ -91,9 +91,17 @@ const BUILDINGS := {
 		"warm": 6, "vision": 6, "desc": "Spreads the warm glow so you can build further out."},
 	"palisade": {"name": "Palisade", "key": "P", "w": 1, "h": 1, "hp": 320, "cost": {"wood": 4},
 		"wall": true, "flat": true, "vision": 1, "desc": "Cheap timber wall. The Gloam has to chew through it."},
-	"gate": {"name": "Gate", "key": "G", "w": 1, "h": 1, "hp": 600, "cost": {"wood": 14, "stone": 2},
+	"gate": {"name": "Gate", "key": "G", "w": 2, "h": 1, "hp": 900, "cost": {"wood": 28, "stone": 4},
 		"wall": true, "gate": true, "flat": true, "vision": 1,
+		"desc": "A two-tile gap in the wall your troops walk through. The doors open for them; the Gloam have to break it. Turns to fit the wall (Tab turns it by hand)."},
+	# one-tile gates from saves made before gates grew to two tiles (never offered for building)
+	"gate_small": {"name": "Gate", "key": "G", "w": 1, "h": 1, "hp": 600, "cost": {"wood": 14, "stone": 2},
+		"wall": true, "gate": true, "flat": true, "vision": 1, "turned_of": "gate",
 		"desc": "A gap in the wall your troops walk through. The doors open for them; the Gloam have to break it."},
+	# the same gate turned to sit in a north-south wall: picked automatically while placing
+	"gate_v": {"name": "Gate", "key": "G", "w": 1, "h": 2, "hp": 900, "cost": {"wood": 28, "stone": 4},
+		"wall": true, "gate": true, "flat": true, "vision": 1, "turned_of": "gate",
+		"desc": "A two-tile gap in the wall your troops walk through. The doors open for them; the Gloam have to break it. Turns to fit the wall (Tab turns it by hand)."},
 	"stonewall": {"age": 2, "name": "Stone Wall", "key": "Z", "w": 1, "h": 1, "hp": 900, "cost": {"stone": 6},
 		"wall": true, "flat": true, "vision": 1, "desc": "Heavy wall. Holds a long time."},
 	"tower": {"age": 2, "name": "Watchtower", "key": "T", "w": 1, "h": 1, "hp": 400, "cost": {"wood": 20, "stone": 10, "gold": 40},

@@ -1144,36 +1144,38 @@ SIZES.update({"tree0": 256, "tree1": 256, "tree2": 256, "tree3": 256, "tree4": 2
 # ---------------------------------------------------------------- gate (one tile, wall along X)
 
 def gate_frame():
+    """A two-tile gatehouse: two stone towers with a timber lintel between them (opening 1.6 m)."""
     m = M()
     st = mat("wstone", "stone", "#8a8478", brick=(0.3, 0.16))
     st3 = mat("wstone3", "stone", "#6e695f", brick=(0.3, 0.3), axes=("x", "y"))
     gold = mat("gold", "metal", "#c9a868")
     for sx in (-1, 1):
-        box((0.2, 0.56, 1.35), (sx * 0.42, 0, 0.675), st, bevel=0.015)
-        box((0.26, 0.62, 0.1), (sx * 0.42, 0, 1.4), st3, bevel=0.01)
-        box((0.26, 0.62, 0.12), (sx * 0.42, 0, 0.06), st3, bevel=0.01)
+        box((0.26, 0.6, 1.5), (sx * 0.9, 0, 0.75), st, bevel=0.015)
+        box((0.32, 0.66, 0.1), (sx * 0.9, 0, 1.55), st3, bevel=0.01)
+        box((0.32, 0.66, 0.12), (sx * 0.9, 0, 0.06), st3, bevel=0.01)
         for sy in (-1, 1):
-            box((0.1, 0.12, 0.14), (sx * 0.42, sy * 0.22, 1.52), st, bevel=0.01)   # merlons
-        box((0.05, 0.04, 0.12), (sx * 0.31, -0.3, 0.95), m["iron"], bevel=0)          # lamp bracket
-        box((0.07, 0.07, 0.09), (sx * 0.31, -0.33, 0.88), mat("lampglass", "glow", "#ffcf80", energy=1.6), bevel=0)
-    # timber lintel with an iron-banded beam and a crest
-    box((0.66, 0.5, 0.14), (0, 0, 1.2), m["beam_x"], bevel=0.01)
-    for x in (-0.2, 0.2):
-        box((0.04, 0.52, 0.15), (x, 0, 1.2), m["iron"], bevel=0)
-    box((0.66, 0.56, 0.06), (0, 0, 1.3), st3, bevel=0.008)
-    box((0.16, 0.03, 0.16), (0, -0.27, 1.2), gold, rot=(0, 45, 0), bevel=0.004)
-    box((0.66, 0.4, 0.03), (0, 0, 0.015), mat("threshold", "stone", "#6e695f", brick=(0.2, 0.2), axes=("x", "y")), bevel=0.005)
+            for dx in (-0.08, 0.08):
+                box((0.1, 0.12, 0.14), (sx * 0.9 + dx, sy * 0.24, 1.67), st, bevel=0.01)   # merlons
+        box((0.05, 0.04, 0.12), (sx * 0.74, -0.32, 1.0), m["iron"], bevel=0)          # lamp bracket
+        box((0.07, 0.07, 0.09), (sx * 0.74, -0.35, 0.93), mat("lampglass", "glow", "#ffcf80", energy=1.6), bevel=0)
+    # timber lintel with iron bands and a crest
+    box((1.56, 0.5, 0.16), (0, 0, 1.3), m["beam_x"], bevel=0.01)
+    for x in (-0.55, -0.2, 0.2, 0.55):
+        box((0.04, 0.52, 0.17), (x, 0, 1.3), m["iron"], bevel=0)
+    box((1.56, 0.56, 0.06), (0, 0, 1.41), st3, bevel=0.008)
+    box((0.2, 0.03, 0.2), (0, -0.27, 1.3), gold, rot=(0, 45, 0), bevel=0.004)
+    box((1.56, 0.4, 0.03), (0, 0, 0.015), mat("threshold", "stone", "#6e695f", brick=(0.2, 0.2), axes=("x", "y")), bevel=0.005)
 
 
 def gate_door():
-    """One door leaf, hinged at the origin, reaching along +X."""
+    """One door leaf, hinged at the origin, reaching along +X (0.78 m wide)."""
     m = M()
-    leaf = mat("gatedoor", "planks", "#5a3c24", axes=("z", "x+y"), plank_w=0.06, plank_len=4.0)
-    box((0.31, 0.05, 1.0), (0.155, 0, 0.52), leaf, bevel=0.006)
-    for z in (0.22, 0.82):
-        box((0.3, 0.065, 0.05), (0.15, 0, z), m["iron"], bevel=0.004)
-    beam((0.02, -0.03, 0.2), (0.29, -0.03, 0.82), 0.035, m)
-    sphere(0.018, (0.27, -0.04, 0.52), m["iron"], sub=1)
+    leaf = mat("gatedoor", "planks", "#5a3c24", axes=("z", "x+y"), plank_w=0.07, plank_len=4.0)
+    box((0.78, 0.05, 1.18), (0.39, 0, 0.6), leaf, bevel=0.006)
+    for z in (0.24, 0.96):
+        box((0.76, 0.065, 0.05), (0.38, 0, z), m["iron"], bevel=0.004)
+    beam((0.03, -0.03, 0.24), (0.74, -0.03, 0.96), 0.035, m)
+    sphere(0.022, (0.7, -0.04, 0.6), m["iron"], sub=1)
 
 
 KINDS.update({"gate_frame": gate_frame, "gate_door": gate_door})

@@ -65,7 +65,7 @@
 	],
 	"meshes":[
 		{
-			"name":"box.020",
+			"name":"box.026",
 			"primitives":[
 				{
 					"attributes":{
@@ -127,47 +127,47 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":1524,
+			"count":1860,
 			"max":[
-				0.5499999523162842,
-				1.5899999141693115,
-				0.320000022649765
+				1.059999942779541,
+				1.7400000095367432,
+				0.3400000035762787
 			],
 			"min":[
-				-0.5499999523162842,
+				-1.059999942779541,
 				0,
-				-0.3100000023841858
+				-0.33000001311302185
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":1524,
+			"count":1860,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":1524,
+			"count":1860,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":1524,
+			"count":1860,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
 			"componentType":5126,
-			"count":1524,
+			"count":1860,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":5,
 			"componentType":5123,
-			"count":3690,
+			"count":4290,
 			"type":"SCALAR"
 		},
 		{
@@ -175,14 +175,14 @@
 			"componentType":5126,
 			"count":48,
 			"max":[
-				0.3450000584125519,
-				0.925000011920929,
-				0.36500000953674316
+				0.7749999761581421,
+				0.9750000238418579,
+				0.38499999046325684
 			],
 			"min":[
-				-0.3449999988079071,
-				0.8349999785423279,
-				0.29500001668930054
+				-0.7749999761581421,
+				0.8849999904632568,
+				0.3149999976158142
 			],
 			"type":"VEC3"
 		},
@@ -220,74 +220,74 @@
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":18288,
+			"byteLength":22320,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":18288,
-			"byteOffset":18288,
+			"byteLength":22320,
+			"byteOffset":22320,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":12192,
-			"byteOffset":36576,
+			"byteLength":14880,
+			"byteOffset":44640,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":12192,
-			"byteOffset":48768,
+			"byteLength":14880,
+			"byteOffset":59520,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":24384,
-			"byteOffset":60960,
+			"byteLength":29760,
+			"byteOffset":74400,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":7380,
-			"byteOffset":85344,
+			"byteLength":8580,
+			"byteOffset":104160,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":576,
-			"byteOffset":92724,
+			"byteOffset":112740,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":576,
-			"byteOffset":93300,
+			"byteOffset":113316,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":384,
-			"byteOffset":93876,
+			"byteOffset":113892,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":384,
-			"byteOffset":94260,
+			"byteOffset":114276,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":768,
-			"byteOffset":94644,
+			"byteOffset":114660,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":144,
-			"byteOffset":95412,
+			"byteOffset":115428,
 			"target":34963
 		}
 	],
@@ -299,7 +299,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":95556,
+			"byteLength":115572,
 			"uri":"gate_frame.bin"
 		}
 	]

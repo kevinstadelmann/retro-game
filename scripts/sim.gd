@@ -815,11 +815,20 @@ func _join_path(u: Unit, g: Vector2, shared: PackedVector2Array, p: Vector2) -> 
 	# formation (where that's open ground), so the group doesn't funnel into one file
 	var off := (g - p) * 0.8
 	var lane := PackedVector2Array()
+	# a shifted point is only used if the lane stays walkable: never across a wall the shared
+	# route goes around (or through a gate in)
+	var prev := Vector2.INF
 	for k in shared.size() - 1:
 		var q: Vector2 = shared[k] + off
-		var sol = solid_at(q)
-		lane.append(q if (sol is bool and not sol) else shared[k])
+		var ok := clear_walk(shared[k], q, r) and (prev == Vector2.INF or clear_walk(prev, q, r))
+		prev = q if ok else shared[k]
+		lane.append(prev)
+	if lane.size() > 0 and not clear_walk(lane[lane.size() - 1], g, r):
+		lane.append(p)
 	lane.append(g)
+	for k in lane.size() - 1:
+		if not clear_walk(lane[k], lane[k + 1], r):
+			return plan_path(u, g)   # the lane still clips a wall somewhere: plan this one alone
 	for k in range(lane.size() - 2, -1, -1):
 		if u.pos.distance_to(lane[k]) < 12 * T and clear_walk(u.pos, lane[k], r):
 			return lane.slice(k)
@@ -838,7 +847,12 @@ func plan_path_from(from: Vector2, goal: Vector2, r: float) -> PackedVector2Arra
 	var raw := map.find_path(from, goal)
 	if raw.is_empty():
 		return raw
-	raw[raw.size() - 1] = goal
+	# only end on the exact goal if the route really gets there: a goal that can't be reached
+	# (walled in, across water) ends at the closest reachable tile instead of pushing into a wall
+	var gt := Vector2i(int(goal.x / T), int(goal.y / T))
+	var lt := Vector2i(int(raw[raw.size() - 1].x / T), int(raw[raw.size() - 1].y / T))
+	if lt == gt or (absi(lt.x - gt.x) <= 1 and absi(lt.y - gt.y) <= 1 and clear_walk(raw[raw.size() - 1], goal, r)):
+		raw[raw.size() - 1] = goal
 	var out := PackedVector2Array()
 	var cur := from
 	var i := 0
@@ -978,7 +992,9 @@ func clear_line(a: Vector2, b: Vector2, r: float) -> bool:
 ## follow the same routes but bump into the doors and have to break them.
 func _open_gate(b: Building) -> void:
 	if b.d.has("gate"):
-		map.astar.set_point_solid(Vector2i(b.tx, b.ty), false)
+		for y in b.d.h:
+			for x in b.d.w:
+				map.astar.set_point_solid(Vector2i(b.tx + x, b.ty + y), false)
 
 
 func _passable(sol, u: Unit) -> bool:
@@ -1770,6 +1786,9 @@ func _move_step(u: Unit, spd: float, dt: float) -> void:
 		var r := step_toward(u, u.path[0], spd, dt)
 		if r.arrived or (u.path.size() > 1 and u.pos.distance_to(u.path[0]) < 5.0):
 			u.path.remove_at(0)
+			# route ran out short of an unreachable spot: stop here instead of pushing into a wall
+			if u.path.is_empty() and u.has_order and not clear_walk(u.pos, u.order_pos, u.d.r):
+				_next_stop(u)
 	elif u.has_order:
 		if step_toward(u, u.order_pos, spd, dt).arrived or u.pos.distance_to(u.order_pos) < 6:
 			_next_stop(u)
@@ -1984,8 +2003,18 @@ func load_state(d: Dictionary) -> bool:
 	wave_side.assign(d.wave_side)
 	for k in _SIM_VARS:
 		set(k, d.get(k, get(k)))
+	var taken := {}
 	for bd in d.buildings:
-		var b := place_building(bd.type, int(bd.tx), int(bd.ty), true)
+		var sd: Dictionary = Defs.BUILDINGS[bd.type]
+		var one: bool = bd.type == "gate"   # a gate's own first tile only: its second is checked below
+		for y in (1 if one else sd.h):
+			for x in (1 if one else sd.w):
+				taken[Vector2i(int(bd.tx) + x, int(bd.ty) + y)] = true
+	for bd in d.buildings:
+		var type: String = bd.type
+		if type == "gate" and taken.has(Vector2i(int(bd.tx) + 1, int(bd.ty))):
+			type = "gate_small"   # saved while gates were one tile wide
+		var b := place_building(type, int(bd.tx), int(bd.ty), true)
 		by_id.erase(b.id)
 		map.set_occupied(b.tx, b.ty, b.d.w, b.d.h, int(bd.id))
 		_open_gate(b)

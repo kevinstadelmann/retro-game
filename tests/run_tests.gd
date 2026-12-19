@@ -33,6 +33,7 @@ func _init() -> void:
 	test_waypoints()
 	test_group_move()
 	test_gate()
+	test_gate_saves()
 	test_train_queue()
 	test_save_load()
 	test_new_gloam()
@@ -369,6 +370,44 @@ func test_group_move() -> void:
 	check(stuck <= 2, "big groups don't get stuck on the way")
 
 
+func test_gate_saves() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	var c := sim.map.center
+	var row := -1
+	var x0 := -1
+	for y in range(c.y + 5, c.y + 12):
+		for x in range(c.x - 10, c.x + 6):
+			if x0 < 0 and sim.can_place("gate", x, y) and sim.can_place("palisade", x + 2, y) and sim.can_place("gate_v", x + 5, y):
+				x0 = x; row = y
+	check(x0 >= 0, "room for gates")
+	if x0 < 0:
+		return
+	sim.place_building("gate", x0, row, true)
+	sim.place_building("palisade", x0 + 2, row, true)
+	sim.place_building("gate_v", x0 + 5, row, true)
+	var data: Dictionary = JSON.parse_string(JSON.stringify(sim.save_state()))
+	var sim2 := Sim.new()
+	sim2.load_state(data)
+	var g: Sim.Building = sim2.building_at_px(Vector2((x0 + 1.5) * Defs.T, (row + 0.5) * Defs.T))
+	var gv: Sim.Building = sim2.building_at_px(Vector2((x0 + 5.5) * Defs.T, (row + 1.5) * Defs.T))
+	check(g != null and g.type == "gate" and gv != null and gv.type == "gate_v", "two-tile gates load both ways round")
+	# a save from when gates were one tile: a wall right next to the gate
+	var sim3 := Sim.new()
+	sim3.new_game(7)
+	sim3.place_building("gate_small", x0, row, true)
+	sim3.place_building("palisade", x0 + 1, row, true)
+	var old: Dictionary = JSON.parse_string(JSON.stringify(sim3.save_state()))
+	for bd in old.buildings:
+		if bd.type == "gate_small":
+			bd.type = "gate"
+	var sim4 := Sim.new()
+	sim4.load_state(old)
+	var og: Sim.Building = sim4.building_at_px(Vector2((x0 + 0.5) * Defs.T, (row + 0.5) * Defs.T))
+	var ow: Sim.Building = sim4.building_at_px(Vector2((x0 + 1.5) * Defs.T, (row + 0.5) * Defs.T))
+	check(og != null and og.type == "gate_small" and ow != null and ow.type == "palisade", "an old one-tile gate loads without eating the wall beside it")
+
+
 func test_gate() -> void:
 	var sim := Sim.new()
 	sim.new_game(7)
@@ -392,9 +431,11 @@ func test_gate() -> void:
 	if x0 < 0:
 		return
 	for k in 9:
-		sim.place_building("gate" if k == 4 else "palisade", x0 + k, row, true)
-	var gate: Sim.Building = sim.building_at_px(Vector2((x0 + 4.5) * Defs.T, (row + 0.5) * Defs.T))
-	check(gate != null and gate.type == "gate", "a gate sits in the wall")
+		if k != 5:
+			sim.place_building("gate" if k == 4 else "palisade", x0 + k, row, true)
+	var gate: Sim.Building = sim.building_at_px(Vector2((x0 + 5.5) * Defs.T, (row + 0.5) * Defs.T))
+	check(gate != null and gate.type == "gate" and gate.d.w == 2, "a two-tile gate sits in the wall")
+	check(Defs.BUILDINGS.gate_v.w == 1 and Defs.BUILDINGS.gate_v.h == 2 and Defs.BUILDINGS.gate_v.has("gate"), "the turned gate is 1x2")
 	var u: Sim.Unit = sim.spawn_unit("swordsman", Vector2((x0 + 4.5) * Defs.T, (row - 2.5) * Defs.T))
 	var goal := Vector2((x0 + 4.5) * Defs.T, (row + 3.5) * Defs.T)
 	sim.order_move([u], goal)
@@ -410,6 +451,34 @@ func test_gate() -> void:
 		if r.blocker != null:
 			break
 	check(g.pos.y > row * Defs.T, "the Gloam can't walk through a gate")
+	g.alive = false
+	sim.units = sim.units.filter(func(x): return x.alive)
+	# a group from off to the side funnels through the gate instead of pushing into the wall
+	var grp := []
+	for i in 12:
+		grp.append(sim.spawn_unit("swordsman" if i % 2 == 0 else "archer", Vector2((x0 + 1 + (i % 4)) * Defs.T, (row - 3 - int(i / 4)) * Defs.T)))
+	var gg := Vector2((x0 + 7.5) * Defs.T, (row + 4.5) * Defs.T)
+	sim.order_move(grp, gg)
+	for i in 30 * 25:
+		sim.update(1.0 / 30.0)
+	var through := grp.filter(func(x): return x.pos.y > (row + 1) * Defs.T).size()
+	check(through >= 11, "a group walks through the gate (%d/12)" % through)
+	# an unreachable spot: the troop stops at the closest point instead of pushing forever
+	var box_x := x0 + 1
+	var box_y := row + 3
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx != 0 or dy != 0:
+				sim.place_building("palisade", box_x + dx, box_y + dy, true)
+	var lone: Sim.Unit = grp[0]
+	sim.order_move([lone], Vector2((box_x + 0.5) * Defs.T, (box_y + 0.5) * Defs.T))
+	var t_stop := -1.0
+	for i in 30 * 15:
+		sim.update(1.0 / 30.0)
+		if not lone.has_order:
+			t_stop = i / 30.0
+			break
+	check(t_stop >= 0.0 and t_stop < 8.0, "a troop sent into a walled-in spot stops instead of pushing (%.1f s)" % t_stop)
 
 
 func test_noise() -> void:
