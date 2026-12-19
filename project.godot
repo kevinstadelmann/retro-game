@@ -10,6 +10,8 @@ config/name="Emberhold"
 config/description="Retro real-time colony survival: hold the Ember-Hearth against the Gloam."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.8")
+config/icon="res://icon.png"
+config/windows_native_icon="res://icon.ico"
 
 [display]
 
@@ -19,7 +21,25 @@ window/stretch/mode="disabled"
 
 [rendering]
 
-textures/canvas_textures/default_texture_filter=0
-2d/snap/snap_2d_transforms_to_pixel=true
+textures/canvas_textures/default_texture_filter=3
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3
+
+[shader_globals]
+
+fog_vis_map={
+"type": "sampler2D",
+"value": ""
+}
+fog_seen_map={
+"type": "sampler2D",
+"value": ""
+}
+fog_world={
+"type": "vec2",
+"value": Vector2(224, 224)
+}

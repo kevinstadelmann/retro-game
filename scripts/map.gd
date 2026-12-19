@@ -9,23 +9,37 @@ const GRASS := Defs.Terrain.GRASS
 const TREE := Defs.Terrain.TREE
 const ROCK := Defs.Terrain.ROCK
 const WATER := Defs.Terrain.WATER
+const MEADOW := Defs.Terrain.MEADOW
 
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
 
 var terr := PackedByteArray()
 var occ := PackedInt32Array()     # building id per tile, 0 = empty
+var claim := PackedInt32Array()   # gatherer id that harvests this tile, 0 = free
+var trail := PackedByteArray()   # 1 = dirt trail (cosmetic)
+var reach := PackedByteArray()   # 1 = can walk to the hearth from here
 var flow := PackedInt32Array()    # Gloam distance-to-hearth (integer costs, 10 per straight step)
 var rng := RandomNumberGenerator.new()
 var astar := AStarGrid2D.new()
+var blocked_mask := PackedByteArray()  # 1 = terrain blocks walking (terrain never changes in play)
 var center := Vector2i(MW / 2, MH / 2)
 
 
-func generate(seed_value: int) -> void:
+var world := "vale"
+
+
+func generate(seed_value: int, world_id := "vale") -> void:
+	world = world_id
+	var wd: Dictionary = Defs.WORLDS[world_id]
 	rng.seed = seed_value
 	terr.resize(MW * MH)
+	trail.resize(MW * MH)
+	trail.fill(0)
 	occ.resize(MW * MH)
 	occ.fill(0)
+	claim.resize(MW * MH)
+	claim.fill(0)
 	flow.resize(MW * MH)
 	var forest := FastNoiseLite.new()
 	forest.seed = seed_value
@@ -40,27 +54,117 @@ func generate(seed_value: int) -> void:
 		for x in MW:
 			var d := Vector2(x - center.x, y - center.y).length()
 			var t := GRASS
-			if water.get_noise_2d(x, y) > 0.38:
+			if water.get_noise_2d(x, y) > wd.water:
 				t = WATER
-			elif rock.get_noise_2d(x, y) > 0.42:
+			elif rock.get_noise_2d(x, y) > wd.rock:
 				t = ROCK
-			elif forest.get_noise_2d(x, y) + rng.randf() * 0.15 > 0.22:
+			elif forest.get_noise_2d(x, y) + rng.randf() * 0.15 > wd.forest:
 				t = TREE
-			if d < 6:
+			if wd.cave:
+				# the cavern wall: thick rock all round the map edge (the trails tunnel through it)
+				var edge_d := mini(mini(x, y), mini(MW - 1 - x, MH - 1 - y))
+				if edge_d < 6 + int((rock.get_noise_2d(x * 2.0, y * 2.0) + 0.5) * 6.0):
+					t = ROCK
+			# a wide, open clearing for the village, ragged at its edge
+			var edge := 13.0 + forest.get_noise_2d(x * 3.0, y * 3.0) * 4.0
+			if d < edge:
 				t = GRASS
-			elif d < 11 and t == WATER:
+			elif d < 20 and t == WATER:
 				t = GRASS
 			terr[y * MW + x] = t
 	# guarantee wood and stone near the start
 	for k in 4:
 		var a := rng.randf() * TAU
-		var r := 8.0 + rng.randf() * 3.0
+		var r := 12.0 + rng.randf() * 3.0
 		_clump(center.x + int(cos(a) * r), center.y + int(sin(a) * r), TREE, 2)
 	for k in 2:
 		var a := rng.randf() * TAU
-		var r := 9.0 + rng.randf() * 3.0
+		var r := 13.0 + rng.randf() * 3.0
 		_clump(center.x + int(cos(a) * r), center.y + int(sin(a) * r), ROCK, 1)
+	# forests and rocks block movement, so cut a few winding trails from the hearth to the map edges
+	for target in [Vector2i(center.x, 1), Vector2i(center.x, MH - 2), Vector2i(1, center.y), Vector2i(MW - 2, center.y)]:
+		_trail(center, target + Vector2i(rng.randi_range(-40, 40) * int(target.x == center.x), rng.randi_range(-40, 40) * int(target.y == center.y)))
+	_meadows(seed_value, wd)
+	_compute_reach()
 	_setup_astar()
+
+
+func _trail(from: Vector2i, to: Vector2i) -> void:
+	var p := Vector2(from)
+	var guard := 0
+	while p.distance_to(Vector2(to)) > 1.5 and guard < 400:
+		guard += 1
+		var dir := (Vector2(to) - p).normalized().rotated(rng.randf_range(-0.9, 0.9))
+		p += dir
+		p = p.clamp(Vector2(1, 1), Vector2(MW - 2, MH - 2))
+		for oy in range(0, 2):
+			for ox in range(0, 2):
+				var x := int(p.x) + ox
+				var y := int(p.y) + oy
+				if in_map(x, y):
+					terr[y * MW + x] = GRASS
+					if Vector2(x - center.x, y - center.y).length() > 4:
+						trail[y * MW + x] = 1
+
+
+## Fertile grass grows in patches on open ground; bare ground stays in between.
+## A few patches always sit inside the village clearing so the first farms have a home.
+func _meadows(seed_value: int, wd: Dictionary) -> void:
+	var n := FastNoiseLite.new()
+	n.seed = seed_value + 5
+	n.frequency = 0.08
+	for y in MH:
+		for x in MW:
+			var i := y * MW + x
+			if terr[i] == GRASS and trail[i] == 0 and n.get_noise_2d(x, y) > wd.meadow:
+				terr[i] = MEADOW
+	# oases: fertile ground hugs the water
+	var near: int = wd.meadow_by_water
+	if near > 0:
+		var src := terr.duplicate()
+		for y in MH:
+			for x in MW:
+				if src[y * MW + x] != WATER:
+					continue
+				for oy in range(-near, near + 1):
+					for ox in range(-near, near + 1):
+						var px := x + ox
+						var py := y + oy
+						if in_map(px, py) and terr[py * MW + px] == GRASS and trail[py * MW + px] == 0 and ox * ox + oy * oy <= near * near:
+							terr[py * MW + px] = MEADOW
+	for k in 3:
+		var a := rng.randf() * TAU
+		var r := 6.0 + rng.randf() * 4.0
+		var c := center + Vector2i(int(cos(a) * r), int(sin(a) * r))
+		for y in range(-3, 4):
+			for x in range(-3, 4):
+				if x * x + y * y <= 9 + rng.randi() % 3 and in_map(c.x + x, c.y + y) and terr[(c.y + y) * MW + c.x + x] == GRASS:
+					terr[(c.y + y) * MW + c.x + x] = MEADOW
+	# keep the hearth's own patch bare
+	for y in range(-3, 4):
+		for x in range(-3, 4):
+			if terr[(center.y + y) * MW + center.x + x] == MEADOW:
+				terr[(center.y + y) * MW + center.x + x] = GRASS
+
+
+func _compute_reach() -> void:
+	reach.resize(MW * MH)
+	reach.fill(0)
+	var q: Array[int] = [center.y * MW + center.x]
+	reach[q[0]] = 1
+	var head := 0
+	while head < q.size():
+		var i: int = q[head]
+		head += 1
+		var x := i % MW
+		var y := i / MW
+		for k in 4:
+			var dv: Vector2i = DIRS[k]
+			var nx := x + dv.x
+			var ny := y + dv.y
+			if in_map(nx, ny) and not blocked_t(nx, ny) and not reach[ny * MW + nx]:
+				reach[ny * MW + nx] = 1
+				q.append(ny * MW + nx)
 
 
 func _clump(cx: int, cy: int, t: int, r: int) -> void:
@@ -71,6 +175,9 @@ func _clump(cx: int, cy: int, t: int, r: int) -> void:
 
 
 func _setup_astar() -> void:
+	blocked_mask.resize(MW * MH)
+	for i in MW * MH:
+		blocked_mask[i] = 1 if blocked_t(i % MW, i / MW) else 0
 	astar.region = Rect2i(0, 0, MW, MH)
 	astar.cell_size = Vector2(T, T)
 	astar.offset = Vector2(T / 2.0, T / 2.0)
@@ -90,9 +197,14 @@ func t_at(x: int, y: int) -> int:
 	return terr[y * MW + x] if in_map(x, y) else ROCK
 
 
+## Water, rock and forest all block movement (for your troops and for the Gloam).
 func blocked_t(x: int, y: int) -> bool:
 	var t := t_at(x, y)
-	return t == WATER or t == ROCK
+	return t != GRASS and t != MEADOW
+
+
+func open_t(x: int, y: int) -> bool:
+	return in_map(x, y) and not blocked_t(x, y)
 
 
 func occ_at(x: int, y: int) -> int:
@@ -115,75 +227,84 @@ func count_near(tx: int, ty: int, t: int) -> int:
 	return n
 
 
-## Dijkstra from the hearth. Buildings are passable at a high cost: the Gloam chews through them.
-## wall_cost(id) returns the extra cost of stepping onto a building tile.
-func build_flow(hearth_rect: Rect2i, wall_cost: Callable) -> void:
-	flow.fill(1 << 30)
-	var heap: Array[int] = []
+## Indices of fertile tiles a farm at (tx, ty) would work: its 2x2 plot plus one ring, unclaimed only.
+func free_field(tx: int, ty: int, w: int, h: int, t: int) -> Array:
+	var out := []
+	for y in range(ty - 1, ty + h + 1):
+		for x in range(tx - 1, tx + w + 1):
+			if in_map(x, y) and terr[y * MW + x] == t and claim[y * MW + x] == 0:
+				out.append(y * MW + x)
+	return out
+
+
+## Indices of tiles of type t within gather radius that no gatherer has claimed yet.
+func free_near(tx: int, ty: int, t: int) -> Array:
+	var out := []
+	for y in range(-3, 4):
+		for x in range(-3, 4):
+			var px := tx + x
+			var py := ty + y
+			if x * x + y * y <= 10 and in_map(px, py) and t_at(px, py) == t and claim[py * MW + px] == 0:
+				out.append(py * MW + px)
+	return out
+
+
+## Dijkstra from the hearth with a bucket queue (edge costs are small integers).
+## Buildings are passable at a high cost: the Gloam chews through them. extra[i] is that cost.
+## Pure function of its inputs, so it can run on a worker thread while the game plays on.
+func compute_flow(hearth_rect: Rect2i, extra: PackedInt32Array) -> PackedInt32Array:
+	var f := PackedInt32Array()
+	f.resize(MW * MH)
+	f.fill(1 << 30)
+	const B := 512
+	var buckets: Array = []
+	for i in B:
+		var arr: Array[int] = []
+		buckets.append(arr)
+	var pending := 0
 	for y in range(hearth_rect.position.y, hearth_rect.end.y):
 		for x in range(hearth_rect.position.x, hearth_rect.end.x):
-			flow[y * MW + x] = 0
-			_heap_push(heap, y * MW + x)  # dist 0
-	while not heap.is_empty():
-		var top := _heap_pop(heap)
-		var dist := top >> 14
-		var i := top & 16383
-		if dist > flow[i]:
+			f[y * MW + x] = 0
+			buckets[0].append(y * MW + x)
+			pending += 1
+	var bl := blocked_mask
+	var d := 0
+	while pending > 0:
+		var slot := d % B
+		var bk: Array[int] = buckets[slot]
+		if bk.is_empty():
+			d += 1
 			continue
-		var x := i % MW
-		var y := i / MW
-		for k in 8:
-			var dv: Vector2i = DIRS[k]
-			var nx := x + dv.x
-			var ny := y + dv.y
-			if not in_map(nx, ny) or blocked_t(nx, ny):
+		var fresh: Array[int] = []
+		buckets[slot] = fresh
+		pending -= bk.size()
+		for i in bk:
+			if f[i] != d:
 				continue
-			if k >= 4 and (blocked_t(x + dv.x, y) or blocked_t(x, y + dv.y)):
-				continue
-			var ni := ny * MW + nx
-			var nd := dist + (14 if k >= 4 else 10)
-			if occ[ni] != 0:
-				nd += wall_cost.call(occ[ni])
-			if nd < flow[ni]:
-				flow[ni] = nd
-				_heap_push(heap, (nd << 14) | ni)
+			var x := i % MW
+			var y := i / MW
+			for k in 8:
+				var dv: Vector2i = DIRS[k]
+				var nx := x + dv.x
+				var ny := y + dv.y
+				if nx < 0 or ny < 0 or nx >= MW or ny >= MH:
+					continue
+				var ni := ny * MW + nx
+				if bl[ni]:
+					continue
+				if k >= 4 and (bl[y * MW + nx] or bl[ny * MW + x]):
+					continue
+				var nd := d + (14 if k >= 4 else 10) + extra[ni]
+				if nd < f[ni]:
+					f[ni] = nd
+					buckets[nd % B].append(ni)
+					pending += 1
+		d += 1
+	return f
 
 
-func _heap_push(h: Array[int], v: int) -> void:
-	h.append(v)
-	var i := h.size() - 1
-	while i > 0:
-		var p := (i - 1) >> 1
-		if h[p] <= h[i]:
-			break
-		var tmp := h[p]
-		h[p] = h[i]
-		h[i] = tmp
-		i = p
-
-
-func _heap_pop(h: Array[int]) -> int:
-	var top := h[0]
-	var last: int = h.pop_back()
-	if not h.is_empty():
-		h[0] = last
-		var i := 0
-		var n := h.size()
-		while true:
-			var l := 2 * i + 1
-			var r := l + 1
-			var m := i
-			if l < n and h[l] < h[m]:
-				m = l
-			if r < n and h[r] < h[m]:
-				m = r
-			if m == i:
-				break
-			var tmp := h[m]
-			h[m] = h[i]
-			h[i] = tmp
-			i = m
-	return top
+func build_flow(hearth_rect: Rect2i, extra: PackedInt32Array) -> void:
+	flow = compute_flow(hearth_rect, extra)
 
 
 ## Next tile downhill on the flow field, or (-1,-1) if none.

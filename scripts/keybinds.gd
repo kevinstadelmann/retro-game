@@ -1,0 +1,100 @@
+class_name Keybinds
+extends RefCounted
+## Rebindable hotkeys. Every action has one key; the arrow keys always pan too, and
+## Backspace always demolishes, as fixed extras. Saved in user://settings.cfg under [keys].
+## The number keys are reserved for control groups (Ctrl+1 sets, 1 selects, 1 twice jumps).
+
+const ORDER := ["pan_up", "pan_down", "pan_left", "pan_right", "pause", "speed", "all_troops", "hero", "hero_burst", "hero_rally", "idle", "repair", "demolish",
+	"cancel", "music", "grid", "fps"]
+const LABELS := {
+	"pan_up": "Camera up", "pan_down": "Camera down", "pan_left": "Camera left", "pan_right": "Camera right",
+	"pause": "Pause", "speed": "Game speed", "all_troops": "Select all troops", "hero": "Select hero (twice: jump to)",
+	"hero_burst": "Hero: Emberburst", "hero_rally": "Hero: Rallying Cry", "idle": "Select idle troops", "repair": "Repair building", "demolish": "Demolish",
+	"cancel": "Cancel / deselect", "music": "Music on/off", "grid": "Tile grid", "fps": "FPS counter",
+}
+
+static var keys := {}
+const VERSION := 3   # 2: buildings moved off the number keys; 3: G builds gates, the grid moved to F2
+
+
+static func defaults() -> Dictionary:
+	var d := {
+		"pan_up": KEY_W, "pan_down": KEY_S, "pan_left": KEY_A, "pan_right": KEY_D,
+		"pause": KEY_SPACE, "speed": KEY_F, "all_troops": KEY_Q, "hero": KEY_H, "hero_burst": KEY_E, "hero_rally": KEY_C, "idle": KEY_I, "repair": KEY_R, "demolish": KEY_DELETE,
+		"cancel": KEY_ESCAPE, "music": KEY_M, "grid": KEY_F2, "fps": KEY_F3,
+	}
+	for t in Defs.BUILD_ORDER:
+		d["build_" + t] = OS.find_keycode_from_string(Defs.BUILDINGS[t].key)
+	return d
+
+
+## Every action in display order: the general ones, then one per building.
+static func actions() -> Array:
+	var a := ORDER.duplicate()
+	for t in Defs.BUILD_ORDER:
+		a.append("build_" + t)
+	return a
+
+
+static func label(action: String) -> String:
+	if action.begins_with("build_"):
+		return "Build " + Defs.BUILDINGS[action.substr(6)].name
+	return LABELS.get(action, action)
+
+
+static func reset() -> void:
+	keys = defaults()
+
+
+static func key_of(action: String) -> int:
+	if keys.is_empty():
+		reset()
+	return keys.get(action, KEY_NONE)
+
+
+static func action_for(keycode: int) -> String:
+	if keys.is_empty():
+		reset()
+	for a in keys:
+		if keys[a] == keycode:
+			return a
+	return ""
+
+
+static func key_name(keycode: int) -> String:
+	if keycode == KEY_NONE:
+		return "—"
+	return OS.get_keycode_string(keycode)
+
+
+## Binds a key; if another action had it, that action takes this one's old key (a swap).
+static func bind(action: String, keycode: int) -> void:
+	if keys.is_empty():
+		reset()
+	if keycode >= KEY_0 and keycode <= KEY_9:
+		return  # reserved for control groups
+	var other := action_for(keycode)
+	if other != "" and other != action:
+		keys[other] = keys[action]
+	keys[action] = keycode
+
+
+static func load_from(cfg: ConfigFile) -> void:
+	reset()
+	var ver := int(cfg.get_value("keys", "_version", 1))
+	var old := ver < 2
+	for a in keys.keys():
+		if old and (a.begins_with("build_") or a == "repair"):
+			continue  # older saves had buildings on 1-0; those keys now belong to control groups
+		if ver < 3 and a == "grid":
+			continue  # G now builds gates
+		var k := int(cfg.get_value("keys", a, keys[a]))
+		if k >= KEY_0 and k <= KEY_9:
+			continue
+		keys[a] = k
+
+
+static func save_to(cfg: ConfigFile) -> void:
+	cfg.set_value("keys", "_version", VERSION)
+	for a in keys:
+		cfg.set_value("keys", a, keys[a])
