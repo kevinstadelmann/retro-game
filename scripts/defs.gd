@@ -14,6 +14,9 @@ enum Team { PLAYER, GLOAM }
 const ECON_TICK := 3.0     # seconds between income ticks
 const TRAIN_TIME := 14.0   # seconds to train one unit
 
+const NEST_COUNT := 22           # nests scattered through the wilds
+const NEST_BROOD := 36           # most defenders one nest can spit out
+const NEST_LOOT := {"gold": 90, "wood": 60, "stone": 30, "mana": 25}   # base payout, grows with distance
 const START_RES := {"gold": 120, "wood": 60, "stone": 10, "mana": 20}
 const RES_SHORT := {"gold": "g", "wood": "w", "stone": "s", "mana": "m"}
 
@@ -73,6 +76,8 @@ const UNITS := {
 		"desc": "Heals the most wounded ally nearby. Each heal costs 2 mana."},
 	"husk": {"name": "Husk", "team": Team.GLOAM, "hp": 55, "speed": 20, "range": 11, "dmg": 11, "rate": 1.0, "r": 5, "aggro": 5 * T},
 	"skitter": {"name": "Skitter", "team": Team.GLOAM, "hp": 29, "speed": 58, "range": 10, "dmg": 6, "rate": 0.55, "r": 4, "aggro": 7 * T},
+	# a Gloam nest: stationary, spits out defenders while it is under attack, pays out when razed
+	"nest": {"name": "Gloam Nest", "team": Team.GLOAM, "hp": 1500, "speed": 0, "range": 0, "dmg": 0, "rate": 3.0, "r": 18, "aggro": 0, "nest": true},
 	"brute": {"name": "Brute", "team": Team.GLOAM, "hp": 468, "speed": 15, "range": 15, "dmg": 56, "rate": 1.7, "r": 8, "aggro": 5 * T},
 }
 

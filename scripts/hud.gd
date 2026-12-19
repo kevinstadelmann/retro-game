@@ -264,7 +264,7 @@ static func _fmt(t: float) -> String:
 func show_title() -> void:
 	overlay.visible = true
 	overlay_title.text = "Emberhold"
-	overlay_body.text = "The Gloam came up out of the salt marshes and swallowed the river towns. Your caravan carries the last Ember-Hearth. Light it, raise a stockade, and gather an order of swordsmen, paladins, archers, mages and clerics. Every few minutes the Gloam marches on the light. When the Gloamtide rolls in, everything left out there comes at once.\n\nBuild only inside the hearth's warm glow (Lanterns spread it). Cottages house colonists who pay taxes and staff your work-sheds. Farms on fertile grass feed them. Research at a Lorehall to reach the Age of Stone and then the Age of Arcana, where magic awaits. If the Gloam breaks into a Cottage, the people inside rise as more of it."
+	overlay_body.text = "The Gloam came up out of the salt marshes and swallowed the river towns. Your caravan carries the last Ember-Hearth. Light it, raise a stockade, and gather an order of swordsmen, paladins, archers, mages and clerics. Every few minutes the Gloam marches on the light. When the Gloamtide rolls in, everything left out there comes at once.\n\nBuild only inside the hearth's warm glow (Lanterns spread it). Cottages house colonists who pay taxes and staff your work-sheds. Farms on fertile grass feed them. Research at a Lorehall to reach the Age of Stone and then the Age of Arcana, where magic awaits. Gloam Nests glow green in the wilds: raze them for plunder, but they spit out defenders while you attack. If the Gloam breaks into a Cottage, the people inside rise as more of it. Survive to unlock the next world."
 	overlay_go.text = "[ choose a world, then click to light the hearth ]"
 	if world_row:
 		world_row.visible = true
@@ -450,6 +450,12 @@ func _refresh_minimap() -> void:
 			img.set_pixel(x, y, Color("#e8ffd0"))
 		elif sim.visible_at(u.pos):
 			img.set_pixel(x, y, Color("#ff3a3a"))
+	for n in sim.nests:   # nests you have found stay marked, even under the fog
+		if n.alive:
+			var nx := int(n.pos.x / Defs.T)
+			var ny := int(n.pos.y / Defs.T)
+			if sim.fog_seen[ny * Defs.MW + nx] > 0:
+				img.fill_rect(Rect2i(nx - 1, ny - 1, 3, 3), Color(0.6, 1.0, 0.25, 0.99))
 	# fog is applied by the minimap shader from the same fog textures the 3D world uses
 	# blinking horde warning on the coming side
 	if sim.wave_idx < Defs.WAVES.size() and sim.wave_warned[sim.wave_idx] and int(Time.get_ticks_msec() / 300) % 2 == 0:

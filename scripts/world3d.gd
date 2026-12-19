@@ -36,6 +36,7 @@ var blights := {}     # building id -> [OmniLight3D, base energy]
 var walls_dirty := true
 var unodes := {}      # player unit id -> MeshInstance3D
 var facing := {}      # unit id -> [last pos, yaw]
+var nest_nodes := {}  # nest id -> MeshInstance3D
 var gloam_mm := {}    # gloam type -> MultiMeshInstance3D
 var ring_mm: MultiMeshInstance3D
 var arrow_mm: MultiMeshInstance3D
@@ -247,6 +248,9 @@ func build_map() -> void:
 	for id in unodes:
 		unodes[id].queue_free()
 	unodes.clear()
+	for id in nest_nodes:
+		nest_nodes[id].queue_free()
+	nest_nodes.clear()
 	facing.clear()
 	walls_dirty = true
 	fog_version = -1
@@ -331,6 +335,7 @@ func _process(_dt: float) -> void:
 	_update_lighting()
 	_sync_buildings()
 	_sync_units()
+	_sync_nests()
 	_sync_gloam()
 	_sync_rings()
 	_sync_fx()
@@ -513,6 +518,40 @@ func _unit_xform(u: Sim.Unit, dt: float) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, yaw), p)
 
 
+## Nests stay on the map once you have seen them, like buildings, with a green glow.
+func _sync_nests() -> void:
+	var alive := {}
+	for n in sim.nests:
+		if not n.alive:
+			continue
+		var tx := int(n.pos.x / Defs.T)
+		var ty := int(n.pos.y / Defs.T)
+		if sim.fog_seen[ty * MW + tx] == 0:
+			continue
+		alive[n.id] = true
+		if not nest_nodes.has(n.id):
+			var bk: Dictionary = models.get_baked("nest")
+			var mi := MeshInstance3D.new()
+			mi.mesh = bk.mesh
+			mi.position = w(n.pos)
+			mi.rotation.y = float(n.id % 7)
+			unit_root.add_child(mi)
+			var l := OmniLight3D.new()
+			l.light_color = Color("#9aff5a")
+			l.light_energy = 1.6
+			l.omni_range = 3.0
+			l.shadow_enabled = false
+			l.position = Vector3(0, 0.9, 0)
+			mi.add_child(l)
+			nest_nodes[n.id] = mi
+		var hurt: float = 1.0 - n.hp / n.max_hp
+		nest_nodes[n.id].scale = Vector3.ONE * (1.0 + 0.04 * sin(Time.get_ticks_msec() / 260.0 + n.id)) * (1.0 - hurt * 0.25)
+	for id in nest_nodes.keys():
+		if not alive.has(id):
+			nest_nodes[id].queue_free()
+			nest_nodes.erase(id)
+
+
 func _sync_units() -> void:
 	var dt := get_process_delta_time()
 	var alive := {}
@@ -540,7 +579,7 @@ func _sync_gloam() -> void:
 	var lists := {"husk": [], "skitter": [], "brute": []}
 	var view: Rect2 = main.view_rect_px().grow(48)
 	for u in sim.units_in_rect(view):
-		if u.team != TEAM_GLOAM or not u.alive or not sim.visible_at(u.pos):
+		if u.team != TEAM_GLOAM or not u.alive or u.state == Sim.STATE_NEST or not sim.visible_at(u.pos):
 			continue
 		lists[u.type].append(_unit_xform(u, dt))
 	for t in lists:

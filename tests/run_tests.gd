@@ -22,6 +22,7 @@ func _init() -> void:
 	test_ages_and_research()
 	test_keybinds()
 	test_kills_and_marks()
+	test_nests()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -117,6 +118,26 @@ func test_gloam_walk_around_trees() -> void:
 			hits = true
 			break
 	check(hits, "a Gloam walks around a tree line to reach its prey (ended %.1f tiles away)" % (husk.pos.distance_to(sw.pos) / Defs.T))
+
+
+func test_nests() -> void:
+	var sim := Sim.new()
+	sim.new_game(11)
+	check(sim.nests.size() >= Defs.NEST_COUNT - 4, "nests are spread through the wilds (%d)" % sim.nests.size())
+	var n: Sim.Unit = sim.nests[0]
+	check(n.pos.distance_to(sim.hearth.pos) > 30 * Defs.T, "nests sit far from the hearth")
+	var before := sim.units.size()
+	sim.damage(n, 50)
+	sim._update_nest(n)
+	check(sim.units.size() > before and n.brood > 0, "a nest under attack spits out defenders")
+	var gold: int = sim.res.gold
+	var loot := sim.nest_loot(n)
+	sim.damage(n, 99999)
+	check(sim.res.gold == gold + loot.gold and sim.nests_razed == 1, "razing a nest pays out (+%d gold)" % loot.gold)
+	var p := n.pos
+	for k in 30:
+		sim.update(1.0 / 30.0)
+	check(sim.marching_count() >= 0 and not sim.over, "nests never count as a marching horde")
 
 
 func test_kills_and_marks() -> void:

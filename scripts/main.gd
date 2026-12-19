@@ -139,6 +139,25 @@ func _screenshots(dir: String) -> void:
 		await get_tree().process_frame
 	await _shot(dir + "/5_key_bindings.png")
 	hud.capturing = ""
+	hud.settings_panel.visible = false
+	# a nest under attack
+	var nest: Sim.Unit = sim.nests[0]
+	for n in sim.nests:
+		if n.pos.distance_to(sim.hearth.pos) < nest.pos.distance_to(sim.hearth.pos):
+			nest = n
+	var squad := []
+	for k in 8:
+		squad.append(sim.spawn_unit(["swordsman", "paladin", "archer", "mage"][k % 4], nest.pos + Vector2(-60 + k * 14, 70)))
+	sim.order_attack(squad, nest)
+	for i in 120:
+		sim.update(1.0 / 30.0)
+		sim.update_fog()
+		await get_tree().process_frame
+	focus = Vector3(nest.pos.x / T, 0, nest.pos.y / T + 2)
+	cam_dist = 18.0
+	for i in 5:
+		await get_tree().process_frame
+	await _shot(dir + "/6_nest.png")
 	get_tree().quit()
 
 

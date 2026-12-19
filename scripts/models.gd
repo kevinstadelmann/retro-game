@@ -529,6 +529,36 @@ func gloam(sc: float, lean: float, brute := false) -> void:
 	root.add_child(l)
 
 
+## A Gloam nest: a heaped mound of dark sludge, ringed with bone spikes, a green glowing maw.
+func nest() -> void:
+	var n := node_at(Vector3.ZERO)
+	var sludge := mat("nest", Color("#2c2f26"), 0.95)
+	var sludge2 := mat("nest2", Color("#3d4234"), 0.9)
+	var bone := mat("bone", Color("#cfc6a8"))
+	var glow := mat("nestglow", Color("#8aff3a"), 0.4, Color("#7aff2a"), 5.0)
+	sphere(n, 1.6, Vector3(0, 0.1, 0), sludge, Vector3(1.25, 0.45, 1.1))
+	for i in 7:
+		var a := TAU * i / 7.0 + rng.randf() * 0.4
+		var r := 1.3 + rng.randf() * 0.5
+		sphere(n, 0.55 + rng.randf() * 0.3, Vector3(cos(a) * r, 0.05, sin(a) * r), sludge2 if i % 2 else sludge, Vector3(1, 0.6, 1))
+	sphere(n, 0.55, Vector3(0, 0.72, 0), glow, Vector3(1, 0.35, 1))
+	for i in 11:
+		var a := TAU * i / 11.0 + rng.randf() * 0.3
+		var r := 1.5 + rng.randf() * 0.5
+		var h := 0.9 + rng.randf() * 0.9
+		var mi := cyl(n, 0.0, 0.11, h, Vector3(cos(a) * r, h * 0.45, sin(a) * r), bone, 5)
+		mi.rotation = Vector3(sin(a) * 0.45, 0, -cos(a) * 0.45)
+	for i in 5:   # glowing blisters
+		var a := rng.randf() * TAU
+		sphere(n, 0.12 + rng.randf() * 0.1, Vector3(cos(a) * 1.0, 0.55, sin(a) * 0.9), glow)
+	var l := OmniLight3D.new()
+	l.light_color = Color("#9aff5a")
+	l.light_energy = 1.4
+	l.omni_range = 4.0
+	l.position = Vector3(0, 1.3, 0)
+	n.add_child(l)
+
+
 func scarecrow(pos: Vector3) -> void:
 	var n := node_at(pos, -20)
 	var t := mat("timber", Color("#4a3322"))
@@ -844,7 +874,7 @@ const SCALE := {
 	"hearth": 0.5, "cottage": 0.62, "farm": 0.42, "woodcut": 0.36, "quarry": 0.38, "manawell": 0.45,
 	"lantern": 0.6, "tower": 0.4, "barracks": 0.5, "sanctum": 0.36, "lorehall": 0.48,
 	"swordsman": 0.6, "paladin": 0.6, "archer": 0.6, "mage": 0.6, "cleric": 0.6,
-	"husk": 0.55, "skitter": 0.55, "brute": 0.55,
+	"husk": 0.55, "skitter": 0.55, "brute": 0.55, "nest": 0.62,
 }
 
 
@@ -856,6 +886,7 @@ func _build(kind: String) -> void:
 		"husk": gloam(1.0, 0.28)
 		"skitter": gloam(0.62, 0.9)
 		"brute": gloam(2.1, 0.15, true)
+		"nest": nest()
 		"hearth": hearth(Vector3.ZERO)
 		"cottage": cottage(Vector3.ZERO, 0)
 		"farm":

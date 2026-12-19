@@ -15,6 +15,7 @@ const GLOAM := Defs.Team.GLOAM
 const STATE_IDLE := 0
 const STATE_HUNT := 1
 const STATE_MARCH := 2
+const STATE_NEST := 3   # nests never move and never march
 
 const RED := Color("#ff6a5a")
 const AMBER := Color("#ff9a3c")
@@ -51,6 +52,8 @@ class Unit:
 	var path_t := 0.0
 	var los_t := 0.0
 	var los := true
+	var brood := 0        # nests: defenders spawned so far
+	var last_hp := 0.0    # nests: hp at the last check, to notice attacks
 
 
 class Building:
@@ -98,6 +101,8 @@ var _flow_result := PackedInt32Array()
 var econ_timer := 0.0
 var path_budget := 0  # A* searches allowed this tick (keeps big fights smooth)
 var deaths := 0
+var nests: Array[Unit] = []
+var nests_razed := 0
 var kills := 0          # Gloam slain this game
 var cottages_lost := 0
 var _streak := 0        # kills in the current burst of fighting
@@ -128,6 +133,7 @@ func new_game(seed_value: int, world_id := "vale") -> void:
 	res = Defs.START_RES.duplicate()
 	units.clear(); buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
 	age = 1; techs.clear()
+	nests.clear(); nests_razed = 0
 	kills = 0; cottages_lost = 0; _streak = 0; _streak_t = 0.0
 	next_id = 1; game_time = 0.0; wave_idx = 0; alarm = 0.0; over = false; won = false
 	flow_dirty = true; flow_sync = true; econ_timer = 0.0
@@ -164,8 +170,95 @@ func new_game(seed_value: int, world_id := "vale") -> void:
 			b.state = STATE_IDLE
 			b.home = b.pos
 		packs += 1
+	_place_nests()
 	fog_vis.clear()
 	update_fog()
+
+
+## Nests sit deep in the wilds, well apart, each with a guard pack around it.
+func _place_nests() -> void:
+	var c := map.center
+	var tries := 0
+	while nests.size() < Defs.NEST_COUNT and tries < 20000:
+		tries += 1
+		var x := rng.randi_range(6, MW - 7)
+		var y := rng.randi_range(6, MH - 7)
+		var dist := Vector2(x - c.x, y - c.y).length()
+		if dist < 38 or not map.reach[y * MW + x]:
+			continue
+		var open := true
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				if map.blocked_t(x + dx, y + dy):
+					open = false
+		if not open:
+			continue
+		var p := Vector2(x * T + 8, y * T + 8)
+		var near := false
+		for n in nests:
+			if n.pos.distance_to(p) < 24 * T:
+				near = true
+		if near:
+			continue
+		var n := spawn_unit("nest", p)
+		n.state = STATE_NEST
+		n.home = p
+		n.cd = 0.0
+		n.last_hp = n.hp
+		nests.append(n)
+		for k in 4 + int(dist / 20.0):
+			var e := spawn_unit("skitter" if k % 3 == 0 else "husk", p + Vector2(rng.randi_range(-40, 40), rng.randi_range(-40, 40)))
+			e.state = STATE_IDLE
+			e.home = e.pos
+
+
+## A nest under attack spits out defenders every few seconds until its brood is spent.
+func _update_nest(n: Unit) -> void:
+	if n.hp >= n.last_hp:
+		return
+	n.last_hp = n.hp
+	if n.cd > 0 or n.brood >= Defs.NEST_BROOD:
+		return
+	n.cd = n.d.rate
+	var dist := n.pos.distance_to(hearth.pos) / T
+	var count := 3 + int(dist / 40.0)
+	for k in count:
+		var t := "husk"
+		if n.brood % 9 == 8 and dist > 60:
+			t = "brute"
+		elif k % 3 == 2:
+			t = "skitter"
+		var e := spawn_unit(t, n.pos + Vector2(rng.randi_range(-18, 18), rng.randi_range(-18, 18)))
+		e.state = STATE_HUNT
+		e.hunt = n.pos
+		e.home = n.pos
+		n.brood += 1
+	wake_gloam(n.pos, 10.0 * T, 1)
+	burst(n.pos, Color("#9aff5a"), 12)
+	if n.brood <= count:
+		message.emit("The nest shrieks and spits out defenders!", RED)
+		_sfx("bite")
+
+
+func nest_loot(n: Unit) -> Dictionary:
+	var f := 1.0 + n.pos.distance_to(hearth.pos) / T / 60.0
+	var out := {}
+	for k in Defs.NEST_LOOT:
+		out[k] = int(Defs.NEST_LOOT[k] * f)
+	return out
+
+
+func _raze_nest(n: Unit) -> void:
+	nests_razed += 1
+	var loot := nest_loot(n)
+	var parts := []
+	for k in loot:
+		res[k] += loot[k]
+		parts.append("+%d %s" % [loot[k], k])
+	message.emit("Gloam Nest razed! " + "  ".join(parts), GOLD_C)
+	burst(n.pos, Color("#ffd36a"), 30)
+	burst(n.pos, Color("#9aff5a"), 20)
+	sound.emit("horn")
 
 
 # ---------------------------------------------------------------- entities
@@ -480,9 +573,11 @@ func order_attack(troops: Array, enemy: Unit) -> void:
 func enemy_at(p: Vector2) -> Unit:
 	var best: Unit = null
 	var bd := 9.0
-	for e in units_near(p, 16):
+	for e in units_near(p, 24):
 		if e.team == GLOAM and e.alive and visible_at(e.pos):
 			var dd: float = p.distance_to(e.pos + Vector2(0, -5))
+			if e.state == STATE_NEST:
+				dd = maxf(0.0, p.distance_to(e.pos) - 12.0)   # nests are big targets
 			if dd < bd:
 				bd = dd; best = e
 	return best
@@ -719,7 +814,10 @@ func damage(t, amt: float) -> void:
 		deaths += 1
 		burst(t.pos, Color("#a8bd7a") if t.team == GLOAM else Color("#c4472e"), 8)
 		if t.team == GLOAM and not over:
-			_on_kill()
+			if t.d.get("nest", false):
+				_raze_nest(t)
+			else:
+				_on_kill()
 		if t.team == PLAYER:
 			sound.emit("die")
 			if rng.randf() < 0.5:
@@ -831,7 +929,7 @@ func update(dt: float) -> void:
 	if wave_idx >= Defs.WAVES.size() and not over:
 		var marching := false
 		for u in units:
-			if u.team == GLOAM and u.state != STATE_IDLE:
+			if u.team == GLOAM and u.state != STATE_IDLE and u.state != STATE_NEST:
 				marching = true
 				break
 		if not marching:
@@ -1033,6 +1131,9 @@ func _move_along(u: Unit, dt: float) -> void:
 
 func _update_gloam(u: Unit, dt: float) -> void:
 	var d := u.d
+	if u.state == STATE_NEST:
+		_update_nest(u)
+		return
 	u.scan -= dt
 	if u.scan <= 0:
 		u.scan = 0.3 + rng.randf() * 0.2
@@ -1119,9 +1220,13 @@ func _separate() -> void:
 				var mn: float = a.d.r + b.d.r - 2
 				if dd < mn:
 					var push := dv / dd * (mn - dd) / 2.0
-					if solid_at(a.pos - push) is bool and not solid_at(a.pos - push):
+					if a.state == STATE_NEST and a.team == GLOAM:
+						push *= 2.0
+					elif b.state == STATE_NEST and b.team == GLOAM:
+						push *= -2.0
+					if a.state != STATE_NEST and solid_at(a.pos - push) is bool and not solid_at(a.pos - push):
 						a.pos -= push
-					if solid_at(b.pos + push) is bool and not solid_at(b.pos + push):
+					if b.state != STATE_NEST and solid_at(b.pos + push) is bool and not solid_at(b.pos + push):
 						b.pos += push
 
 
@@ -1201,6 +1306,6 @@ func _reveal(p: Vector2, r: float) -> void:
 func marching_count() -> int:
 	var n := 0
 	for u in units:
-		if u.team == GLOAM and u.state != STATE_IDLE:
+		if u.team == GLOAM and u.state != STATE_IDLE and u.state != STATE_NEST:
 			n += 1
 	return n
