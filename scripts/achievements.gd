@@ -4,30 +4,33 @@ extends RefCounted
 ## saved records, and returns the ids that are earned. Unlocks are saved in settings.cfg.
 
 const CAT_ORDER := ["Campaign", "Battle", "Colony", "Challenge"]
+const CAT_COLOR := {"Campaign": Color("#e0a040"), "Battle": Color("#d0503a"), "Colony": Color("#7ab04a"), "Challenge": Color("#9a6ad8")}
+const CAT_DESC := {"Campaign": "Conquer the four worlds.", "Battle": "Slay the Gloam and raze their nests.",
+	"Colony": "Grow and advance your colony.", "Challenge": "Win the hard way."}
 
 const LIST := [
 	# campaign
 	{"id": "first_light", "cat": "Campaign", "name": "First Light", "desc": "Light the Ember-Hearth for the first time.", "pts": 5},
-	{"id": "dawn", "cat": "Campaign", "name": "Dawn Breaks", "desc": "Survive the Gloamtide on any world.", "pts": 20},
+	{"id": "dawn", "stat": "worlds", "goal": 1, "cat": "Campaign", "name": "Dawn Breaks", "desc": "Survive the Gloamtide on any world.", "pts": 20},
 	{"id": "win_desert", "cat": "Campaign", "name": "Sun-Scarred", "desc": "Survive the Gloamtide in the Sunscar Desert.", "pts": 20},
 	{"id": "win_mountain", "cat": "Campaign", "name": "Deep Warden", "desc": "Survive the Gloamtide in Deepforge Hollow.", "pts": 25},
 	{"id": "win_lakes", "cat": "Campaign", "name": "Mirror Keeper", "desc": "Survive the Gloamtide on Mirrormere Lakes.", "pts": 30},
-	{"id": "all_worlds", "cat": "Campaign", "name": "Keeper of the Last Ember", "desc": "Survive the Gloamtide on all four worlds.", "pts": 50},
+	{"id": "all_worlds", "stat": "worlds", "goal": 4, "cat": "Campaign", "name": "Keeper of the Last Ember", "desc": "Survive the Gloamtide on all four worlds.", "pts": 50},
 	{"id": "all_marks", "cat": "Campaign", "name": "Honoured", "desc": "Earn all three marks of honour on one world.", "pts": 30},
 	# battle
-	{"id": "kills_100", "cat": "Battle", "name": "Gloambane", "desc": "Slay 100 Gloam in one game.", "pts": 10},
-	{"id": "kills_1000", "cat": "Battle", "name": "Thousand Cuts", "desc": "Slay 1,000 Gloam in one game.", "pts": 25},
-	{"id": "kills_3000", "cat": "Battle", "name": "The Tide Turned", "desc": "Slay 3,000 Gloam in one game.", "pts": 40},
-	{"id": "streak_40", "cat": "Battle", "name": "Rampage", "desc": "Slay 40 Gloam in one fight.", "pts": 15},
-	{"id": "streak_200", "cat": "Battle", "name": "Legend of the Hearth", "desc": "Slay 200 Gloam in one fight.", "pts": 30},
+	{"id": "kills_100", "stat": "kills", "goal": 100, "cat": "Battle", "name": "Gloambane", "desc": "Slay 100 Gloam in one game.", "pts": 10},
+	{"id": "kills_1000", "stat": "kills", "goal": 1000, "cat": "Battle", "name": "Thousand Cuts", "desc": "Slay 1,000 Gloam in one game.", "pts": 25},
+	{"id": "kills_3000", "stat": "kills", "goal": 3000, "cat": "Battle", "name": "The Tide Turned", "desc": "Slay 3,000 Gloam in one game.", "pts": 40},
+	{"id": "streak_40", "stat": "streak", "goal": 40, "cat": "Battle", "name": "Rampage", "desc": "Slay 40 Gloam in one fight.", "pts": 15},
+	{"id": "streak_200", "stat": "streak", "goal": 200, "cat": "Battle", "name": "Legend of the Hearth", "desc": "Slay 200 Gloam in one fight.", "pts": 30},
 	{"id": "nest_1", "cat": "Battle", "name": "Nest Breaker", "desc": "Raze a Gloam Nest.", "pts": 10},
-	{"id": "nest_5", "cat": "Battle", "name": "Purifier", "desc": "Raze 5 Gloam Nests in one game.", "pts": 20},
+	{"id": "nest_5", "stat": "nests", "goal": 5, "cat": "Battle", "name": "Purifier", "desc": "Raze 5 Gloam Nests in one game.", "pts": 20},
 	{"id": "nest_all", "cat": "Battle", "name": "Scorched Wilds", "desc": "Raze every Gloam Nest on a map.", "pts": 50},
 	{"id": "champion", "cat": "Battle", "name": "Champion", "desc": "Raise a troop to Champion rank.", "pts": 25},
 	# colony
-	{"id": "pop_40", "cat": "Colony", "name": "Village", "desc": "Reach 40 colonists.", "pts": 10},
-	{"id": "pop_80", "cat": "Colony", "name": "Town", "desc": "Reach 80 colonists.", "pts": 20},
-	{"id": "pop_150", "cat": "Colony", "name": "City of Light", "desc": "Reach 150 colonists.", "pts": 35},
+	{"id": "pop_40", "stat": "pop", "goal": 40, "cat": "Colony", "name": "Village", "desc": "Reach 40 colonists.", "pts": 10},
+	{"id": "pop_80", "stat": "pop", "goal": 80, "cat": "Colony", "name": "Town", "desc": "Reach 80 colonists.", "pts": 20},
+	{"id": "pop_150", "stat": "pop", "goal": 150, "cat": "Colony", "name": "City of Light", "desc": "Reach 150 colonists.", "pts": 35},
 	{"id": "age3", "cat": "Colony", "name": "Arcanist", "desc": "Reach the Age of Arcana.", "pts": 15},
 	{"id": "all_tech", "cat": "Colony", "name": "Loremaster", "desc": "Research every technology in one game.", "pts": 25},
 	{"id": "goals", "cat": "Colony", "name": "By the Book", "desc": "Complete every goal in one game.", "pts": 20},
@@ -39,7 +42,7 @@ const LIST := [
 	{"id": "timber", "cat": "Challenge", "name": "Age of Timber", "desc": "Win without leaving the Age of Timber.", "pts": 50},
 	{"id": "no_losses", "cat": "Challenge", "name": "Not One Lost", "desc": "Win without losing a single troop.", "pts": 60},
 	{"id": "brutal", "cat": "Challenge", "name": "Brutal", "desc": "Win on Brutal difficulty.", "pts": 40},
-	{"id": "brutal_all", "cat": "Challenge", "name": "Unbreakable", "desc": "Win on Brutal on all four worlds.", "pts": 100},
+	{"id": "brutal_all", "stat": "brutal_worlds", "goal": 4, "cat": "Challenge", "name": "Unbreakable", "desc": "Win on Brutal on all four worlds.", "pts": 100},
 ]
 
 

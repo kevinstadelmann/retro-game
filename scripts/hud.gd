@@ -44,9 +44,8 @@ var menu_box: VBoxContainer       # main menu / pause menu buttons
 var play_row: HBoxContainer       # Back + Light the Hearth under the world picker
 var end_row: HBoxContainer        # Play again / Main menu after a game
 var end_play: Button
-var ach_panel: PanelContainer
-var ach_list: VBoxContainer
-var ach_head: Label
+var ach_panel: AchView
+var best_stats := {}
 var page := "menu"
 var unlocked_ach := {}
 var world_row: HBoxContainer
@@ -706,77 +705,16 @@ func _input(e: InputEvent) -> void:
 	_refresh_keys()
 
 
-## The achievements screen: every achievement by category, earned ones lit, with the point total.
+## The achievements screen lives in AchView (scripts/ach_view.gd).
 func _build_achievements(parent: Control) -> void:
-	ach_panel = _panel(parent, "ach")
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	ach_panel.add_child(v)
-	var title := Label.new()
-	title.text = "Achievements"
-	title.add_theme_font_override("font", title_font)
-	title.add_theme_font_size_override("font_size", 26)
-	title.add_theme_color_override("font_color", GOLD)
-	v.add_child(title)
-	ach_head = Label.new()
-	ach_head.add_theme_color_override("font_color", Color("#e6d6b4"))
-	v.add_child(ach_head)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(640, 440)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.add_child(scroll)
-	ach_list = VBoxContainer.new()
-	ach_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(ach_list)
-	var close := Button.new()
-	close.text = "Back"
-	close.focus_mode = Control.FOCUS_NONE
-	close.custom_minimum_size = Vector2(160, 36)
-	close.pressed.connect(func(): ach_panel.visible = false)
-	v.add_child(close)
-	ach_panel.visible = false
+	ach_panel = AchView.new()
+	parent.add_child(ach_panel)
+	ach_panel.setup(title_font, body_font)
 
 
 func show_achievements() -> void:
-	for c in ach_list.get_children():
-		c.queue_free()
-	var got := 0
-	for a in Achievements.LIST:
-		if unlocked_ach.has(a.id):
-			got += 1
-	ach_head.text = "%d of %d unlocked · %d / %d points" % [got, Achievements.LIST.size(), Achievements.points(unlocked_ach), Achievements.total_points()]
-	for cat in Achievements.CAT_ORDER:
-		var h := Label.new()
-		h.text = cat
-		h.add_theme_font_override("font", title_font)
-		h.add_theme_font_size_override("font_size", 17)
-		h.add_theme_color_override("font_color", GOLD)
-		ach_list.add_child(h)
-		for a in Achievements.LIST:
-			if a.cat != cat:
-				continue
-			var on := unlocked_ach.has(a.id)
-			var row := PanelContainer.new()
-			row.add_theme_stylebox_override("panel", _box(Color(0.16, 0.12, 0.06, 0.95) if on else Color(0.06, 0.055, 0.05, 0.9),
-				Color("#c9a868") if on else Color("#3a3226")))
-			var hb := HBoxContainer.new()
-			row.add_child(hb)
-			var tl := RichTextLabel.new()
-			tl.bbcode_enabled = true
-			tl.fit_content = true
-			tl.scroll_active = false
-			tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			tl.text = ("[color=#ffd36a][b]%s[/b][/color]\n[color=#e6d6b4]%s[/color]" if on else "[color=#8a7e6a][b]%s[/b][/color]\n[color=#6e6658]%s[/color]") % [a.name, a.desc]
-			hb.add_child(tl)
-			var pl := Label.new()
-			pl.text = ("%d pts" % a.pts) if on else ("%d pts · locked" % a.pts)
-			pl.add_theme_color_override("font_color", Color("#ffd36a") if on else Color("#6e6658"))
-			hb.add_child(pl)
-			ach_list.add_child(row)
-	ach_panel.visible = true
-	ach_panel.move_to_front()
-	call_deferred("_layout")
+	settings_panel.visible = false
+	ach_panel.open(unlocked_ach, best_stats)
 
 
 ## A short gold banner when an achievement unlocks mid-game.

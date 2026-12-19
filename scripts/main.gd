@@ -18,7 +18,7 @@ var night := 0.0            # 0 = golden day, 1 = horde night
 var show_fps := false
 var world_id := "vale"
 var _ach_t := 2.0
-var settings := {"always_grid": false, "worlds_unlocked": 1, "records": {}, "difficulty": "normal", "achievements": {}}   # worlds open in WORLD_ORDER; winning one opens the next
+var settings := {"always_grid": false, "worlds_unlocked": 1, "records": {}, "difficulty": "normal", "achievements": {}, "best": {}}   # worlds open in WORLD_ORDER; winning one opens the next
 const SETTINGS_PATH := "user://settings.cfg"
 
 var started := false
@@ -86,6 +86,7 @@ func _ready() -> void:
 	hud.quit_pressed.connect(func():
 		finish_and_quit())
 	hud.unlocked_ach = settings.achievements
+	hud.best_stats = settings.best
 	hud.show_title()
 
 	sim.message.connect(func(t, c): hud.say(t, c))
@@ -107,13 +108,16 @@ func _screenshots(dir: String) -> void:
 		await get_tree().process_frame
 	await _shot(dir + "/0b_play.png")
 	var real: Dictionary = hud.unlocked_ach
-	hud.unlocked_ach = {"first_light": true, "dawn": true, "kills_100": true, "nest_1": true, "steel_only": true, "pop_40": true}
+	var real_best: Dictionary = hud.best_stats
+	hud.unlocked_ach = {"first_light": true, "dawn": true, "kills_100": true, "nest_1": true, "steel_only": true, "pop_40": true, "streak_40": true}
+	hud.best_stats = {"kills": 340, "streak": 52, "nests": 2, "pop": 57, "worlds": 1}
 	hud.show_achievements()
 	for i in 3:
 		await get_tree().process_frame
 	await _shot(dir + "/0c_achievements.png")
 	hud.ach_panel.visible = false
 	hud.unlocked_ach = real
+	hud.best_stats = real_best
 	_on_start()
 	var c := sim.map.center
 	sim.res.gold = 4000; sim.res.wood = 4000; sim.res.stone = 1000; sim.res.mana = 600
@@ -344,6 +348,21 @@ func _resume() -> void:
 
 ## Checks achievements now and then during play, and at the end of a game.
 func _check_achievements(at_end := false) -> Array:
+	var b: Dictionary = settings.best   # personal bests, for the progress bars on the achievements page
+	b.kills = maxi(int(b.get("kills", 0)), sim.kills)
+	b.streak = maxi(int(b.get("streak", 0)), sim.best_streak)
+	b.nests = maxi(int(b.get("nests", 0)), sim.nests_razed)
+	b.pop = maxi(int(b.get("pop", 0)), sim.max_pop)
+	var w := 0
+	var bw := 0
+	for id in Defs.WORLD_ORDER:
+		var r: Dictionary = settings.records.get(id, {})
+		if r.get("marks", [false])[0]:
+			w += 1
+		if r.get("brutal", false):
+			bw += 1
+	b.worlds = w
+	b.brutal_worlds = bw
 	var fresh := []
 	for id in Achievements.check(sim, world_id, settings.records):
 		if not settings.achievements.has(id):
