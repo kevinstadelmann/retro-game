@@ -88,7 +88,7 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":1530,
+			"count":1618,
 			"max":[
 				0.24365070462226868,
 				0.9591000080108643,
@@ -104,57 +104,57 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":1530,
+			"count":1618,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":1530,
+			"count":1618,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":1530,
+			"count":1618,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
 			"componentType":5123,
-			"count":3408,
+			"count":3534,
 			"type":"SCALAR"
 		}
 	],
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":18360,
+			"byteLength":19416,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":18360,
-			"byteOffset":18360,
+			"byteLength":19416,
+			"byteOffset":19416,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":12240,
-			"byteOffset":36720,
+			"byteLength":12944,
+			"byteOffset":38832,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":12240,
-			"byteOffset":48960,
+			"byteLength":12944,
+			"byteOffset":51776,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":6816,
-			"byteOffset":61200,
+			"byteLength":7068,
+			"byteOffset":64720,
 			"target":34963
 		}
 	],
@@ -166,7 +166,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":68016,
+			"byteLength":71788,
 			"uri":"archer.bin"
 		}
 	]

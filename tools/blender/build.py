@@ -956,12 +956,13 @@ def troop(kind):
         _sph(b, 0.225, (0, 1.36, 0), armor, scale=(1, 0.95, 1))
         _box(b, (0.3, 0.04, 0.05), (0, 1.33, 0.2), dsteel, bevel=0.008)
         _box(b, (0.05, 0.22, 0.32), (0, 1.6, -0.02), mat("plume", "cloth", "#a8302a"), bevel=0.02)
-        _box(b, (0.07, 0.85, 0.55), (-0.44, 0.72, 0.14), team, bevel=0.02)
-        _cyl(b, 0.12, 0.12, 0.04, (-0.49, 0.78, 0.14), gold, rot=(0, 0, 90), seg=12)
+        # tower shield on the left arm, war hammer in the right hand: both move with their arm
+        _rg(_box(b, (0.07, 0.85, 0.55), (-0.44, 0.72, 0.14), team, bevel=0.02), b, 3, 1.0)
+        _rg(_cyl(b, 0.12, 0.12, 0.04, (-0.49, 0.78, 0.14), gold, rot=(0, 0, 90), seg=12), b, 3, 1.0)
         for z in (0.42, -0.14):
-            _box(b, (0.08, 0.87, 0.04), (-0.44, 0.72, z), gold, bevel=0.008)
-        _cyl(b, 0.03, 0.03, 0.95, (0.38, 0.85, 0.2), leather, seg=6)
-        _box(b, (0.28, 0.16, 0.16), (0.38, 1.3, 0.2), gold, bevel=0.02)
+            _rg(_box(b, (0.08, 0.87, 0.04), (-0.44, 0.72, z), gold, bevel=0.008), b, 3, 1.0)
+        _rg(_cyl(b, 0.03, 0.03, 0.95, (0.38, 0.85, 0.2), leather, seg=6), b, 4, 1.0)
+        _rg(_box(b, (0.28, 0.16, 0.16), (0.38, 1.3, 0.2), gold, bevel=0.02), b, 4, 1.0)
     elif kind == "warden":
         _sph(b, 0.215, (0, 1.4, -0.06), armor, scale=(1, 0.85, 0.95))
         _box(b, (0.05, 0.14, 0.05), (0, 1.3, 0.18), armor, bevel=0.01)
@@ -988,6 +989,12 @@ def troop(kind):
             ob = _box(b, (0.045, 0.42, 0.045), (-0.34, 0.9 + (k - 1) * 0.36, 0.18 - abs(k - 1) * 0.1), bark, rot=((k - 1) * -28, 0, 0), bevel=0.01)
             _rg(ob, b, 3, 1.0)
         _rg(_box(b, (0.008, 1.05, 0.008), (-0.34, 0.9, 0.01), mat("string", "plain", "#d8d0c0"), bevel=0), b, 3, 1.0)
+        # an arrow on the string, lying along the bow arm: it points at the target when the archer aims
+        shaft = mat("shaft", "beam", "#8a6a44", axes=("z", "x+y"))
+        _rg(_box(b, (0.016, 0.6, 0.016), (-0.3, 0.68, 0.08), shaft, bevel=0), b, 3, 1.0)
+        _rg(_cyl(b, 0.0, 0.03, 0.07, (-0.3, 0.35, 0.08), mat("arrowhead", "metal", "#9a9a9a"), rot=(180, 0, 0), seg=4), b, 3, 1.0)
+        for dx in (-0.025, 0.025):
+            _rg(_box(b, (0.006, 0.1, 0.03), (-0.3 + dx, 0.94, 0.08), mat("fletch", "plain", "#d8d0c0"), bevel=0), b, 3, 1.0)
         _cyl(b, 0.1, 0.09, 0.55, (0.12, 0.9, -0.24), leather, rot=(-15, 0, -20), seg=8)
         for k in range(4):
             _box(b, (0.02, 0.18, 0.02), (0.16 + k * 0.03, 1.22, -0.3), mat("fletch", "plain", "#d8d0c0"), rot=(-15, 0, -20), bevel=0)

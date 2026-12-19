@@ -794,7 +794,7 @@ func _refresh_info() -> void:
 	if hp_f >= 0.0:
 		info_hp.value = hp_f * 100.0
 		info_hp_fill.bg_color = Color("#7bea5a") if hp_f > 0.5 else (Color("#ffcf6a") if hp_f > 0.25 else Color("#ff4a3a"))
-	var qb: Sim.Building = sel[0] if sel.size() == 1 and sel[0] is Sim.Building and sel[0].d.has("trains") and main.placing == "" else null
+	var qb: Sim.Building = sel[0] if sel.size() == 1 and sel[0] is Sim.Building and sel[0].d.has("trains") and sel[0].built() and main.placing == "" else null
 	_refresh_queue(qb)
 	var key := html + str(buttons) + str(hp_f >= 0.0)
 	if key == _last_info:
@@ -1145,6 +1145,8 @@ func _on_escape() -> void:
 		ach_panel.visible = false
 	elif overlay.visible and page == "play":
 		show_title()
+	elif overlay.visible and page == "intro":
+		begin_pressed.emit()   # skip the chapter card and start
 	else:
 		return
 	get_viewport().set_input_as_handled()

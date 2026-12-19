@@ -44,7 +44,8 @@ void rig(inout vec3 v, inout vec3 n, vec2 uv2, vec4 ic) {
 		} else if (style == 2.0) {   // bow, body side-on: bow arm straight at the target,
 			// string hand draws back towards the shoulder and flies back on the loose
 			if (code == 3.0) { a += -1.52 * aim; yw = -1.2 * aim; }
-			if (code == 4.0) { a += -1.45 * aim; yw = -(1.15 - 0.95 * min(r, 1.25)) * aim; }
+			// string hand: starts at the bow, draws back past the shoulder, away from the target
+			if (code == 4.0) { a += -1.5 * aim; yw = (-1.1 + 1.6 * min(r, 1.25)) * aim; }
 		} else if (style == 3.0) {   // staff: thrust it up at the cast
 			if (code == 4.0) a += -0.4 * aim - 1.7 * r;
 		} else if (style == 4.0) {   // Gloam: both claws rake

@@ -584,7 +584,7 @@ func why_not(type: String) -> String:
 	if d.get("need_workers", 0) > s.workers - s.used:
 		return "Not enough free workers. Build Cottages."
 	var food_need: int = d.get("food", 0) if is_unit else d.get("need_food", 0)
-	if food_need > s.food - s.eat:
+	if food_need > 0 and food_need > s.food - s.eat:
 		return "Not enough food. Build Farms."
 	return ""
 
@@ -640,6 +640,7 @@ func _clear_site(b: Building) -> void:
 		if best != Vector2.INF:
 			u.pos = best
 			u.prev = best
+			u.post = best
 			u.path = PackedVector2Array()
 			if u.has_order:
 				u.repath = true
@@ -1790,6 +1791,7 @@ func _update_player(u: Unit, dt: float) -> void:
 		return
 	if u.focus != null and not u.focus.alive:
 		u.focus = null
+		u.post = u.pos   # the fight it was sent to is won: it stands guard here now
 	if u.focus != null:
 		u.target = u.focus
 	var rng_px := range_of(u)
@@ -2122,6 +2124,10 @@ func load_state(d: Dictionary) -> bool:
 		b.qt = bd.qt; b.rally = Vector2(bd.rally[0], bd.rally[1]); b.has_rally = bd.has_rally
 		b.tech = bd.tech; b.tech_t = bd.tech_t; b.repairing = bd.repairing
 		b.build_left = float(bd.get("build_left", 0.0)); b.build_time = float(bd.get("build_time", 0.0))
+		if b.d.has("gate") and not b.built():   # a gate still being built stays shut to routes
+			for gy in b.d.h:
+				for gx in b.d.w:
+					map.astar.set_point_solid(Vector2i(b.tx + gx, b.ty + gy), true)
 		if b.type == "hearth":
 			hearth = b
 	recompute_gather()
