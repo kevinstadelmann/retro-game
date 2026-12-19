@@ -334,7 +334,9 @@ func test_group_move() -> void:
 	for g in slots:
 		uniq[Vector2i(g)] = true
 	check(uniq.size() >= troops.size() - 2, "a group gets its own spot for each unit")
+	var t0 := Time.get_ticks_usec()
 	sim.order_move(troops, goal)
+	print("    order_move for %d troops: %.1f ms" % [troops.size(), (Time.get_ticks_usec() - t0) / 1000.0])
 	check(troops.all(func(u): return u.path.size() <= 6), "routes are pulled taut (few corners)")
 	var ids := {}
 	for u in troops:
@@ -346,6 +348,24 @@ func test_group_move() -> void:
 			break
 	var far := troops.filter(func(u): return u.pos.distance_to(goal) > 4 * Defs.T)
 	check(far.is_empty(), "the whole group arrives together (%d stragglers)" % far.size())
+	# a big group sent around the map in four directions: everyone gets there or gives up near it
+	for k in 26:
+		troops.append(sim.spawn_unit(["swordsman", "archer"][k % 2], sim.hearth.pos + Vector2(-60 + (k % 9) * 12, 60 + (k / 9) * 12)))
+	var stuck := 0
+	var worst := 0.0
+	for dir in [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]:
+		var g2: Vector2 = sim.hearth.pos + dir * 14 * Defs.T
+		t0 = Time.get_ticks_usec()
+		sim.order_move(troops, g2)
+		worst = maxf(worst, (Time.get_ticks_usec() - t0) / 1000.0)
+		for i in 60 * 30:
+			sim.update(1.0 / 30.0)
+			if troops.all(func(u): return not u.has_order):
+				break
+		# (troops busy fighting a horde that turned up aren't stuck)
+		stuck += troops.filter(func(u): return u.alive and u.has_order and u.target == null).size()
+	print("    %d troops x4 directions: %d still walking after 60 s, slowest order %.1f ms" % [troops.size(), stuck, worst])
+	check(stuck <= 2, "big groups don't get stuck on the way")
 
 
 func test_noise() -> void:

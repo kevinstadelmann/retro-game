@@ -54,6 +54,7 @@ class Unit:
 	var los := true
 	var buff_t := 0.0     # Rallying Cry
 	var order_id := 0     # troops ordered together share an id (one route drawn for them)
+	var stuck_t := 0.0    # how long an ordered unit has barely moved
 	var march := 0.0      # group march speed (0 = own speed), so an ordered group keeps together
 	var kills := 0        # troops: Gloam slain, for ranks
 	var rank := 0
@@ -733,8 +734,17 @@ func order_move(troops: Array, p: Vector2, attack := false, queue := false) -> v
 	var slots := formation(troops, p)
 	_order_seq += 1
 	var slow := 9999.0
+	var c := Vector2.ZERO
 	for u in troops:
 		slow = minf(slow, u.d.speed)
+		c += u.pos
+	c /= n
+	# one taut route for the whole group (from the unit nearest its centre); each unit joins it
+	var lead: Unit = troops[0]
+	for u in troops:
+		if u.pos.distance_squared_to(c) < lead.pos.distance_squared_to(c):
+			lead = u
+	var shared := plan_path(lead, p) if n > 1 else PackedVector2Array()
 	for i in n:
 		var u: Unit = troops[i]
 		var g: Vector2 = slots[i]
@@ -746,7 +756,8 @@ func order_move(troops: Array, p: Vector2, attack := false, queue := false) -> v
 		u.has_order = true; u.order_pos = g; u.amove = attack; u.target = null; u.focus = null
 		u.waypoints = PackedVector2Array()
 		u.march = slow if n > 1 else 0.0
-		u.path = plan_path(u, g)
+		u.stuck_t = 0.0
+		u.path = _join_path(u, g, shared) if n > 1 else plan_path(u, g)
 	bursts.append({"p": p, "v": Vector2.ZERO, "t": 0.3, "c": Color("#ff6a5a") if attack else (Color("#6fc8ff") if queue else Color("#6fd34a"))})
 	sound.emit("click")
 
@@ -793,22 +804,43 @@ func formation(troops: Array, p: Vector2) -> Array:
 	return out
 
 
+## A unit's way onto the group's shared route: straight to its own spot if it can see it,
+## else to the farthest point of the shared route it can see, then along it to its spot.
+func _join_path(u: Unit, g: Vector2, shared: PackedVector2Array) -> PackedVector2Array:
+	var r: float = u.d.r
+	if clear_walk(u.pos, g, r):
+		return PackedVector2Array([g])
+	for k in range(shared.size() - 1, -1, -1):
+		if clear_walk(u.pos, shared[k], r):
+			var out := shared.slice(k)
+			out[out.size() - 1] = g
+			if out.size() >= 2 and clear_walk(out[out.size() - 2], g, r):
+				return out
+			out.remove_at(out.size() - 1)
+			out.append_array(plan_path_from(out[out.size() - 1] if out.size() > 0 else u.pos, g, r))
+			return out
+	return plan_path(u, g)
+
+
 ## A* route to goal, then pulled taut: corners are cut wherever the straight line is clear,
 ## so units walk smooth diagonals instead of hopping from tile centre to tile centre.
 func plan_path(u: Unit, goal: Vector2) -> PackedVector2Array:
-	var r: float = u.d.r
-	if clear_walk(u.pos, goal, r):
+	return plan_path_from(u.pos, goal, u.d.r)
+
+
+func plan_path_from(from: Vector2, goal: Vector2, r: float) -> PackedVector2Array:
+	if clear_walk(from, goal, r):
 		return PackedVector2Array([goal])
-	var raw := map.find_path(u.pos, goal)
+	var raw := map.find_path(from, goal)
 	if raw.is_empty():
 		return raw
 	raw[raw.size() - 1] = goal
 	var out := PackedVector2Array()
-	var cur := u.pos
+	var cur := from
 	var i := 0
 	while i < raw.size():
 		var j := i
-		var k := mini(raw.size() - 1, i + 14)
+		var k := mini(raw.size() - 1, i + 10)
 		while k > i:
 			if clear_walk(cur, raw[k], r):
 				j = k
@@ -1593,6 +1625,8 @@ func _update_training(dt: float) -> void:
 			var u := spawn_unit(t, Vector2(b.pos.x, (b.ty + b.d.h) * T + 8))
 			if b.has_rally:
 				u.has_order = true; u.order_pos = b.rally; u.amove = true
+				_order_seq += 1
+				u.order_id = _order_seq
 				u.path = plan_path(u, b.rally)
 			trained += 1
 			trained_types[t] = trained_types.get(t, 0) + 1
@@ -1681,19 +1715,47 @@ func _move_along(u: Unit, dt: float) -> void:
 		u.repath = false
 		u.path = plan_path(u, u.order_pos)
 	var spd: float = u.d.speed if u.march <= 0.0 else minf(u.d.speed, u.march)
+	var before := u.pos
+	_move_step(u, spd, dt)
+	if not u.has_order:
+		return
+	# crowding: a unit that can't get any closer gives up its exact spot once it's near,
+	# tries a fresh route if it's far, and gives up after a few seconds of no progress
+	if u.pos.distance_to(before) < spd * dt * 0.3:
+		u.stuck_t += dt
+	elif u.path.size() <= 1 and u.pos.distance_to(u.order_pos) < 1.5 * T:
+		u.stuck_t += dt * 0.6   # jostling in the crowd right by its spot: close enough soon
+	else:
+		u.stuck_t = maxf(0.0, u.stuck_t - dt * 2.0)
+	if u.stuck_t > 0.8 and u.pos.distance_to(u.order_pos) < 2.5 * T and u.path.size() <= 1:
+		u.path = PackedVector2Array()
+		_next_stop(u)
+	elif u.stuck_t > 1.6 and u.stuck_t - dt <= 1.6:
+		u.path = plan_path(u, u.order_pos)
+	elif u.stuck_t > 4.0:
+		u.path = PackedVector2Array()
+		_next_stop(u)
+
+
+func _next_stop(u: Unit) -> void:
+	u.stuck_t = 0.0
+	if u.waypoints.size() > 0:
+		u.order_pos = u.waypoints[0]
+		u.waypoints.remove_at(0)
+		u.path = plan_path(u, u.order_pos)
+	else:
+		u.has_order = false
+		u.march = 0.0
+
+
+func _move_step(u: Unit, spd: float, dt: float) -> void:
 	if u.path.size() > 0:
 		var r := step_toward(u, u.path[0], spd, dt)
 		if r.arrived or (u.path.size() > 1 and u.pos.distance_to(u.path[0]) < 5.0):
 			u.path.remove_at(0)
 	elif u.has_order:
 		if step_toward(u, u.order_pos, spd, dt).arrived or u.pos.distance_to(u.order_pos) < 6:
-			if u.waypoints.size() > 0:
-				u.order_pos = u.waypoints[0]
-				u.waypoints.remove_at(0)
-				u.path = plan_path(u, u.order_pos)
-			else:
-				u.has_order = false
-				u.march = 0.0
+			_next_stop(u)
 
 
 func _update_gloam(u: Unit, dt: float) -> void:

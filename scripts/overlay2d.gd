@@ -113,7 +113,18 @@ func _draw_orders() -> void:
 		for u in g:
 			start += u.prev.lerp(u.pos, main.sim_alpha)
 			goal += u.order_pos
-		var pts := [start / g.size(), goal / g.size()]
+		start /= g.size()
+		goal /= g.size()
+		# follow the walking route of the unit nearest the group's centre, so the line bends
+		# around buildings the way the troops do
+		var lead: Sim.Unit = g[0]
+		for u in g:
+			if u.pos.distance_squared_to(start) < lead.pos.distance_squared_to(start):
+				lead = u
+		var pts := [start]
+		for i in maxi(0, lead.path.size() - 1):
+			pts.append(lead.path[i])
+		pts.append(goal)
 		for wi in g[0].waypoints.size():
 			var w := Vector2.ZERO
 			for u in g:
