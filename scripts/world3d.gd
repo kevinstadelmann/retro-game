@@ -76,17 +76,6 @@ func _ready() -> void:
 	env.fog_depth_curve = 1.6
 	env.fog_density = 0.25
 	env.fog_sky_affect = 0.0
-	# Forward+ extras (ignored by the OpenGL fallback): soft contact shadows in every corner
-	# and under every unit, and a little light bounced off sunlit ground into the shade
-	env.ssao_enabled = true
-	env.ssao_radius = 1.4
-	env.ssao_intensity = 1.6
-	env.ssao_power = 1.4
-	env.ssao_detail = 0.6
-	env.ssao_light_affect = 0.15
-	env.ssil_enabled = true
-	env.ssil_radius = 3.0
-	env.ssil_intensity = 0.6
 	we.environment = env
 	add_child(we)
 
@@ -230,10 +219,15 @@ const GROUND_DEFAULTS := {
 }
 
 
-## Ambient occlusion and bounced light: the prettiest and the most expensive effects.
-func set_hq_light(on: bool) -> void:
-	env.ssao_enabled = on
-	env.ssil_enabled = on
+## Graphics options: soft, sharp sun shadows (big shadow map, wide filter) or cheaper ones,
+## and edge smoothing (MSAA) off, 2x or 4x.
+func set_quality(soft_shadows: bool, msaa: int) -> void:
+	RenderingServer.directional_shadow_atlas_set_size(4096 if soft_shadows else 2048, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+		RenderingServer.SHADOW_QUALITY_SOFT_HIGH if soft_shadows else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	RenderingServer.positional_soft_shadow_filter_set_quality(
+		RenderingServer.SHADOW_QUALITY_SOFT_HIGH if soft_shadows else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(msaa, 0, 2)]
 
 
 func apply_look(world_id: String) -> void:

@@ -828,6 +828,7 @@ func _on_mini_input(e: InputEvent) -> void:
 
 var grid_check: CheckBox
 var hq_check: CheckBox
+var aa_pick: OptionButton
 var settings_panel: PanelContainer
 var help: RichTextLabel
 var goal: RichTextLabel
@@ -931,11 +932,24 @@ func _build_settings(parent: Control) -> void:
 	grid_check.toggled.connect(func(on): setting_changed.emit("always_grid", on))
 	v.add_child(grid_check)
 	hq_check = CheckBox.new()
-	hq_check.text = "High-quality lighting (ambient occlusion)"
-	hq_check.tooltip_text = "Soft shadows in corners and under units, and light bounced from the ground.\nTurn off if the game runs slowly."
+	hq_check.text = "Soft, detailed shadows"
+	hq_check.tooltip_text = "Sharper, softer-edged sun shadows. Turn off if the game runs slowly."
 	hq_check.focus_mode = Control.FOCUS_NONE
-	hq_check.toggled.connect(func(on): setting_changed.emit("hq_light", on))
+	hq_check.toggled.connect(func(on): setting_changed.emit("soft_shadows", on))
 	v.add_child(hq_check)
+	var aa_row := HBoxContainer.new()
+	var aa_l := Label.new()
+	aa_l.text = "Edge smoothing"
+	aa_l.tooltip_text = "Smooths jagged edges (MSAA). The biggest cost on slower graphics cards."
+	aa_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	aa_row.add_child(aa_l)
+	aa_pick = OptionButton.new()
+	aa_pick.focus_mode = Control.FOCUS_NONE
+	for t in ["Off (fastest)", "2x", "4x (prettiest)"]:
+		aa_pick.add_item(t)
+	aa_pick.item_selected.connect(func(i): setting_changed.emit("msaa", i))
+	aa_row.add_child(aa_pick)
+	v.add_child(aa_row)
 	var kt := Label.new()
 	kt.text = "Key bindings"
 	kt.add_theme_font_override("font", title_font)
@@ -996,7 +1010,8 @@ func _build_settings(parent: Control) -> void:
 
 func set_settings(s: Dictionary) -> void:
 	grid_check.set_pressed_no_signal(s.get("always_grid", false))
-	hq_check.set_pressed_no_signal(s.get("hq_light", true))
+	hq_check.set_pressed_no_signal(s.get("soft_shadows", true))
+	aa_pick.select(clampi(int(s.get("msaa", 1)), 0, 2))
 	set_worlds_unlocked(int(s.get("worlds_unlocked", 1)))
 	select_difficulty(s.get("difficulty", "normal"))
 	_refresh_keys()

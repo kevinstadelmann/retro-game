@@ -48,9 +48,10 @@ func mat(key: String, col: Color, rough := 0.85, emit := Color.BLACK, emit_e := 
 
 ## Marks a part as a limb for the walk cycle (1 left leg, 2 right leg, 3 left arm, 4 right arm),
 ## swinging about the given pivot height (in the part's parent space). Children inherit it.
-func limb(part: Node3D, code: int, pivot_y: float) -> Node3D:
+func limb(part: Node3D, code: int, pivot_y: float, pivot_z := 0.0) -> Node3D:
 	part.set_meta("limb", code)
 	part.set_meta("pivot", pivot_y)
+	part.set_meta("pivot_z", pivot_z)
 	return part
 
 
@@ -174,12 +175,7 @@ func torch(parent: Node3D, pos: Vector3) -> void:
 	box(parent, Vector3(0.05, 0.05, 0.16), pos + Vector3(0, 0, -0.06), mat("iron", Color("#2e2e30"), 0.4))
 	cyl(parent, 0.03, 0.025, 0.3, pos + Vector3(0, 0.1, 0.02), mat("bark", Color("#3d2a1c")), 5).rotation_degrees = Vector3(18, 0, 0)
 	sphere(parent, 0.07, pos + Vector3(0, 0.3, 0.07), mat("flame", Color("#ffcf6a"), 0.3, Color("#ff8a20"), 6.0), Vector3(1, 1.5, 1))
-	var l := OmniLight3D.new()
-	l.light_color = Color("#ffa040")
-	l.light_energy = 0.7
-	l.omni_range = 2.2
-	l.position = pos + Vector3(0, 0.35, 0.2)
-	parent.add_child(l)
+	# no light: every extra light is another pass in the OpenGL renderer; the glow sells the flame
 
 
 func rock(pos: Vector3, s: float) -> void:
@@ -660,7 +656,8 @@ func gloam(sc: float, lean: float, brute := false) -> void:
 		mi.transform = Transform3D(b, b * off)
 		root.add_child(mi)
 		if part.size() > 4:   # legs and arms: pivot at hip / shoulder, in the leaned body's space
-			limb(mi, part[4], (b * Vector3(0, part[5], 0)).y)
+			var pv: Vector3 = b * Vector3(0, part[5], part[2].z)
+			limb(mi, part[4], pv.y, pv.z)
 	if brute:
 		for k in 3:
 			var mi := MeshInstance3D.new()
@@ -1262,8 +1259,8 @@ func get_baked(kind: String) -> Dictionary:
 	return out
 
 
-## UV2 carries the walk-cycle rig: x is the limb code (0 = not a limb), y its pivot height
-## in baked model space.
+## UV2 carries the walk-cycle rig: x = limb code * 4 + (pivot z + 1) (0 = not a limb),
+## y = pivot height, both in baked model space.
 func _collect(n: Node, xf: Transform3D, groups: Dictionary, lights: Array, smokes: Array, rig := Vector2.ZERO) -> void:
 	for c in n.get_children():
 		if not c is Node3D:
@@ -1271,8 +1268,9 @@ func _collect(n: Node, xf: Transform3D, groups: Dictionary, lights: Array, smoke
 		var t: Transform3D = xf * (c as Node3D).transform
 		var crig := rig
 		if c.has_meta("limb"):
-			var pv: Vector3 = xf * Vector3(0, float(c.get_meta("pivot")), 0)
-			crig = Vector2(int(c.get_meta("limb")), pv.y)
+			var pv: Vector3 = xf * Vector3(0, float(c.get_meta("pivot")), float(c.get_meta("pivot_z", 0.0)))
+			# x packs the limb code and the pivot's z: code * 4 + (z + 1); y is the pivot height
+			crig = Vector2(int(c.get_meta("limb")) * 4.0 + clampf(pv.z + 1.0, 0.0, 3.9), pv.y)
 		if c is MeshInstance3D and c.mesh != null:
 			var m: Material = c.material_override
 			if not groups.has(m):

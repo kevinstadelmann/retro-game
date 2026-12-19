@@ -18,7 +18,7 @@ var night := 0.0            # 0 = golden day, 1 = horde night
 var show_fps := false
 var world_id := "vale"
 var _ach_t := 2.0
-var settings := {"always_grid": false, "hq_light": true, "worlds_unlocked": 1, "records": {}, "difficulty": "normal", "achievements": {}, "best": {}}   # worlds open in WORLD_ORDER; winning one opens the next
+var settings := {"always_grid": false, "soft_shadows": true, "msaa": 1, "worlds_unlocked": 1, "records": {}, "difficulty": "normal", "achievements": {}, "best": {}}   # worlds open in WORLD_ORDER; winning one opens the next
 const SETTINGS_PATH := "user://settings.cfg"
 
 var started := false
@@ -80,7 +80,7 @@ func _ready() -> void:
 		started = false
 		new_game())
 	_load_settings()
-	world.set_hq_light(settings.hq_light)
+	world.set_quality(settings.soft_shadows, int(settings.msaa))
 	hud.set_settings(settings)
 	hud.setting_changed.connect(_on_setting_changed)
 	hud.keys_changed.connect(_save_settings)
@@ -508,8 +508,8 @@ func _update_grid() -> void:
 func _on_setting_changed(key: String, value) -> void:
 	settings[key] = value
 	_save_settings()
-	if key == "hq_light":
-		world.set_hq_light(value)
+	if key == "soft_shadows" or key == "msaa":
+		world.set_quality(settings.soft_shadows, int(settings.msaa))
 	if key == "difficulty" and not started:
 		new_game()   # the waiting colony is rebuilt with the new difficulty
 

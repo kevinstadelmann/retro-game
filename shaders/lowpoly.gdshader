@@ -43,17 +43,20 @@ float fbm3(vec3 p) {
 
 // Walk cycle: limbs (UV2.x = limb code) swing about their hip or shoulder. The MultiMesh passes
 // each unit's stride phase in INSTANCE_CUSTOM.x and swing strength (radians) in .y.
-vec3 swing(vec3 v, float a, float py) {
+vec3 swing(vec3 v, float a, float py, float pz) {
 	v.y -= py;
+	v.z -= pz;
 	float c = cos(a), s = sin(a);
 	v = vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c);
 	v.y += py;
+	v.z += pz;
 	return v;
 }
 
 void vertex() {
 	if (UV2.x > 0.5) {
-		float code = floor(UV2.x + 0.5);
+		float code = floor(UV2.x / 4.0);
+		float pz = mod(UV2.x, 4.0) - 1.0;
 		float side = (code == 1.0 || code == 4.0) ? 1.0 : -1.0;   // left leg moves with the right arm
 		float arm = code > 2.5 ? 0.5 : 1.0;
 		// fighting: INSTANCE_CUSTOM.z is the strike (0..1), .w the style plus how engaged (fraction)
@@ -70,12 +73,12 @@ void vertex() {
 		} else if (style == 3.0) {   // staff: thrust it up at the cast
 			if (code == 4.0) a += -0.4 * aim - 1.7 * r;
 		} else if (style == 4.0) {   // Gloam: both claws rake
-			if (code == 3.0) a += -0.7 * aim - 1.9 * r;
-			if (code == 4.0) a += -0.7 * aim - 1.9 * (1.0 - r) * aim;
+			if (code == 3.0) a += -0.5 * aim - 1.3 * r;
+			if (code == 4.0) a += -0.5 * aim - 1.3 * (1.0 - r) * aim;
 		}
 		float py = UV2.y;
-		VERTEX = swing(VERTEX, a, py);
-		NORMAL = swing(NORMAL, a, 0.0);
+		VERTEX = swing(VERTEX, a, py, pz);
+		NORMAL = swing(NORMAL, a, 0.0, 0.0);
 	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// pattern space: the model's own space, shifted per instance so copies don't look stamped
