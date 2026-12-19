@@ -966,7 +966,9 @@ func set_worlds_unlocked(n: int) -> void:
 		var rec: Dictionary = main.settings.records.get(id, {}) if main else {}
 		var marks: int = rec.get("marks", []).count(true)
 		b.disabled = not open
-		b.modulate = Color.WHITE if open else Color(0.55, 0.55, 0.6)
+		b.modulate = Color.WHITE if open else Color(0.78, 0.76, 0.8)
+		b.get_node("v/pic").modulate = Color.WHITE if open else Color(0.5, 0.5, 0.55)
+		b.get_node("v/name").add_theme_color_override("font_color", GOLD if open else Color("#d8c8a8"))
 		b.get_node("v/stats").text = ("Marks %d/3 · Best %d" % [marks, rec.get("score", 0)]) if open else "Locked"
 		b.tooltip_text = "" if open else "Survive the Gloamtide in %s to unlock." % Defs.WORLDS[Defs.WORLD_ORDER[k - 1]].name
 		if not open and id == world_pick:

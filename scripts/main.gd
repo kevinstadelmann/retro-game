@@ -266,6 +266,14 @@ func _world_shots(dir: String) -> void:
 		# a clean picture of the world for the world picker, and a close look at the ground details
 		hud.visible = false
 		focus = Vector3(c.x + 7, 0, c.y - 4)
+		var wbest := 1e9   # lean the picture toward the nearest water, so lakes show their lakes
+		for y in range(c.y - 22, c.y + 22, 2):
+			for x in range(c.x - 22, c.x + 22, 2):
+				if sim.map.t_at(x, y) == Defs.Terrain.WATER:
+					var dd := Vector2(x - c.x, y - c.y).length()
+					if dd < wbest and dd > 8:
+						wbest = dd
+						focus = Vector3(c.x + (x - c.x) * 0.6, 0, c.y + (y - c.y) * 0.6)
 		cam_dist = 24.0
 		for i in 6:
 			await get_tree().process_frame
