@@ -46,13 +46,18 @@ func _draw() -> void:
 		if not u.alive:
 			continue
 		var sel: bool = main.is_selected(u)
-		if u.hp < u.max_hp or sel:
+		if u.hp < u.max_hp or sel or u.rank > 0:
 			if u.team != Defs.Team.PLAYER and not sim.visible_at(u.pos):
 				continue
-			var h := 1.4 if u.type == "brute" else 1.0
+			var big: bool = u.type == "brute" or u.type == "nest"
+			var h: float = 2.0 if u.type == "nest" else (1.4 if big else 1.0)
 			var sp = _screen(Vector3(u.pos.x / T, h, u.pos.y / T))
 			if sp != null:
-				_bar(sp, 16 if u.type != "brute" else 30, u.hp / u.max_hp, u.team != Defs.Team.PLAYER)
+				if u.hp < u.max_hp or sel:
+					_bar(sp, 16 if not big else (56 if u.type == "nest" else 30), u.hp / u.max_hp, u.team != Defs.Team.PLAYER)
+				for k in u.rank:   # gold chevrons for veteran ranks
+					var cx: float = sp.x + (k - (u.rank - 1) / 2.0) * 6
+					draw_polyline(PackedVector2Array([Vector2(cx - 3, sp.y - 4), Vector2(cx, sp.y - 7), Vector2(cx + 3, sp.y - 4)]), Color("#ffd36a"), 2.0)
 	if main.placing != "":
 		var d: Dictionary = Defs.BUILDINGS[main.placing]
 		var g: Vector2i = main.ghost_tile()

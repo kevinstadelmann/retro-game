@@ -52,6 +52,8 @@ class Unit:
 	var path_t := 0.0
 	var los_t := 0.0
 	var los := true
+	var kills := 0        # troops: Gloam slain, for ranks
+	var rank := 0
 	var brood := 0        # nests: defenders spawned so far
 	var last_hp := 0.0    # nests: hp at the last check, to notice attacks
 
@@ -102,6 +104,10 @@ var econ_timer := 0.0
 var path_budget := 0  # A* searches allowed this tick (keeps big fights smooth)
 var deaths := 0
 var nests: Array[Unit] = []
+var objective := 0      # index into Defs.OBJECTIVES
+var trained := 0
+var difficulty := "normal"
+var diff: Dictionary = Defs.DIFFICULTY.normal
 var nests_razed := 0
 var kills := 0          # Gloam slain this game
 var cottages_lost := 0
@@ -126,11 +132,16 @@ const GH := MH * T / CELL
 var grid: Array = []
 
 
-func new_game(seed_value: int, world_id := "vale") -> void:
+func new_game(seed_value: int, world_id := "vale", diff_id := "normal") -> void:
+	difficulty = diff_id
+	diff = Defs.DIFFICULTY[diff_id]
 	finish_background_work()
 	rng.seed = seed_value
 	map.generate(seed_value, world_id)
 	res = Defs.START_RES.duplicate()
+	for k in res:
+		res[k] = int(res[k] * diff.res)
+	objective = 0; trained = 0
 	units.clear(); buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
 	age = 1; techs.clear()
 	nests.clear(); nests_razed = 0
@@ -152,7 +163,7 @@ func new_game(seed_value: int, world_id := "vale") -> void:
 	# the wilds teem with Gloam: lurkers just past the clearing, bigger packs and Brutes further out
 	var packs := 0
 	var tries := 0
-	while packs < 400 and tries < 30000:
+	while packs < int(400 * diff.packs) and tries < 30000:
 		tries += 1
 		var x := rng.randi_range(2, MW - 3)
 		var y := rng.randi_range(2, MH - 3)
@@ -271,6 +282,8 @@ func spawn_unit(type: String, p: Vector2) -> Unit:
 	u.team = u.d.team
 	u.pos = p
 	u.hp = u.d.hp; u.max_hp = u.d.hp
+	if u.team == GLOAM:
+		u.hp *= diff.gloam_hp; u.max_hp = u.hp
 	u.cd = rng.randf() * u.d.rate
 	u.anim = rng.randf() * 10.0
 	u.state = STATE_MARCH
@@ -451,9 +464,10 @@ func hp_mult(d: Dictionary) -> float:
 
 
 func dmg_of(u: Unit) -> float:
+	var m := 1.0 + u.rank * Defs.RANK_BONUS
 	if techs.has("steel") and u.team == PLAYER and u.d.get("melee", false):
-		return u.d.dmg * 1.25
-	return u.d.dmg
+		m *= 1.25
+	return u.d.dmg * m
 
 
 func range_of(u: Unit) -> float:
@@ -785,7 +799,7 @@ func nearest_foe(u: Unit, range_px: float):
 
 # ---------------------------------------------------------------- combat
 
-func damage(t, amt: float) -> void:
+func damage(t, amt: float, src = null) -> void:
 	if t == null or not t.alive:
 		return
 	if t is Unit and t.d.has("armor"):
@@ -818,10 +832,70 @@ func damage(t, amt: float) -> void:
 				_raze_nest(t)
 			else:
 				_on_kill()
+				if src is Unit and src.alive and src.team == PLAYER:
+					_credit(src)
 		if t.team == PLAYER:
 			sound.emit("die")
 			if rng.randf() < 0.5:
 				spawn_unit("husk", t.pos)
+
+
+## A troop's kill tally; enough kills promote it (more hp and damage, healed by the promotion).
+func _credit(u: Unit) -> void:
+	u.kills += 1
+	var r := u.rank
+	while r + 1 < Defs.RANKS.size() and u.kills >= Defs.RANKS[r + 1].kills:
+		r += 1
+	if r > u.rank:
+		var old := 1.0 + u.rank * Defs.RANK_BONUS
+		u.rank = r
+		var f := (1.0 + r * Defs.RANK_BONUS) / old
+		u.max_hp *= f
+		u.hp = u.max_hp
+		message.emit("%s promoted to %s!" % [u.d.name, Defs.RANKS[r].name], Color("#a8d0ff"))
+		for i in 10:
+			bursts.append({"p": u.pos + Vector2(rng.randi_range(-6, 6), -rng.randi_range(4, 14)), "v": Vector2(0, -30), "t": 0.7, "c": Color("#ffd36a")})
+
+
+## Goals: checked every economy tick, the next one shows once the current one is done.
+func _objective_done(id: String) -> bool:
+	match id:
+		"cottage", "woodcut", "quarry", "barracks", "lorehall":
+			for b in buildings:
+				if b.type == id:
+					return true
+			return false
+		"farm":
+			for b in buildings:
+				if b.type == "farm" and b.yield_amt > 0:
+					return true
+			return false
+		"train": return trained >= 3
+		"horde": return wave_idx >= 2 or (wave_idx >= 1 and marching_count() == 0)
+		"nest": return nests_razed > 0
+		"age2": return age >= 2
+		"age3": return age >= 3
+		"veteran":
+			for u in units:
+				if u.team == PLAYER and u.rank >= 1:
+					return true
+			return false
+		"tide": return won
+	return false
+
+
+func _update_objectives() -> void:
+	while objective < Defs.OBJECTIVES.size():
+		var o: Dictionary = Defs.OBJECTIVES[objective]
+		if not _objective_done(o.id):
+			return
+		objective += 1
+		var parts := []
+		for k in o.reward:
+			res[k] += o.reward[k]
+			parts.append("+%d %s" % [o.reward[k], k])
+		message.emit("Goal done: %s  %s" % [o.text, "  ".join(parts)], GOLD_C)
+		sound.emit("click")
 
 
 ## Feedback for the slaughter: milestones and streaks during a big fight.
@@ -844,14 +918,14 @@ func marks() -> Array:
 
 func score() -> int:
 	var m := marks().count(true)
-	return kills * 5 + stats().pop * 20 + int(game_time) + (3000 if won else 0) + m * 1500
+	return int((kills * 5 + stats().pop * 20 + int(game_time) + (3000 if won else 0) + m * 1500 + nests_razed * 300) * diff.score)
 
 
-func shoot(from: Vector2, to, dmg: float, col: Color, splash := 0.0) -> void:
+func shoot(from: Vector2, to, dmg: float, col: Color, splash := 0.0, src = null) -> void:
 	var tp: Vector2 = to.pos
 	shots.append({"from": from + Vector2(0, -6), "to_pos": tp + Vector2(0, -4), "t": 0.0,
 		"dur": maxf(0.08, from.distance_to(tp) / (220.0 if splash > 0 else 420.0)),
-		"col": col, "target": to, "dmg": dmg, "splash": splash})
+		"col": col, "target": to, "dmg": dmg, "splash": splash, "src": src})
 	_sfx("fire" if splash > 0 else "shot")
 	wake_gloam(from)
 
@@ -993,7 +1067,7 @@ func _spawn_wave(w: Dictionary, side: String) -> void:
 	var sides := ["north", "south", "east", "west"] if side == "all" else [side]
 	var k := 0
 	for type in w.n:
-		for i in w.n[type]:
+		for i in maxi(1 if w.n[type] > 0 else 0, int(round(w.n[type] * diff.waves))):
 			var s: String = sides[k % sides.size()]
 			k += 1
 			var x := 0
@@ -1019,6 +1093,7 @@ func _update_economy(dt: float) -> void:
 	if econ_timer < Defs.ECON_TICK:
 		return
 	econ_timer -= Defs.ECON_TICK
+	_update_objectives()
 	for b in buildings:
 		res.gold += b.d.get("gold", 0)
 		res.mana += b.d.get("mana", 0)
@@ -1039,6 +1114,7 @@ func _update_training(dt: float) -> void:
 			if b.has_rally:
 				u.has_order = true; u.order_pos = b.rally; u.amove = true
 				u.path = map.find_path(u.pos, b.rally)
+			trained += 1
 			message.emit(u.d.name + " ready.", Color("#a8d0ff"))
 
 
@@ -1102,13 +1178,13 @@ func _update_player(u: Unit, dt: float) -> void:
 			if u.cd <= 0:
 				u.cd = d.rate
 				if d.get("melee", false):
-					damage(u.target, dmg_of(u))
+					damage(u.target, dmg_of(u), u)
 					burst(u.target.pos + Vector2(0, -5), Color.WHITE, 3)
 					_sfx("slash")
 					wake_gloam(u.pos)
 				else:
 					var splash := splash_of(u)
-					shoot(u.pos, u.target, dmg_of(u), Color("#ff9a3c") if splash > 0 else Color.WHITE, splash)
+					shoot(u.pos, u.target, dmg_of(u), Color("#ff9a3c") if splash > 0 else Color.WHITE, splash, u)
 			return
 		if not u.has_order or d.get("melee", false) or u.focus != null:
 			chase(u, u.target.pos, d.speed, dt)
@@ -1151,7 +1227,7 @@ func _update_gloam(u: Unit, dt: float) -> void:
 		if target_dist(u, u.target) <= d.range:
 			if u.cd <= 0:
 				u.cd = d.rate
-				damage(u.target, d.dmg)
+				damage(u.target, d.dmg * diff.gloam_dmg)
 				_sfx("bite")
 			return
 		var r := chase(u, u.target.pos, spd, dt)
@@ -1238,11 +1314,11 @@ func _update_shots(dt: float) -> void:
 			if s.splash > 0:
 				for e in units_near(s.to_pos, s.splash):
 					if e.team == GLOAM and e.alive and e.pos.distance_to(s.to_pos + Vector2(0, 4)) <= s.splash:
-						damage(e, s.dmg)
+						damage(e, s.dmg, s.src)
 				burst(s.to_pos, AMBER, 14)
 				burst(s.to_pos, Color("#ffcf6a"), 8)
 			else:
-				damage(s.target, s.dmg)
+				damage(s.target, s.dmg, s.src)
 	shots = shots.filter(func(s): return not s.has("done"))
 	for p in bursts:
 		p.t -= dt

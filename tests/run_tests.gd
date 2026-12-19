@@ -23,6 +23,7 @@ func _init() -> void:
 	test_keybinds()
 	test_kills_and_marks()
 	test_nests()
+	test_ranks_goals_difficulty()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -118,6 +119,36 @@ func test_gloam_walk_around_trees() -> void:
 			hits = true
 			break
 	check(hits, "a Gloam walks around a tree line to reach its prey (ended %.1f tiles away)" % (husk.pos.distance_to(sw.pos) / Defs.T))
+
+
+func test_ranks_goals_difficulty() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	var c := sim.map.center
+	var sw: Sim.Unit = sim.units.filter(func(u): return u.type == "swordsman")[0]
+	var base_dmg := sim.dmg_of(sw)
+	var base_hp := sw.max_hp
+	for k in Defs.RANKS[1].kills:
+		var e := sim.spawn_unit("husk", Vector2(c.x * Defs.T, (c.y + 6) * Defs.T))
+		sim.damage(e, 99999, sw)
+	check(sw.rank == 1 and sim.dmg_of(sw) > base_dmg and sw.max_hp > base_hp, "kills promote a troop to Veteran")
+	check(sim.objective == 0, "first goal is open")
+	sim.res.gold = 999; sim.res.wood = 999
+	var placed := false
+	for y in range(c.y - 8, c.y + 8):
+		for x in range(c.x - 8, c.x + 8):
+			if not placed and sim.can_place("cottage", x, y):
+				sim.place_building("cottage", x, y); placed = true
+	var g: int = sim.res.gold
+	sim._update_objectives()
+	check(sim.objective == 1 and sim.res.gold == g + 25, "building a Cottage completes the first goal and pays its reward")
+	var easy := Sim.new()
+	easy.new_game(7, "vale", "story")
+	var hard := Sim.new()
+	hard.new_game(7, "vale", "brutal")
+	check(easy.units.size() < sim.units.size() and sim.units.size() < hard.units.size(), "difficulty scales the wilds (%d < %d < %d)" % [easy.units.size(), sim.units.size(), hard.units.size()])
+	var eh: Sim.Unit = hard.units.filter(func(u): return u.type == "husk")[0]
+	check(eh.max_hp > Defs.UNITS.husk.hp, "Brutal Gloam are tougher")
 
 
 func test_nests() -> void:

@@ -17,7 +17,7 @@ var audio
 var night := 0.0            # 0 = golden day, 1 = horde night
 var show_fps := false
 var world_id := "vale"
-var settings := {"always_grid": false, "worlds_unlocked": 1, "records": {}}   # worlds open in WORLD_ORDER; winning one opens the next
+var settings := {"always_grid": false, "worlds_unlocked": 1, "records": {}, "difficulty": "normal"}   # worlds open in WORLD_ORDER; winning one opens the next
 const SETTINGS_PATH := "user://settings.cfg"
 
 var started := false
@@ -223,7 +223,7 @@ func _shot(path: String) -> void:
 
 
 func new_game() -> void:
-	sim.new_game(randi(), world_id)
+	sim.new_game(randi(), world_id, settings.difficulty if Defs.DIFFICULTY.has(settings.difficulty) else "normal")
 	world.build_map()
 	hud.mini_base = world.mini_base
 	hud.mini_tex = null
@@ -299,6 +299,8 @@ func _update_grid() -> void:
 func _on_setting_changed(key: String, value) -> void:
 	settings[key] = value
 	_save_settings()
+	if key == "difficulty" and not started:
+		new_game()   # the waiting colony is rebuilt with the new difficulty
 
 
 func _save_settings() -> void:

@@ -14,6 +14,38 @@ enum Team { PLAYER, GLOAM }
 const ECON_TICK := 3.0     # seconds between income ticks
 const TRAIN_TIME := 14.0   # seconds to train one unit
 
+## Goals that walk a new player through a game, each with a small reward.
+const OBJECTIVES := [
+	{"id": "cottage", "text": "Build a Cottage to house colonists", "reward": {"gold": 25}},
+	{"id": "farm", "text": "Build a Farm on fertile grass", "reward": {"wood": 20}},
+	{"id": "woodcut", "text": "Build a Woodcutter next to a forest", "reward": {"gold": 20}},
+	{"id": "quarry", "text": "Build a Quarry next to rocks", "reward": {"gold": 20}},
+	{"id": "barracks", "text": "Build a Barracks", "reward": {"gold": 30}},
+	{"id": "train", "text": "Train 3 soldiers", "reward": {"gold": 30, "wood": 20}},
+	{"id": "horde", "text": "Survive the first horde", "reward": {"gold": 40}},
+	{"id": "nest", "text": "Raze a Gloam Nest out in the wilds", "reward": {"mana": 30}},
+	{"id": "lorehall", "text": "Build a Lorehall", "reward": {"stone": 15}},
+	{"id": "age2", "text": "Reach the Age of Stone", "reward": {"gold": 60}},
+	{"id": "veteran", "text": "Raise a troop to Veteran rank", "reward": {"gold": 40}},
+	{"id": "age3", "text": "Reach the Age of Arcana", "reward": {"mana": 60}},
+	{"id": "tide", "text": "Survive the Gloamtide", "reward": {}},
+]
+
+## Troops earn ranks from kills: each rank adds hp and damage.
+const RANKS := [{"name": "Recruit", "kills": 0}, {"name": "Veteran", "kills": 4}, {"name": "Elite", "kills": 12}, {"name": "Champion", "kills": 30}]
+const RANK_BONUS := 0.12   # per rank, to hp and damage
+
+## Difficulty: scales Gloam numbers and strength, and your starting stock.
+const DIFFICULTY := {
+	"story": {"name": "Story", "gloam_hp": 0.7, "gloam_dmg": 0.7, "packs": 0.6, "waves": 0.6, "res": 1.5, "score": 0.5,
+		"desc": "Fewer, weaker Gloam. For learning the ropes."},
+	"normal": {"name": "Normal", "gloam_hp": 1.0, "gloam_dmg": 1.0, "packs": 1.0, "waves": 1.0, "res": 1.0, "score": 1.0,
+		"desc": "The intended challenge."},
+	"brutal": {"name": "Brutal", "gloam_hp": 1.25, "gloam_dmg": 1.2, "packs": 1.3, "waves": 1.4, "res": 0.8, "score": 2.0,
+		"desc": "More Gloam, hitting harder. Double score."},
+}
+const DIFF_ORDER := ["story", "normal", "brutal"]
+
 const NEST_COUNT := 22           # nests scattered through the wilds
 const NEST_BROOD := 36           # most defenders one nest can spit out
 const NEST_LOOT := {"gold": 90, "wood": 60, "stone": 30, "mana": 25}   # base payout, grows with distance

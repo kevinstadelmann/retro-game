@@ -73,6 +73,7 @@ func _ready() -> void:
 
 	top = _rich(root, "top", 660)
 	clock = _rich(root, "clock", 230)
+	goal = _rich(root, "goal", 300)
 	help = _rich(root, "help", 300)
 	help.add_theme_font_size_override("normal_font_size", 12)
 	help_refresh()
@@ -165,6 +166,23 @@ func _ready() -> void:
 		world_row.add_child(b)
 	world_desc = _label(ov, 16, Color("#b9a888"))
 	world_desc.text = Defs.WORLDS.vale.desc
+	diff_row = HBoxContainer.new()
+	diff_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	diff_row.add_theme_constant_override("separation", 8)
+	ov.add_child(diff_row)
+	for id in Defs.DIFF_ORDER:
+		var dd: Dictionary = Defs.DIFFICULTY[id]
+		var b := Button.new()
+		b.text = dd.name
+		b.tooltip_text = dd.desc
+		b.toggle_mode = true
+		b.button_pressed = id == "normal"
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(110, 32)
+		b.pressed.connect(func():
+			select_difficulty(id)
+			setting_changed.emit("difficulty", id))
+		diff_row.add_child(b)
 	overlay_go = _label(ov, 22, GOLD)
 	overlay_go.add_theme_font_override("font", title_font)
 	_build_settings(root)
@@ -190,6 +208,7 @@ func _layout() -> void:
 			"top": p.position = Vector2((vs.x - sz.x) / 2, 6)
 			"clock": p.position = Vector2(vs.x - sz.x - 6, 6)
 			"help": p.position = Vector2(6, 44)
+			"goal": p.position = Vector2(6, 44 + panels.help.get_combined_minimum_size().y + 6)
 			"bar":
 				var left: float = 6 + panels.info.get_combined_minimum_size().x + 6
 				var right: float = vs.x - 6 - panels.mini.get_combined_minimum_size().x - 6
@@ -357,6 +376,7 @@ func refresh() -> void:
 		ct += ("[color=#ff6a5a]%s in %s[/color]" if left < 25 else "%s in %s") % [name, _fmt(left)]
 	else:
 		ct += "[color=#ff6a5a]Hold the line! %d Gloam left[/color]" % sim.marching_count()
+	_refresh_goal()
 	if sim.kills > 0:
 		ct += "\n[color=#b9a888]Gloam slain: %d[/color]" % sim.kills
 	clock.text = ct + "[/right]"
@@ -369,6 +389,16 @@ func refresh() -> void:
 	if _mini_tick % 3 == 0:   # the minimap walks every unit: every 0.6 s is plenty
 		_refresh_minimap()
 	_layout()
+
+
+func _refresh_goal() -> void:
+	if sim.objective >= Defs.OBJECTIVES.size():
+		panels.goal.visible = false
+		return
+	panels.goal.visible = true
+	var o: Dictionary = Defs.OBJECTIVES[sim.objective]
+	var rw := _cost_str(o.reward) if not o.reward.is_empty() else "victory"
+	goal.text = "[color=#c9a868]GOAL %d/%d[/color]  %s\n[color=#b9a888]Reward: %s[/color]" % [sim.objective + 1, Defs.OBJECTIVES.size(), o.text, rw]
 
 
 func _refresh_info() -> void:
@@ -407,6 +437,13 @@ func _refresh_info() -> void:
 				buttons.append(["%s %s" % [t.name, _cost_str(t.cost)], "__tech:" + id, t.desc + ("\n" + why if why != "" else "")])
 		if b.type != "hearth":
 			buttons.append(["Demolish", "__demolish", "Refunds half the cost."])
+	elif sel.size() == 1 and sel[0] is Sim.Unit:
+		var u: Sim.Unit = sel[0]
+		var nxt := ""
+		if u.rank + 1 < Defs.RANKS.size():
+			nxt = " (%s at %d)" % [Defs.RANKS[u.rank + 1].name, Defs.RANKS[u.rank + 1].kills]
+		html = "[color=#ffcf6a][b]%s[/b][/color]  [color=#ffd36a]%s[/color]\nHP %d/%d · Damage %d\nKills %d%s\n%s" % [u.d.name, Defs.RANKS[u.rank].name,
+			ceili(u.hp), ceili(u.max_hp), roundi(sim.dmg_of(u)), u.kills, nxt, u.d.get("desc", "")]
 	elif sel.size() > 0:
 		var c := {}
 		for u in sel:
@@ -414,6 +451,9 @@ func _refresh_info() -> void:
 		var lines := []
 		for k in c:
 			lines.append("%d× %s" % [c[k], k])
+		var vets := sel.filter(func(x): return x is Sim.Unit and x.rank > 0).size()
+		if vets > 0:
+			lines.append("[color=#ffd36a]%d veteran%s[/color]" % [vets, "s" if vets > 1 else ""])
 		html = "[color=#ffcf6a][b]%d selected[/b][/color]\n%s\n[i]Right-click: move (even mid-fight). Right-click an enemy: attack it. Ctrl+right-click: attack-move.[/i]" % [sel.size(), "\n".join(lines)]
 	else:
 		html = "[color=#ffcf6a][b]Emberhold[/b][/color]\nSelect troops with a drag, or pick a building below."
@@ -496,6 +536,8 @@ func _on_mini_input(e: InputEvent) -> void:
 var grid_check: CheckBox
 var settings_panel: PanelContainer
 var help: RichTextLabel
+var goal: RichTextLabel
+var diff_row: HBoxContainer
 
 
 ## The help box always lists the keys as currently bound.
@@ -617,6 +659,7 @@ func _build_settings(parent: Control) -> void:
 func set_settings(s: Dictionary) -> void:
 	grid_check.set_pressed_no_signal(s.get("always_grid", false))
 	set_worlds_unlocked(int(s.get("worlds_unlocked", 1)))
+	select_difficulty(s.get("difficulty", "normal"))
 
 
 ## Worlds open one by one: a locked one says which world to win first.
@@ -633,6 +676,11 @@ func set_worlds_unlocked(n: int) -> void:
 		btns[k].tooltip_text = wd.desc if open else "Survive the Gloamtide in %s to unlock." % Defs.WORLDS[Defs.WORLD_ORDER[k - 1]].name
 		if not open and btns[k].button_pressed:
 			select_world("vale")
+
+
+func select_difficulty(id: String) -> void:
+	for c in diff_row.get_children():
+		c.set_pressed_no_signal(c.get_index() == Defs.DIFF_ORDER.find(id))
 
 
 func select_world(id: String) -> void:
