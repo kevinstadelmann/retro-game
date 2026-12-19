@@ -206,6 +206,27 @@ const WAVES := [
 
 const START_ARMY := [["warden", 0.5, 2], ["swordsman", -2, 3], ["swordsman", 3, 3], ["archer", -2, -2], ["archer", 3, -2]]
 const QUEUE_MAX := 5
+
+## The campaign: one chapter per world, in WORLD_ORDER. Each has an intro, a bonus objective
+## on top of surviving the Gloamtide, and a closing line when you win it.
+const CAMPAIGN := {
+	"vale": {"chapter": "Chapter I", "title": "The Last Ember",
+		"intro": "The river towns are gone. Of the Order of the Ember, only your caravan made it out of the marsh, carrying the last living coal of the great Hearth of Varrow.\n\nThe old maps call this valley Emberhold, as if someone always knew it would end here. Light the Hearth. Raise walls. Hold until the Gloamtide breaks.",
+		"bonus": {"id": "nests", "goal": 2, "text": "Raze %d Gloam Nests"},
+		"outro": "The Mirewretch sinks back into the river mud, and the valley is quiet for the first time in a year. But the scouts bring word: the Gloam came out of the south, out of the desert."},
+	"desert": {"chapter": "Chapter II", "title": "Ash and Sand",
+		"intro": "You follow the Gloam's trail south, into the Sunscar. Somewhere past the red mesas lies whatever woke them.\n\nWater is life here. Hold the oasis, watch the long horizon, and do not let the heat make you careless.",
+		"bonus": {"id": "towers", "goal": 4, "text": "Raise %d Watchtowers"},
+		"outro": "The Dune Tyrant falls, and in the sand where it died you find old dwarven stonework: a stair leading down. The trail goes underground."},
+	"mountain": {"chapter": "Chapter III", "title": "The Deep Roads",
+		"intro": "Beneath the desert lies Deepforge Hollow, a dwarf-hold abandoned long before the Gloam. Its forges are cold, but its stone is endless.\n\nThe tunnels will funnel the Gloam straight at you. Dig in, and learn the old arcana written on these walls.",
+		"bonus": {"id": "arcana", "goal": 1, "text": "Reach the Age of Arcana"},
+		"outro": "The Deepmaw is silenced. Carved over its lair you read the truth: the Gloam pours from the drowned throne beneath Mirrormere. End it there."},
+	"lakes": {"chapter": "Chapter IV", "title": "The Drowned Crown",
+		"intro": "Mirrormere: still water, green islands, and under the deepest lake a throne that should have stayed sunk.\n\nThe Drowned Sovereign leads the last and greatest Gloamtide. Hold the islands, and when it comes, kill it.",
+		"bonus": {"id": "boss", "goal": 1, "text": "Slay the Drowned Sovereign"},
+		"outro": "The Sovereign's crown sinks into the black water and the lakes go still. Across the land the Gloam falter, wander and fall. The Ember burns on: Emberhold endures."},
+}
 const BOSS_LOOT := {"gold": 400, "mana": 120}
 # repairs: a full repair costs this share of the building's price and takes this many seconds
 const REPAIR_COST := 0.4

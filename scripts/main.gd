@@ -113,6 +113,7 @@ func _ready() -> void:
 		hud.show_title()
 		hud.say("Run saved."))
 	hud.continue_pressed.connect(load_run)
+	hud.begin_pressed.connect(_begin)
 	hud.quit_pressed.connect(func():
 		finish_and_quit())
 	hud.has_save = has_save()
@@ -150,6 +151,10 @@ func _screenshots(dir: String) -> void:
 	hud.unlocked_ach = real
 	hud.best_stats = real_best
 	_on_start()
+	for i in 3:
+		await get_tree().process_frame
+	await _shot(dir + "/0d_intro.png")
+	_begin()
 	var c := sim.map.center
 	sim.res.gold = 4000; sim.res.wood = 4000; sim.res.stone = 1000; sim.res.mana = 600
 	for t in ["fisher", "farm", "farm", "cottage", "cottage", "manawell", "barracks", "sanctum", "tower", "tower", "lantern", "woodcut", "quarry"]:
@@ -318,6 +323,7 @@ func _world_shots(dir: String) -> void:
 		world_id = wid
 		new_game()
 		_on_start()
+		_begin()
 		paused = true
 		var c := sim.map.center
 		for t in ["cottage", "cottage", "farm", "farm", "woodcut", "quarry", "lantern", "barracks", "lorehall", "manawell", "sanctum", "tower", "tower"]:
@@ -430,7 +436,12 @@ func _on_game_over() -> void:
 	var fresh := _check_achievements(true)
 	_save_settings()
 	hud.set_settings(settings)
-	hud.show_end(sim.won, {"score": score, "best": rec.score, "new_best": new_best, "marks": marks,
+	var bonus := sim.chapter_bonus()
+	if bonus[1] > 0 and bonus[0] >= bonus[1]:
+		rec["bonus"] = true
+		settings.records[world_id] = rec
+		_save_settings()
+	hud.show_end(sim.won, {"bonus": bonus, "score": score, "best": rec.score, "new_best": new_best, "marks": marks,
 		"new_marks": new_marks, "unlocked": unlocked_now, "achievements": fresh})
 	if unlocked_now != "":   # a click goes straight on to the new world
 		world_id = unlocked_now
@@ -556,10 +567,17 @@ func _check_achievements(at_end := false) -> Array:
 	return fresh
 
 
+## "Light the Hearth" / "Try again": a fresh colony, opened by its chapter card.
 func _on_start() -> void:
 	if not started or sim.over:
 		if sim.over:
+			started = false
 			new_game()
+		hud.show_intro(world_id)
+
+
+func _begin() -> void:
+	if not started:
 		started = true
 		hud.hide_overlay()
 		audio.start_music()

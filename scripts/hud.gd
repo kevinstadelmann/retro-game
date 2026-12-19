@@ -14,6 +14,7 @@ signal quit_pressed
 signal demolish_pressed
 signal repair_pressed
 signal continue_pressed
+signal begin_pressed
 signal save_quit_pressed
 signal cancel_pressed(building_id: int, index: int)
 signal minimap_clicked(world_pos: Vector2)
@@ -57,6 +58,7 @@ var menu_box: VBoxContainer       # main menu / pause menu buttons
 var play_row: HBoxContainer       # Back + Light the Hearth under the world picker
 var end_row: HBoxContainer        # Play again / Main menu after a game
 var end_play: Button
+var intro_row: HBoxContainer
 var ach_panel: AchView
 var best_stats := {}
 var page := "menu"
@@ -266,6 +268,7 @@ func _ready() -> void:
 	overlay_go.add_theme_font_override("font", title_font)
 	play_row = _button_row(ov, [["Back", func(): show_title()], ["Light the Hearth", func(): start_pressed.emit()]])
 	end_row = _button_row(ov, [["Play again", func(): start_pressed.emit()], ["Main menu", func(): abandon_pressed.emit()]])
+	intro_row = _button_row(ov, [["Back", func(): show_play()], ["Begin", func(): begin_pressed.emit()]])
 	end_play = end_row.get_child(0)
 	menu_box = VBoxContainer.new()
 	menu_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -403,6 +406,7 @@ func _show_page(p: String) -> void:
 	page = p
 	overlay.visible = true
 	overlay_body.visible = p != "menu" and p != "pause"
+	intro_row.visible = p == "intro"
 	world_row.visible = p == "play"
 	world_desc.visible = p == "menu"
 	world_info.visible = p == "play"
@@ -427,6 +431,20 @@ func _show_page(p: String) -> void:
 		menu_box.add_child(_big_button(it[0], it[1]))
 	_set_game_hud(p == "pause")
 	call_deferred("_layout")
+
+
+## A chapter's opening card: its title, the story so far, and what this land asks of you.
+func show_intro(world_id: String) -> void:
+	var ch: Dictionary = Defs.CAMPAIGN.get(world_id, {})
+	if ch.is_empty():
+		begin_pressed.emit()
+		return
+	overlay_title.text = ch.title
+	overlay_title.add_theme_color_override("font_color", Color("#c9a868"))
+	var bonus: String = ch.bonus.text % ch.bonus.goal if ch.bonus.text.contains("%d") else ch.bonus.text
+	overlay_body.text = "%s  ·  %s\n\n%s\n\nObjective: survive until the Gloamtide breaks.\nChapter bonus: %s." % [
+		ch.chapter.to_upper(), Defs.WORLDS[world_id].name, ch.intro, bonus]
+	_show_page("intro")
 
 
 func show_pause() -> void:
@@ -469,6 +487,10 @@ func show_end(win: bool, r: Dictionary = {}) -> void:
 		for k in 3:
 			m.append(("[x] " if r.marks[k] else "[  ] ") + MARK_NAMES[k])
 		t += "\nMarks of honour (%d/3):  %s" % [r.marks.count(true), "   ".join(m)]
+		if r.has("bonus"):
+			t += "\nChapter bonus: %s %s" % ["[x]" if r.bonus[0] >= r.bonus[1] else "[  ]", r.bonus[2]]
+		if win and Defs.CAMPAIGN.has(sim.map.world):
+			t = Defs.CAMPAIGN[sim.map.world].outro + "\n\n" + t
 		if r.new_marks > 0:
 			t += "\n%d new mark%s earned!" % [r.new_marks, "s" if r.new_marks > 1 else ""]
 		if r.unlocked != "":
@@ -610,13 +632,20 @@ static func _noise_col(n: int) -> String:
 
 
 func _refresh_goal() -> void:
-	if sim.objective >= Defs.OBJECTIVES.size() or (overlay.visible and page != "pause"):
+	if overlay.visible and page != "pause":
 		panels.goal.visible = false
 		return
 	panels.goal.visible = true
-	var o: Dictionary = Defs.OBJECTIVES[sim.objective]
-	var rw := _cost_str(o.reward) if not o.reward.is_empty() else "victory"
-	goal.text = "[color=#c9a868]GOAL %d/%d[/color]  %s\n[color=#b9a888]Reward: %s[/color]" % [sim.objective + 1, Defs.OBJECTIVES.size(), o.text, rw]
+	var t := ""
+	if sim.objective < Defs.OBJECTIVES.size():
+		var o: Dictionary = Defs.OBJECTIVES[sim.objective]
+		var rw := _cost_str(o.reward) if not o.reward.is_empty() else "victory"
+		t = "[color=#c9a868]GOAL %d/%d[/color]  %s\n[color=#b9a888]Reward: %s[/color]" % [sim.objective + 1, Defs.OBJECTIVES.size(), o.text, rw]
+	var cb := sim.chapter_bonus()
+	if cb[1] > 0:
+		var ch: Dictionary = Defs.CAMPAIGN[sim.map.world]
+		t += ("\n" if t != "" else "") + "[color=#c9a868]%s[/color]  %s  [color=%s]%d/%d[/color]" % [ch.chapter.to_upper(), cb[2], "#9fdc7a" if cb[0] >= cb[1] else "#b9a888", cb[0], cb[1]]
+	goal.text = t
 
 
 func _refresh_info() -> void:

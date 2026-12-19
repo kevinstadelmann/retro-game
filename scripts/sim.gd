@@ -140,6 +140,8 @@ var sfx_budget := 0
 var rng := RandomNumberGenerator.new()
 var hearth: Building
 var boss: Unit = null      # the final horde's leader, while it lives
+var boss_slain := false
+var bonus_done := false     # the chapter bonus, once achieved, stays achieved
 var by_id := {}
 var tick := 0
 const IDLE_SLICES := 6   # idle Gloam think on one tick in six (they're just shuffling about)
@@ -171,7 +173,7 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal") -> void:
 	trained_types.clear(); built_types.clear(); units_lost = 0; best_streak = 0; max_pop = 0
 	units.clear(); sleep_cells.clear(); sleeper_count = 0; buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
 	age = 1; techs.clear()
-	nests.clear(); nests_razed = 0; boss = null
+	nests.clear(); nests_razed = 0; boss = null; boss_slain = false; bonus_done = false
 	kills = 0; cottages_lost = 0; _streak = 0; _streak_t = 0.0
 	next_id = 1; game_time = 0.0; wave_idx = 0; alarm = 0.0; over = false; won = false
 	flow_dirty = true; flow_sync = true; econ_timer = 0.0
@@ -1047,6 +1049,7 @@ func damage(t, amt: float, src = null) -> void:
 			_explode(t)
 		if t == boss:
 			boss = null
+			boss_slain = true
 			for k in Defs.BOSS_LOOT:
 				res[k] = res.get(k, 0) + Defs.BOSS_LOOT[k]
 			message.emit("%s is slain! The Gloamtide falters." % boss_name(), GOLD_C)
@@ -1086,6 +1089,28 @@ func _explode(u: Unit) -> void:
 	burst(u.pos, Color("#9aff5a"), 26)
 	_sfx("squelch")
 	wake_gloam(u.pos, 10.0 * T)
+
+
+## Progress on this world's chapter bonus: [done so far, goal, text].
+func chapter_bonus() -> Array:
+	var ch: Dictionary = Defs.CAMPAIGN.get(map.world, {})
+	if ch.is_empty():
+		return [0, 0, ""]
+	var b: Dictionary = ch.bonus
+	var cur := 0
+	match b.id:
+		"nests": cur = nests_razed
+		"towers":
+			for bb in buildings:
+				if bb.alive and bb.type == "tower":
+					cur += 1
+		"arcana": cur = 1 if age >= 3 else 0
+		"boss": cur = 1 if boss_slain else 0
+	if cur >= b.goal:
+		bonus_done = true
+	if bonus_done:
+		cur = b.goal
+	return [mini(cur, b.goal), b.goal, b.text % b.goal if b.text.contains("%d") else b.text]
 
 
 func boss_name() -> String:
@@ -1725,7 +1750,7 @@ func _end(win: bool) -> void:
 const SAVE_VERSION := 1
 const _SIM_VARS := ["game_time", "wave_idx", "alarm", "econ_timer", "objective", "trained", "hero_lvl", "hero_xp",
 	"hero_dead_t", "burst_cd", "rally_cd", "units_lost", "best_streak", "max_pop", "nests_razed", "kills",
-	"cottages_lost", "age", "next_id"]
+	"cottages_lost", "age", "next_id", "boss_slain", "bonus_done"]
 
 
 func save_state() -> Dictionary:
@@ -1779,7 +1804,7 @@ func load_state(d: Dictionary) -> bool:
 	wave_warned.assign(d.wave_warned)
 	wave_side.assign(d.wave_side)
 	for k in _SIM_VARS:
-		set(k, d[k])
+		set(k, d.get(k, get(k)))
 	for bd in d.buildings:
 		var b := place_building(bd.type, int(bd.tx), int(bd.ty), true)
 		by_id.erase(b.id)

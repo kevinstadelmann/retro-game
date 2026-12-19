@@ -34,6 +34,7 @@ func _init() -> void:
 	test_train_queue()
 	test_save_load()
 	test_new_gloam()
+	test_campaign()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -274,6 +275,23 @@ func test_new_gloam() -> void:
 	var gold0: int = sim.res.gold
 	sim.damage(sim.boss, 1e9)
 	check(sim.boss == null and sim.res.gold == gold0 + Defs.BOSS_LOOT.gold, "slaying the boss pays out")
+
+
+func test_campaign() -> void:
+	for w in Defs.WORLD_ORDER:
+		check(Defs.CAMPAIGN.has(w), "%s has a campaign chapter" % w)
+	var sim := Sim.new()
+	sim.new_game(3, "vale")
+	var cb := sim.chapter_bonus()
+	check(cb[0] == 0 and cb[1] == 2, "chapter I asks for 2 nests")
+	sim.nests_razed = 2
+	check(sim.chapter_bonus()[0] == 2, "razing them completes the bonus")
+	sim.nests_razed = 0
+	check(sim.chapter_bonus()[0] == 2, "and it stays complete")
+	sim.new_game(3, "lakes")
+	check(sim.chapter_bonus()[0] == 0, "chapter IV starts undone")
+	sim.boss_slain = true
+	check(sim.chapter_bonus()[0] == 1, "slaying the Sovereign completes chapter IV")
 
 
 func test_waypoints() -> void:
