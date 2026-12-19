@@ -60,6 +60,7 @@ func _draw() -> void:
 				for k in u.rank:   # gold chevrons for veteran ranks
 					var cx: float = sp.x + (k - (u.rank - 1) / 2.0) * 6
 					draw_polyline(PackedVector2Array([Vector2(cx - 3, sp.y - 4), Vector2(cx, sp.y - 7), Vector2(cx + 3, sp.y - 4)]), Color("#ffd36a"), 2.0)
+	_draw_orders()
 	if main.placing != "":
 		var d: Dictionary = Defs.BUILDINGS[main.placing]
 		var g: Vector2i = main.ghost_tile()
@@ -87,6 +88,86 @@ func _draw() -> void:
 		var r: Rect2 = main.drag_rect_screen()
 		draw_rect(r, Color(1, 0.83, 0.42, 0.08))
 		draw_rect(r, Color("#ffd36b"), false, 1.5)
+
+
+## Where the selection is headed: each unit's route through its waypoints, a marker on every
+## stop, the rally flag of selected barracks, and the tiles a selected gatherer works.
+func _draw_orders() -> void:
+	var marks := {}
+	for s in main.selected:
+		if s is Sim.Unit and s.alive and s.has_order:
+			var col: Color = Color(1.0, 0.42, 0.35, 0.55) if s.amove else Color(0.45, 0.95, 0.4, 0.5)
+			var pts := [s.pos, s.order_pos]
+			for w in s.waypoints:
+				pts.append(w)
+			for i in pts.size() - 1:
+				_ground_line(pts[i], pts[i + 1], col)
+			for i in range(1, pts.size()):
+				var key: Vector2i = Vector2i(int(pts[i].x / 24), int(pts[i].y / 24))
+				marks[key] = [pts[i], col, i == pts.size() - 1]
+		elif s is Sim.Building and s.alive:
+			if s.has_rally:
+				var c: Vector2 = s.pos
+				_ground_line(c, s.rally, Color(1.0, 0.83, 0.42, 0.75), 2.5)
+				_flag(s.rally, Color("#ffd36b"))
+			elif s.d.has("trains"):
+				_hint(s.pos, "Right-click to set a rally point")
+			if s.d.has("gather"):
+				_claimed(s)
+	for k in marks:
+		var m: Array = marks[k]
+		if m[2]:
+			_flag(m[0], Color(m[1], 1.0))
+		else:
+			var sp = _screen(Vector3(m[0].x / T, 0.05, m[0].y / T))
+			if sp != null:
+				draw_circle(sp, 4.0, Color(m[1], 0.9))
+				draw_arc(sp, 6.5, 0, TAU, 16, Color(0, 0, 0, 0.5), 1.5)
+
+
+func _ground_line(a: Vector2, b: Vector2, col: Color, width := 1.6) -> void:
+	var pa = _screen(Vector3(a.x / T, 0.05, a.y / T))
+	var pb = _screen(Vector3(b.x / T, 0.05, b.y / T))
+	if pa == null or pb == null:
+		return
+	var len: float = pa.distance_to(pb)
+	var n := maxi(1, int(len / 12.0))
+	for i in n:   # dashes
+		var f0 := float(i) / n
+		var f1 := f0 + 0.55 / n
+		draw_line(pa.lerp(pb, f0), pa.lerp(pb, f1), col, width, true)
+
+
+func _flag(p: Vector2, col: Color) -> void:
+	var base = _screen(Vector3(p.x / T, 0.0, p.y / T))
+	var tip = _screen(Vector3(p.x / T, 1.1, p.y / T))
+	if base == null or tip == null:
+		return
+	draw_arc(base, 7.0, 0, TAU, 20, Color(col, 0.8), 2.0, true)
+	draw_line(base, tip, Color("#2a2016"), 2.5, true)
+	var w: float = maxf(8.0, (base.y - tip.y) * 0.55)
+	draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(w, w * 0.3), tip + Vector2(0, w * 0.6)]), col)
+
+
+func _hint(p: Vector2, text: String) -> void:
+	var sp = _screen(Vector3(p.x / T, 2.6, p.y / T))
+	if sp == null:
+		return
+	var font: Font = main.hud.body_font
+	var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+	draw_rect(Rect2(sp - Vector2(sz.x / 2 + 6, 16), Vector2(sz.x + 12, 21)), Color(0.06, 0.05, 0.04, 0.7))
+	draw_string(font, sp - Vector2(sz.x / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#e6d6b4"))
+
+
+func _claimed(b) -> void:
+	var r := 6
+	for y in range(b.ty - r, b.ty + b.d.h + r):
+		for x in range(b.tx - r, b.tx + b.d.w + r):
+			if not sim.map.in_map(x, y) or sim.map.claim[y * Defs.MW + x] != b.id:
+				continue
+			var sp = _screen(Vector3(x + 0.5, 0.08, y + 0.5))
+			if sp != null:
+				draw_circle(sp, 3.0, Color(1.0, 0.83, 0.42, 0.75))
 
 
 func _height(type: String) -> float:

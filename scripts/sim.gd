@@ -57,6 +57,7 @@ class Unit:
 	var rank := 0
 	var brood := 0        # nests: defenders spawned so far
 	var last_hp := 0.0    # nests: hp at the last check, to notice attacks
+	var waypoints := PackedVector2Array()   # queued moves after order_pos (Ctrl/Shift+right-click)
 
 
 class Building:
@@ -78,6 +79,8 @@ class Building:
 	var has_rally := false
 	var tech := ""      # what a Lorehall is researching
 	var tech_t := 0.0
+	var repairing := false
+	var repair_debt := {}   # fractions of resources owed while repairing
 
 	func rect() -> Rect2:
 		return Rect2(tx * Defs.T, ty * Defs.T, d.w * Defs.T, d.h * Defs.T)
@@ -86,6 +89,9 @@ class Building:
 var map := GameMap.new()
 var res := {}
 var units: Array[Unit] = []
+## Sleeping Gloam far from your people are parked here, out of every per-tick loop,
+## and moved back into `units` as soon as their patch of map wakes up.
+var sleepers: Array[Unit] = []
 var buildings: Array[Building] = []
 var shots: Array[Dictionary] = []
 var bursts: Array[Dictionary] = []
@@ -156,7 +162,7 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal") -> void:
 	objective = 0; trained = 0
 	hero = null; hero_lvl = 1; hero_xp = 0; hero_dead_t = 0.0; burst_cd = 0.0; rally_cd = 0.0
 	trained_types.clear(); built_types.clear(); units_lost = 0; best_streak = 0; max_pop = 0
-	units.clear(); buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
+	units.clear(); sleepers.clear(); buildings.clear(); shots.clear(); bursts.clear(); by_id.clear()
 	age = 1; techs.clear()
 	nests.clear(); nests_razed = 0
 	kills = 0; cottages_lost = 0; _streak = 0; _streak_t = 0.0
@@ -197,9 +203,40 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal") -> void:
 			b.state = STATE_IDLE
 			b.home = b.pos
 		packs += 1
+	_place_siege_ring()
 	_place_nests()
+	active_timer = 0.0
+	_update_active(0.0)
 	fog_vis.clear()
 	update_fog()
+
+
+## The ring just beyond the clearing is crawling: dense packs a short walk from the hearth,
+## so every step outside the walls is a risk and every noisy building can rouse them.
+func _place_siege_ring() -> void:
+	var c := map.center
+	var packs := 0
+	var tries := 0
+	var want := int(Defs.SIEGE_PACKS * diff.packs)
+	while packs < want and tries < 40000:
+		tries += 1
+		var ang := rng.randf() * TAU
+		var dist := lerpf(Defs.SIEGE_MIN, Defs.SIEGE_MAX, sqrt(rng.randf()))
+		var x := int(c.x + cos(ang) * dist)
+		var y := int(c.y + sin(ang) * dist)
+		if not map.in_map(x, y) or map.blocked_t(x, y) or not map.reach[y * MW + x]:
+			continue
+		var n := rng.randi_range(6, 10) + int((dist - Defs.SIEGE_MIN) / 6.0)
+		for k in n:
+			var e := spawn_unit("skitter" if rng.randf() < 0.2 else "husk",
+				Vector2(x * T + 8 + rng.randi_range(-16, 16), y * T + 8 + rng.randi_range(-16, 16)))
+			e.state = STATE_IDLE
+			e.home = e.pos
+		if dist > Defs.SIEGE_MIN + 8 and rng.randf() < 0.3:
+			var b := spawn_unit("brute", Vector2(x * T + 8, y * T + 8))
+			b.state = STATE_IDLE
+			b.home = b.pos
+		packs += 1
 
 
 ## Nests sit deep in the wilds, well apart, each with a guard pack around it.
@@ -377,6 +414,76 @@ func demolish(b: Building) -> void:
 		res[k] += int(b.d.cost[k] / 2)
 	remove_building(b)
 	sound.emit("crash")
+
+
+## Repair: the builders patch a damaged building back up over time. A full repair costs
+## REPAIR_COST of the building's price, paid bit by bit as the hit points come back;
+## it pauses while the building is under attack and stops if you run dry.
+func repair_cost(b: Building) -> Dictionary:
+	var out := {}
+	if b == null or b.max_hp <= 0:
+		return out
+	var frac := (b.max_hp - b.hp) / b.max_hp
+	var cost: Dictionary = b.d.get("cost", {})
+	if cost.is_empty():
+		cost = {"wood": 60, "stone": 40}  # the hearth has no price; patching it takes timber and stone
+	for k in cost:
+		var n := int(ceil(cost[k] * Defs.REPAIR_COST * frac))
+		if n > 0:
+			out[k] = n
+	return out
+
+
+func why_not_repair(b: Building) -> String:
+	if b == null or not b.alive:
+		return "Nothing to repair"
+	if b.hp >= b.max_hp - 0.5:
+		return "Already at full health"
+	for k in repair_cost(b):
+		if res.get(k, 0) <= 0:
+			return "Need %s" % k
+	return ""
+
+
+func set_repair(b: Building, on: bool) -> bool:
+	if b == null or not b.alive:
+		return false
+	if on and why_not_repair(b) != "":
+		return false
+	b.repairing = on
+	return true
+
+
+func _update_repairs(dt: float) -> void:
+	for b in buildings:
+		if not b.repairing:
+			continue
+		if b.hp >= b.max_hp:
+			b.hp = b.max_hp
+			b.repairing = false
+			continue
+		if b.hit > 0:
+			continue  # can't hammer while it's being clawed
+		var heal := minf(b.max_hp * dt / Defs.REPAIR_TIME, b.max_hp - b.hp)
+		var cost: Dictionary = b.d.get("cost", {})
+		if cost.is_empty():
+			cost = {"wood": 60, "stone": 40}
+		var frac := heal / b.max_hp
+		var ok := true
+		for k in cost:
+			if res.get(k, 0) < cost[k] * Defs.REPAIR_COST * frac:
+				ok = false
+		if not ok:
+			b.repairing = false
+			message.emit("Repairs stopped: not enough resources", AMBER)
+			continue
+		for k in cost:
+			b.repair_debt[k] = b.repair_debt.get(k, 0.0) + cost[k] * Defs.REPAIR_COST * frac
+			var whole := int(b.repair_debt[k])
+			if whole > 0:
+				res[k] -= whole
+				b.repair_debt[k] -= whole
+		b.hp += heal
 
 
 func stats() -> Dictionary:
@@ -585,7 +692,8 @@ func finish_tech(id: String) -> void:
 
 ## Plain move (attack=false): troops walk there and ignore enemies until they arrive (retreat, reposition).
 ## Attack-move (attack=true): troops fight anything they meet on the way.
-func order_move(troops: Array, p: Vector2, attack := false) -> void:
+## queue=true adds a waypoint after the current orders instead of replacing them.
+func order_move(troops: Array, p: Vector2, attack := false, queue := false) -> void:
 	var n := troops.size()
 	if n == 0:
 		return
@@ -593,9 +701,14 @@ func order_move(troops: Array, p: Vector2, attack := false) -> void:
 	for i in n:
 		var u: Unit = troops[i]
 		var g := p + Vector2((i % cols - (cols - 1) / 2.0) * 12, (i / cols - (cols - 1) / 2.0) * 12)
+		if queue and u.has_order:
+			u.waypoints.append(g)
+			u.amove = u.amove or attack
+			continue
 		u.has_order = true; u.order_pos = g; u.amove = attack; u.target = null; u.focus = null
+		u.waypoints = PackedVector2Array()
 		u.path = map.find_path(u.pos, g)
-	bursts.append({"p": p, "v": Vector2.ZERO, "t": 0.3, "c": Color("#ff6a5a") if attack else Color("#6fd34a")})
+	bursts.append({"p": p, "v": Vector2.ZERO, "t": 0.3, "c": Color("#ff6a5a") if attack else (Color("#6fc8ff") if queue else Color("#6fd34a"))})
 	sound.emit("click")
 
 
@@ -603,6 +716,7 @@ func order_move(troops: Array, p: Vector2, attack := false) -> void:
 func order_attack(troops: Array, enemy: Unit) -> void:
 	for u in troops:
 		u.focus = enemy; u.target = enemy; u.has_order = false; u.path = PackedVector2Array()
+		u.waypoints = PackedVector2Array()
 	burst(enemy.pos, Color("#ff6a5a"), 6)
 	sound.emit("click")
 
@@ -750,6 +864,39 @@ func _update_active(dt: float) -> void:
 		for y in range(maxi(cy - 2, 0), mini(cy + 3, AW)):
 			for x in range(maxi(cx - 2, 0), mini(cx + 3, AW)):
 				active[y * AW + x] = 1
+	_sort_sleepers()
+
+
+## Park sleepers whose patch went quiet and bring back the ones whose patch woke.
+func _sort_sleepers() -> void:
+	var keep: Array[Unit] = []
+	var woke := false
+	for u in sleepers:
+		if u.alive and u.state == STATE_IDLE and not _active_at(u.pos):
+			keep.append(u)
+		elif u.alive:
+			units.append(u)
+			woke = true
+	var stay: Array[Unit] = []
+	var parked := false
+	for u in units:
+		if u.team == GLOAM and u.state == STATE_IDLE and u.alive and not _active_at(u.pos):
+			keep.append(u)
+			parked = true
+		else:
+			stay.append(u)
+	if parked:
+		units = stay
+	sleepers = keep
+
+
+## Every Gloam on the map, awake or asleep.
+func gloam_total() -> int:
+	var n := sleepers.size()
+	for u in units:
+		if u.team == GLOAM:
+			n += 1
+	return n
 
 
 func _active_at(p: Vector2) -> bool:
@@ -1090,6 +1237,7 @@ func update(dt: float) -> void:
 	_update_economy(dt)
 	_update_training(dt)
 	_update_research(dt)
+	_update_repairs(dt)
 	_update_active(dt)
 	_rebuild_grid()
 	path_budget = 40
@@ -1332,7 +1480,12 @@ func _move_along(u: Unit, dt: float) -> void:
 			u.path.remove_at(0)
 	elif u.has_order:
 		if step_toward(u, u.order_pos, u.d.speed, dt).arrived or u.pos.distance_to(u.order_pos) < 6:
-			u.has_order = false
+			if u.waypoints.size() > 0:
+				u.order_pos = u.waypoints[0]
+				u.waypoints.remove_at(0)
+				u.path = map.find_path(u.pos, u.order_pos)
+			else:
+				u.has_order = false
 
 
 func _update_gloam(u: Unit, dt: float) -> void:

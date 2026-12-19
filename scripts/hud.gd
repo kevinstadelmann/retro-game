@@ -12,6 +12,7 @@ signal ability_pressed(id: String)
 signal abandon_pressed
 signal quit_pressed
 signal demolish_pressed
+signal repair_pressed
 signal minimap_clicked(world_pos: Vector2)
 signal start_pressed
 signal world_selected(id: String)
@@ -29,7 +30,9 @@ var vignette: ColorRect
 var top: RichTextLabel
 var clock: RichTextLabel
 var info_text: RichTextLabel
-var info_buttons: HBoxContainer
+var info_buttons: HFlowContainer
+var info_hp: ProgressBar
+var info_hp_fill: StyleBoxFlat
 var build_buttons := {}
 var log_box: VBoxContainer
 var mini_rect: TextureRect
@@ -123,17 +126,36 @@ func _ready() -> void:
 	panels.hero.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: hero_clicked.emit())
 
 	# info panel
+	# selection / command panel: bottom centre, above the build bar, big enough to read at a glance
 	var info_panel := _panel(root, "info")
-	info_panel.custom_minimum_size = Vector2(230, 70)
+	info_panel.add_theme_stylebox_override("panel", _box(Color(0.07, 0.065, 0.06, 0.94), Color("#8a6e48")))
+	info_panel.custom_minimum_size = Vector2(580, 0)
 	var iv := VBoxContainer.new()
+	iv.add_theme_constant_override("separation", 6)
 	info_panel.add_child(iv)
 	info_text = RichTextLabel.new()
 	info_text.bbcode_enabled = true
 	info_text.fit_content = true
-	info_text.custom_minimum_size = Vector2(220, 0)
-	info_text.add_theme_font_size_override("normal_font_size", 12)
+	info_text.scroll_active = false
+	info_text.custom_minimum_size = Vector2(564, 0)
+	info_text.add_theme_font_size_override("normal_font_size", 16)
+	info_text.add_theme_font_size_override("bold_font_size", 20)
 	iv.add_child(info_text)
-	info_buttons = HBoxContainer.new()
+	info_hp = ProgressBar.new()
+	info_hp.show_percentage = false
+	info_hp.custom_minimum_size = Vector2(564, 10)
+	var hb := StyleBoxFlat.new()
+	hb.bg_color = Color("#1a1512")
+	hb.set_corner_radius_all(3)
+	info_hp.add_theme_stylebox_override("background", hb)
+	info_hp_fill = StyleBoxFlat.new()
+	info_hp_fill.bg_color = Color("#7bea5a")
+	info_hp_fill.set_corner_radius_all(3)
+	info_hp.add_theme_stylebox_override("fill", info_hp_fill)
+	iv.add_child(info_hp)
+	info_buttons = HFlowContainer.new()
+	info_buttons.add_theme_constant_override("h_separation", 6)
+	info_buttons.add_theme_constant_override("v_separation", 6)
 	iv.add_child(info_buttons)
 
 	# minimap
@@ -227,17 +249,22 @@ func _layout() -> void:
 			"help": p.position = Vector2(6, 44)
 			"goal": p.position = Vector2(6, 44 + panels.help.get_combined_minimum_size().y + 6)
 			"bar":
-				var left: float = 6 + panels.info.get_combined_minimum_size().x + 6
+				var left: float = 6 + panels.hero.get_combined_minimum_size().x + 6
 				var right: float = vs.x - 6 - panels.mini.get_combined_minimum_size().x - 6
 				p.position = Vector2(maxf(left, left + (right - left - sz.x) / 2), vs.y - sz.y - 6)
-			"info": p.position = Vector2(6, vs.y - sz.y - 6)
-			"hero": p.position = Vector2(6, vs.y - panels.info.get_combined_minimum_size().y - 6 - sz.y - 6)
+			"hero": p.position = Vector2(6, vs.y - sz.y - 6)
 			"mini": p.position = Vector2(vs.x - sz.x - 6, vs.y - sz.y - 6)
+			"settings": p.position = ((vs - sz) / 2).floor()
 			"overlay_box": p.position = (vs - sz) / 2
 			"ach": p.position = (vs - sz) / 2
 			"settings_btn": p.position = Vector2(vs.x - sz.x - 6, 6 + panels.clock.get_combined_minimum_size().y + 6)
 			"menu_btn": p.position = Vector2(vs.x - sz.x - 6 - panels.settings_btn.get_combined_minimum_size().x - 6, 6 + panels.clock.get_combined_minimum_size().y + 6)
-			"settings": p.position = Vector2(vs.x - sz.x - 6, 6 + panels.clock.get_combined_minimum_size().y + 50)
+	# the command panel sits centred right above the build bar (placed after the bar)
+	var ip: Control = panels.info
+	var isz := ip.get_combined_minimum_size()
+	var bar_top: float = panels.bar.position.y
+	var max_x: float = vs.x - 6 - panels.mini.get_combined_minimum_size().x - 6 - isz.x
+	ip.position = Vector2(clampf((vs.x - isz.x) / 2, 6, maxf(6, max_x)), bar_top - isz.y - 6).floor()
 	log_box.position = Vector2((vs.x - 600) / 2, 56)
 
 
@@ -421,7 +448,16 @@ const GAME_PANELS := ["top", "clock", "help", "goal", "bar", "info", "mini", "he
 
 
 ## The in-game panels hide behind the main menu, world picker and end screen (not the pause menu).
+var _game_hud := false
+
+
+func started_hud() -> bool:
+	return _game_hud
+
+
 func _set_game_hud(on: bool) -> void:
+	_game_hud = on
+	_last_info = ""
 	for k in GAME_PANELS:
 		if panels.has(k):
 			panels[k].visible = on
@@ -571,6 +607,13 @@ func _refresh_info() -> void:
 					continue
 				var why := sim.why_not_tech(b, id)
 				buttons.append(["%s %s" % [t.name, _cost_str(t.cost)], "__tech:" + id, t.desc + ("\n" + why if why != "" else "")])
+		if b.repairing:
+			html += "\n[color=#9fdc7a]Repairing… (%d%%)[/color]" % int(b.hp / b.max_hp * 100)
+			buttons.append(["Stop repair (%s)" % Keybinds.key_name(Keybinds.key_of("repair")), "__repair", "Stop the repairs."])
+		elif b.hp < b.max_hp - 0.5:
+			var why := sim.why_not_repair(b)
+			buttons.append(["Repair (%s) %s" % [Keybinds.key_name(Keybinds.key_of("repair")), _cost_str(sim.repair_cost(b))], "__repair",
+				"Builders patch it back to full health over %ds. Pauses while it's under attack.%s" % [int(Defs.REPAIR_TIME), ("\n" + why) if why != "" else ""]])
 		if b.type != "hearth":
 			buttons.append(["Demolish", "__demolish", "Refunds half the cost."])
 	elif sel.size() == 1 and sel[0] is Sim.Unit:
@@ -598,10 +641,18 @@ func _refresh_info() -> void:
 		var vets := sel.filter(func(x): return x is Sim.Unit and x.rank > 0).size()
 		if vets > 0:
 			lines.append("[color=#ffd36a]%d veteran%s[/color]" % [vets, "s" if vets > 1 else ""])
-		html = "[color=#ffcf6a][b]%d selected[/b][/color]\n%s\n[i]Right-click: move (even mid-fight). Right-click an enemy: attack it. Ctrl+right-click: attack-move.[/i]" % [sel.size(), "\n".join(lines)]
-	else:
-		html = "[color=#ffcf6a][b]Emberhold[/b][/color]\nSelect troops with a drag, or pick a building below."
-	var key := html + str(buttons)
+		html = "[color=#ffcf6a][b]%d selected[/b][/color]\n%s\n[i]Right-click: move · on an enemy: attack · Alt: attack-move · Ctrl/Shift: add a waypoint · Ctrl+1–9: make a group[/i]" % [sel.size(), "\n".join(lines)]
+	var hp_f := -1.0
+	if sel.size() == 1 and main.placing == "":
+		hp_f = sel[0].hp / maxf(sel[0].max_hp, 1.0)
+	var show := html != ""
+	if panels.info.visible != (show and started_hud()):
+		panels.info.visible = show and started_hud()
+	info_hp.visible = hp_f >= 0.0
+	if hp_f >= 0.0:
+		info_hp.value = hp_f * 100.0
+		info_hp_fill.bg_color = Color("#7bea5a") if hp_f > 0.5 else (Color("#ffcf6a") if hp_f > 0.25 else Color("#ff4a3a"))
+	var key := html + str(buttons) + str(hp_f >= 0.0)
 	if key == _last_info:
 		return
 	_last_info = key
@@ -613,7 +664,13 @@ func _refresh_info() -> void:
 		btn.text = bt[0]
 		btn.tooltip_text = bt[2]
 		btn.focus_mode = Control.FOCUS_NONE
+		btn.custom_minimum_size = Vector2(0, 40)
+		btn.add_theme_font_size_override("font_size", 15)
 		var id: String = bt[1]
+		if id == "__repair":
+			btn.pressed.connect(func(): repair_pressed.emit())
+			info_buttons.add_child(btn)
+			continue
 		if id.begins_with("__ab:"):
 			btn.pressed.connect(func(): ability_pressed.emit(id.substr(5)))
 		elif id.begins_with("__tech:"):
@@ -621,6 +678,7 @@ func _refresh_info() -> void:
 		else:
 			btn.pressed.connect(func(): demolish_pressed.emit() if id == "__demolish" else train_pressed.emit(id))
 		info_buttons.add_child(btn)
+	_layout.call_deferred()
 
 
 func _refresh_minimap() -> void:
@@ -699,8 +757,8 @@ func help_refresh() -> void:
 		return
 	var k := func(a): return Keybinds.key_name(Keybinds.key_of(a))
 	var pan: String = k.call("pan_up") + k.call("pan_left") + k.call("pan_down") + k.call("pan_right")
-	help.text = "[color=#b9a888]%s/arrows/edges: pan · wheel: zoom\nL-drag: select · double-click: all of a type\nR-click: move / attack\nCtrl+R-click: attack-move\nBuild keys on each button · shift: keep building\n%s: all troops · %s: demolish · %s: cancel\n%s: pause · %s: speed · %s: music · %s: grid · %s: fps\n%s: hero · %s / %s: hero abilities · %s: idle troops[/color]" % [
-		pan, k.call("all_troops"), k.call("demolish"), k.call("cancel"), k.call("pause"),
+	help.text = "[color=#b9a888]%s/arrows/edges: pan · wheel: zoom\nL-drag: select (shift adds) · double-click: all of a type\nR-click: move / attack · Alt+R-click: attack-move\nCtrl/Shift+R-click: add a waypoint\nCtrl+1–9: set group · 1–9: select · twice: jump\nBuild keys on each button · shift: keep building\n%s: all troops · %s: repair · %s: demolish · %s: cancel\n%s: pause · %s: speed · %s: music · %s: grid · %s: fps\n%s: hero · %s / %s: hero abilities · %s: idle troops[/color]" % [
+		pan, k.call("all_troops"), k.call("repair"), k.call("demolish"), k.call("cancel"), k.call("pause"),
 		k.call("speed"), k.call("music"), k.call("grid"), k.call("fps"),
 		k.call("hero"), k.call("hero_burst"), k.call("hero_rally"), k.call("idle")]
 	if grid_check:
@@ -789,12 +847,12 @@ func _build_settings(parent: Control) -> void:
 	kt.add_theme_color_override("font_color", GOLD)
 	v.add_child(kt)
 	var hint := Label.new()
-	hint.text = "Click a key, then press the new one (Esc cancels).\nArrow keys always pan; Backspace always demolishes."
+	hint.text = "Click a key, then press the new one (Esc cancels).\nArrow keys always pan; Backspace always demolishes.\nNumber keys 1–9 are kept for control groups."
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", Color("#b9a888"))
 	v.add_child(hint)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(300, 300)
+	scroll.custom_minimum_size = Vector2(420, 380)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(scroll)
 	var grid := GridContainer.new()
@@ -835,7 +893,9 @@ func _build_settings(parent: Control) -> void:
 	row.add_child(close)
 	settings_panel.visible = false
 	_refresh_keys()
-	btn.pressed.connect(func(): settings_panel.visible = not settings_panel.visible)
+	btn.pressed.connect(func():
+		settings_panel.visible = not settings_panel.visible
+		_layout())
 
 
 func set_settings(s: Dictionary) -> void:

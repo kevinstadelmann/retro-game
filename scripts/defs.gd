@@ -70,39 +70,39 @@ const BUILDINGS := {
 	"hearth": {"name": "Ember-Hearth", "w": 3, "h": 3, "hp": 1600, "cost": {}, "warm": 11, "gold": 5, "mana": 1,
 		"workers": 6, "food": 10, "pop": 6, "vision": 10,
 		"desc": "The heart of the colony. If it falls, all is lost."},
-	"cottage": {"name": "Cottage", "key": "1", "w": 2, "h": 2, "hp": 260, "cost": {"wood": 20, "gold": 30},
+	"cottage": {"name": "Cottage", "key": "V", "w": 2, "h": 2, "hp": 260, "cost": {"wood": 20, "gold": 30},
 		"need_food": 3, "workers": 4, "pop": 5, "gold": 3, "vision": 4,
 		"desc": "+5 colonists, +4 workers, +3 gold. Eats 3 food. Falls = its people rise as Gloam."},
-	"farm": {"name": "Farm", "key": "2", "w": 2, "h": 2, "hp": 180, "cost": {"wood": 15, "gold": 25},
+	"farm": {"name": "Farm", "key": "J", "w": 2, "h": 2, "hp": 180, "cost": {"wood": 15, "gold": 25},
 		"need_workers": 1, "field": Terrain.MEADOW, "vision": 3, "flat": true,
 		"desc": "Grows food only on fertile grass: up to +10 food from the grass under and around it. Needs 1 worker."},
-	"woodcut": {"name": "Woodcutter", "key": "3", "w": 1, "h": 1, "hp": 150, "cost": {"wood": 8, "gold": 20},
+	"woodcut": {"name": "Woodcutter", "key": "X", "w": 1, "h": 1, "hp": 150, "cost": {"wood": 8, "gold": 20},
 		"need_workers": 1, "gather": Terrain.TREE, "res": "wood", "vision": 4,
 		"desc": "Cuts nearby trees (radius 3) for wood."},
 	"fisher": {"name": "Fisher's Hut", "key": "B", "w": 1, "h": 1, "hp": 140, "cost": {"wood": 12, "gold": 15},
 		"need_workers": 1, "gather": Terrain.WATER, "res": "food", "vision": 4,
 		"desc": "Fishes nearby water (radius 3) for food. Build it on the shore."},
-	"quarry": {"name": "Quarry", "key": "4", "w": 1, "h": 1, "hp": 150, "cost": {"wood": 20, "gold": 30},
+	"quarry": {"name": "Quarry", "key": "U", "w": 1, "h": 1, "hp": 150, "cost": {"wood": 20, "gold": 30},
 		"need_workers": 2, "gather": Terrain.ROCK, "res": "stone", "vision": 4,
 		"desc": "Breaks nearby rock (radius 3) for stone."},
-	"manawell": {"age": 3, "name": "Mana Well", "key": "5", "w": 2, "h": 2, "hp": 220, "cost": {"wood": 20, "stone": 5, "gold": 40},
+	"manawell": {"age": 3, "name": "Mana Well", "key": "N", "w": 2, "h": 2, "hp": 220, "cost": {"wood": 20, "stone": 5, "gold": 40},
 		"need_workers": 1, "mana": 3, "vision": 4, "desc": "Draws +3 mana from the ley lines. Needs 1 worker."},
-	"lantern": {"name": "Lantern Post", "key": "6", "w": 1, "h": 1, "hp": 120, "cost": {"wood": 10, "gold": 15},
+	"lantern": {"name": "Lantern Post", "key": "L", "w": 1, "h": 1, "hp": 120, "cost": {"wood": 10, "gold": 15},
 		"warm": 6, "vision": 6, "desc": "Spreads the warm glow so you can build further out."},
-	"palisade": {"name": "Palisade", "key": "7", "w": 1, "h": 1, "hp": 320, "cost": {"wood": 4},
+	"palisade": {"name": "Palisade", "key": "P", "w": 1, "h": 1, "hp": 320, "cost": {"wood": 4},
 		"wall": true, "flat": true, "vision": 1, "desc": "Cheap timber wall. The Gloam has to chew through it."},
-	"stonewall": {"age": 2, "name": "Stone Wall", "key": "8", "w": 1, "h": 1, "hp": 900, "cost": {"stone": 6},
+	"stonewall": {"age": 2, "name": "Stone Wall", "key": "Z", "w": 1, "h": 1, "hp": 900, "cost": {"stone": 6},
 		"wall": true, "flat": true, "vision": 1, "desc": "Heavy wall. Holds a long time."},
-	"tower": {"age": 2, "name": "Watchtower", "key": "9", "w": 1, "h": 1, "hp": 400, "cost": {"wood": 20, "stone": 10, "gold": 40},
+	"tower": {"age": 2, "name": "Watchtower", "key": "T", "w": 1, "h": 1, "hp": 400, "cost": {"wood": 20, "stone": 10, "gold": 40},
 		"need_workers": 1, "range": 6.5 * T, "dmg": 13, "rate": 0.75, "vision": 8,
 		"desc": "A crossbowman on a post. Range 6.5. Needs 1 worker."},
-	"barracks": {"name": "Barracks", "key": "0", "w": 2, "h": 2, "hp": 500, "cost": {"wood": 40, "gold": 60},
+	"barracks": {"name": "Barracks", "key": "K", "w": 2, "h": 2, "hp": 500, "cost": {"wood": 40, "gold": 60},
 		"need_workers": 2, "vision": 5, "trains": ["swordsman", "archer", "paladin"],
 		"desc": "Trains Swordsmen, Archers and Paladins. Needs 2 workers."},
-	"lorehall": {"name": "Lorehall", "key": "R", "w": 2, "h": 2, "hp": 380, "cost": {"wood": 40, "gold": 50},
+	"lorehall": {"name": "Lorehall", "key": "O", "w": 2, "h": 2, "hp": 380, "cost": {"wood": 40, "gold": 50},
 		"need_workers": 1, "vision": 4, "research": true,
 		"desc": "Scholars research the next age and upgrades, one at a time. Needs 1 worker."},
-	"sanctum": {"age": 3, "name": "Arcane Sanctum", "key": "T", "w": 2, "h": 2, "hp": 420,
+	"sanctum": {"age": 3, "name": "Arcane Sanctum", "key": "Y", "w": 2, "h": 2, "hp": 420,
 		"cost": {"wood": 30, "stone": 20, "gold": 80, "mana": 20}, "need_workers": 2, "vision": 5,
 		"trains": ["mage", "cleric"], "desc": "Trains Mages and Clerics. Needs 2 workers."},
 }
@@ -127,11 +127,11 @@ const UNITS := {
 	"cleric": {"age": 3, "name": "Cleric", "team": Team.PLAYER, "hp": 56, "speed": 40, "range": 4.5 * T, "dmg": 0, "heal": 18, "heal_cost": 2,
 		"rate": 1.3, "cost": {"gold": 50, "mana": 25}, "food": 1, "vision": 6, "r": 5,
 		"desc": "Heals the most wounded ally nearby. Each heal costs 2 mana."},
-	"husk": {"name": "Husk", "team": Team.GLOAM, "hp": 55, "speed": 20, "range": 11, "dmg": 11, "rate": 1.0, "r": 5, "aggro": 5 * T},
-	"skitter": {"name": "Skitter", "team": Team.GLOAM, "hp": 29, "speed": 58, "range": 10, "dmg": 6, "rate": 0.55, "r": 4, "aggro": 7 * T},
+	"husk": {"name": "Husk", "team": Team.GLOAM, "hp": 72, "speed": 21, "range": 11, "dmg": 14, "rate": 1.0, "r": 5, "aggro": 5 * T},
+	"skitter": {"name": "Skitter", "team": Team.GLOAM, "hp": 38, "speed": 60, "range": 10, "dmg": 8, "rate": 0.55, "r": 4, "aggro": 7 * T},
 	# a Gloam nest: stationary, spits out defenders while it is under attack, pays out when razed
 	"nest": {"name": "Gloam Nest", "team": Team.GLOAM, "hp": 1500, "speed": 0, "range": 0, "dmg": 0, "rate": 3.0, "r": 18, "aggro": 0, "nest": true},
-	"brute": {"name": "Brute", "team": Team.GLOAM, "hp": 468, "speed": 15, "range": 15, "dmg": 56, "rate": 1.7, "r": 8, "aggro": 5 * T},
+	"brute": {"name": "Brute", "team": Team.GLOAM, "hp": 600, "speed": 15, "range": 15, "dmg": 70, "rate": 1.7, "r": 8, "aggro": 5 * T},
 }
 
 ## Worlds: map generation thresholds (higher = rarer) and the look of each place.
@@ -187,12 +187,19 @@ const TECH_ORDER := ["age2", "age3", "steel", "walls", "longbow", "masonry", "ru
 
 ## Hordes: time in seconds and how many of each Gloam. The last one is the Gloamtide from every side.
 const WAVES := [
-	{"t": 150, "n": {"husk": 12}},
-	{"t": 300, "n": {"husk": 20, "skitter": 8}},
-	{"t": 450, "n": {"husk": 30, "skitter": 12, "brute": 1}},
-	{"t": 600, "n": {"husk": 45, "skitter": 20, "brute": 3}},
-	{"t": 750, "n": {"husk": 60, "skitter": 30, "brute": 5}},
-	{"t": 960, "n": {"husk": 260, "skitter": 110, "brute": 16}, "final": true},
+	{"t": 150, "n": {"husk": 16, "skitter": 4}},
+	{"t": 300, "n": {"husk": 32, "skitter": 14}},
+	{"t": 450, "n": {"husk": 48, "skitter": 20, "brute": 2}},
+	{"t": 600, "n": {"husk": 70, "skitter": 32, "brute": 5}},
+	{"t": 750, "n": {"husk": 95, "skitter": 45, "brute": 8}},
+	{"t": 960, "n": {"husk": 400, "skitter": 170, "brute": 26}, "final": true},
 ]
 
-const START_ARMY := [["warden", 0.5, 2], ["swordsman", -2, 3], ["swordsman", 3, 3], ["paladin", 0.5, 4], ["archer", -2, -2], ["archer", 3, -2], ["cleric", -2.5, 1]]
+const START_ARMY := [["warden", 0.5, 2], ["swordsman", -2, 3], ["swordsman", 3, 3], ["archer", -2, -2], ["archer", 3, -2]]
+# repairs: a full repair costs this share of the building's price and takes this many seconds
+const REPAIR_COST := 0.4
+const REPAIR_TIME := 20.0
+# the siege ring: dense Gloam packs in a band just past the clearing (tiles from the hearth)
+const SIEGE_PACKS := 760
+const SIEGE_MIN := 24.0
+const SIEGE_MAX := 58.0

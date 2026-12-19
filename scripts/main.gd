@@ -32,6 +32,9 @@ var _drag_now := Vector2.ZERO
 var _dragging := false
 var _paint := false
 var _double := false
+var groups := {}             # control groups: digit -> Array of units/buildings
+var _last_group := -1
+var _last_group_t := 0
 
 
 func _ready() -> void:
@@ -60,6 +63,7 @@ func _ready() -> void:
 	hud.build_pressed.connect(start_placing)
 	hud.train_pressed.connect(func(t): sim.train(selected_building(), t))
 	hud.demolish_pressed.connect(_demolish)
+	hud.repair_pressed.connect(_repair)
 	hud.research_pressed.connect(func(id): sim.research(selected_building(), id))
 	hud.minimap_clicked.connect(func(p): focus = Vector3(p.x / T, 0, p.y / T))
 	hud.start_pressed.connect(_on_start)
@@ -149,6 +153,23 @@ func _screenshots(dir: String) -> void:
 		await get_tree().process_frame
 	await _shot(dir + "/2b_placing_quarry.png")
 	placing = ""
+	# routes: a squad with waypoints, then a barracks with its rally flag
+	var squad0: Array = selected.filter(func(s): return s is Sim.Unit).slice(0, 4)
+	sim.order_move(squad0, Vector2((c.x + 6) * T, (c.y + 4) * T))
+	sim.order_move(squad0, Vector2((c.x + 8) * T, (c.y - 3) * T), false, true)
+	sim.order_move(squad0, Vector2((c.x + 2) * T, (c.y - 7) * T), false, true)
+	selected = squad0
+	for i in 5:
+		await get_tree().process_frame
+	await _shot(dir + "/2c_waypoints.png")
+	for b in sim.buildings:
+		if b.type == "barracks":
+			b.rally = Vector2((c.x - 7) * T, (c.y + 3) * T); b.has_rally = true
+			b.hp = b.max_hp * 0.45
+			selected = [b]
+	for i in 5:
+		await get_tree().process_frame
+	await _shot(dir + "/2d_rally_repair.png")
 	# a night battle right at the gates
 	for k in 60:
 		var e := sim.spawn_unit("brute" if k % 13 == 0 else ("skitter" if k % 4 == 0 else "husk"), Vector2((c.x - 6 + k % 12) * T, (c.y + 10 + k / 12) * T))
@@ -169,6 +190,25 @@ func _screenshots(dir: String) -> void:
 	for i in 5:
 		await get_tree().process_frame
 	await _shot(dir + "/4_wide.png")
+	# the siege ring: wake one patch and look at it
+	var ring := sim.sleepers[0]
+	for u in sim.sleepers:
+		if u.pos.distance_to(sim.hearth.pos) < ring.pos.distance_to(sim.hearth.pos) and u.pos.distance_to(sim.hearth.pos) > 28 * T:
+			ring = u
+	var scout := sim.spawn_unit("archer", ring.pos + Vector2(0, 90))
+	sim.active_timer = 0.0
+	for i in 3:
+		sim.update(1.0 / 30.0)
+	sim.update_fog()
+	scout.pos = ring.pos + Vector2(0, 60)
+	sim.update_fog()
+	focus = Vector3(ring.pos.x / T, 0, ring.pos.y / T + 2)
+	cam_dist = 34.0
+	selected = []
+	for i in 6:
+		await get_tree().process_frame
+	await _shot(dir + "/4b_siege_ring.png")
+	scout.alive = false
 	hud.settings_panel.visible = true
 	hud.capturing = "pan_up"
 	hud._refresh_keys()
@@ -580,7 +620,62 @@ func _unhandled_input(e: InputEvent) -> void:
 			_try_place(true)
 
 
+## Control groups: Ctrl+digit stores the selection, Shift+digit adds to it,
+## digit recalls it and a second tap within half a second centres the camera on it.
+func _control_group(n: int, e: InputEventKey) -> void:
+	if e.ctrl_pressed or e.meta_pressed:
+		groups[n] = selected.duplicate()
+		hud.say("Group %d: %d selected" % [n, selected.size()] if selected.size() > 0 else "Group %d cleared" % n)
+		return
+	if e.shift_pressed:
+		var g: Array = groups.get(n, [])
+		for s in selected:
+			if not g.any(func(x): return is_same(x, s)):
+				g.append(s)
+		groups[n] = g
+		hud.say("Group %d: %d selected" % [n, g.size()])
+		return
+	var g: Array = groups.get(n, []).filter(func(x): return x.alive)
+	groups[n] = g
+	if g.is_empty():
+		hud.say("Group %d is empty. Ctrl+%d to set it." % [n, n])
+		return
+	var now := Time.get_ticks_msec()
+	if _last_group == n and now - _last_group_t < 500:
+		var c := Vector2.ZERO
+		for x in g:
+			c += x.pos
+		c /= g.size()
+		focus = Vector3(c.x / T, 0, c.y / T)
+	_last_group = n
+	_last_group_t = now
+	placing = ""
+	selected = g.duplicate()
+
+
+func _repair() -> void:
+	var b := selected_building()
+	if b == null:
+		hud.say("Select a damaged building to repair it.")
+		return
+	if b.repairing:
+		sim.set_repair(b, false)
+		hud.say("Repairs stopped.")
+		return
+	var why := sim.why_not_repair(b)
+	if why != "":
+		hud.say(why, Color("#ff6a5a"))
+		audio.play("no")
+		return
+	sim.set_repair(b, true)
+	hud.say("Repairing the %s." % b.d.name)
+	audio.play("build")
+
+
 func _on_key(e: InputEventKey) -> void:
+	if e.keycode >= KEY_0 and e.keycode <= KEY_9 and not hud.overlay.visible:
+		_control_group(e.keycode - KEY_0, e)
+		return
 	var action := Keybinds.action_for(e.keycode)
 	if e.keycode == KEY_BACKSPACE and action == "":
 		action = "demolish"
@@ -603,6 +698,7 @@ func _on_key(e: InputEventKey) -> void:
 			hud.say("Tile grid: always shown" if settings.always_grid else "Tile grid: only when building")
 		"all_troops": selected = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER)
 		"demolish": _demolish()
+		"repair": _repair()
 		"hero": select_hero()
 		"hero_burst", "hero_rally":
 			var why: String = sim.cast("burst" if action == "hero_burst" else "rally")
@@ -627,7 +723,7 @@ func _on_mouse_button(e: InputEventMouseButton) -> void:
 		if placing != "":
 			placing = ""
 		else:
-			_order(mouse_world(), e.ctrl_pressed or e.alt_pressed)
+			_order(mouse_world(), e.alt_pressed, e.ctrl_pressed or e.shift_pressed)
 	elif e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
 			_double = e.double_click
@@ -639,7 +735,12 @@ func _on_mouse_button(e: InputEventMouseButton) -> void:
 				_try_place(e.shift_pressed)
 		else:
 			if _dragging and not _paint:
+				var before := selected.duplicate()
 				_select(e.position)
+				if e.shift_pressed and not _double:   # shift: add to the selection
+					for x in before:
+						if not selected.any(func(y): return is_same(x, y)):
+							selected.append(x)
 				if _double:
 					_select_same_type()
 			_dragging = false
@@ -698,19 +799,25 @@ func _try_place(keep: bool) -> void:
 			placing = ""
 
 
-func _order(p: Vector2, attack_move := false) -> void:
+## Right-click: move or attack. Alt: attack-move. Ctrl or Shift: add a waypoint to the route.
+func _order(p: Vector2, attack_move := false, queue := false) -> void:
 	var troops := selected.filter(func(s): return s is Sim.Unit)
 	if troops.is_empty():
-		var b := selected_building()
-		if b != null and b.d.has("trains"):
-			b.rally = p; b.has_rally = true
-			hud.say("Rally point set.")
+		var any := false
+		for b in selected:
+			if b is Sim.Building and b.d.has("trains"):
+				b.rally = p; b.has_rally = true
+				any = true
+		if any:
+			sim.burst(p, Color("#ffd36b"), 6)
+			audio.play("click")
+			hud.say("Rally point set. New troops will march there.")
 		return
-	var enemy := sim.enemy_at(p)
+	var enemy := sim.enemy_at(p) if not queue else null
 	if enemy != null:
 		sim.order_attack(troops, enemy)
 	else:
-		sim.order_move(troops, p, attack_move)
+		sim.order_move(troops, p, attack_move, queue)
 
 
 func is_selected(x) -> bool:

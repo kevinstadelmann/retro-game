@@ -28,6 +28,9 @@ func _init() -> void:
 	test_hero()
 	test_fisher()
 	test_noise()
+	test_siege_and_sleepers()
+	test_repair()
+	test_waypoints()
 	test_combat()
 	test_orders_in_combat()
 	test_full_game_without_defence()
@@ -41,7 +44,7 @@ func test_new_game() -> void:
 	check(sim.buildings.size() == 1 and sim.buildings[0].type == "hearth", "starts with only the hearth")
 	var army := sim.units.filter(func(u): return u.team == Defs.Team.PLAYER)
 	check(army.size() == Defs.START_ARMY.size(), "starting army spawned")
-	check(sim.units.size() > 100, "wandering Gloam spawned (%d units)" % sim.units.size())
+	check(sim.gloam_total() > 100, "wandering Gloam spawned (%d Gloam)" % sim.gloam_total())
 	sim.update(1.0 / 60.0)
 	var c := sim.map.center
 	check(sim.map.flow[c.y * Defs.MW + c.x] == 0 and sim.map.flow_step(c.x + 12, c.y).x >= 0, "flow field leads to the hearth")
@@ -123,6 +126,94 @@ func test_gloam_walk_around_trees() -> void:
 			hits = true
 			break
 	check(hits, "a Gloam walks around a tree line to reach its prey (ended %.1f tiles away)" % (husk.pos.distance_to(sw.pos) / Defs.T))
+
+
+func test_siege_and_sleepers() -> void:
+	var sim := Sim.new()
+	sim.new_game(42)
+	var near := 0
+	for u in sim.units + sim.sleepers:
+		if u.team == Defs.Team.GLOAM and u.pos.distance_to(sim.hearth.pos) < Defs.SIEGE_MAX * Defs.T:
+			near += 1
+	check(near > 6000, "the siege ring is crawling with Gloam (%d within %d tiles)" % [near, int(Defs.SIEGE_MAX)])
+	var close := 0
+	for u in sim.units + sim.sleepers:
+		if u.team == Defs.Team.GLOAM and u.pos.distance_to(sim.hearth.pos) < 20 * Defs.T:
+			close += 1
+	check(close == 0, "the clearing itself starts empty")
+	check(sim.sleepers.size() > sim.units.size(), "far sleepers are parked out of the tick loop (%d parked, %d active)" % [sim.sleepers.size(), sim.units.size()])
+	var army := sim.units.filter(func(u): return u.team == Defs.Team.PLAYER and not u.d.get("hero", false))
+	check(army.size() == 4, "you start with only two swordsmen and two archers")
+	# walk a soldier out into the ring: the sleepers there wake up and join the tick loop
+	var s: Sim.Unit = army[0]
+	var far: Sim.Unit = sim.sleepers[0]
+	s.pos = far.pos + Vector2(20, 0)
+	sim.active_timer = 0.0
+	sim.update(1.0 / 30.0)
+	check(sim.units.has(far) and not sim.sleepers.has(far), "sleepers near your troops wake into the tick loop")
+	var t0 := Time.get_ticks_msec()
+	for i in 90:
+		sim.update(1.0 / 30.0)
+	var ms := float(Time.get_ticks_msec() - t0) / 90.0
+	print("    %.2f ms/step with %d Gloam on the map" % [ms, sim.gloam_total()])
+	check(ms < 12.0, "a crowded map still steps quickly")
+
+
+func test_repair() -> void:
+	var sim := Sim.new()
+	sim.new_game(5)
+	var c := sim.map.center
+	var p := _find_spot(sim, "barracks", c, 10)
+	sim.res.gold = 999; sim.res.wood = 999; sim.res.stone = 999
+	var b := sim.place_building("barracks", p.x, p.y)
+	check(sim.why_not_repair(b) != "", "a building at full health can't be repaired")
+	b.hp = b.max_hp * 0.25
+	var cost := sim.repair_cost(b)
+	check(cost.size() > 0, "repairs have a cost (%s)" % str(cost))
+	var before: int = sim.res.wood + sim.res.gold + sim.res.stone
+	check(sim.set_repair(b, true), "repairs start")
+	for i in int(Defs.REPAIR_TIME * 30) + 30:
+		sim._update_repairs(1.0 / 30.0)
+	var spent: int = before - (sim.res.wood + sim.res.gold + sim.res.stone)
+	var want := 0
+	for k in cost:
+		want += cost[k]
+	check(b.hp >= b.max_hp - 0.01 and not b.repairing, "it comes back to full health and stops")
+	check(abs(spent - want) <= 3, "it costs what was quoted (spent %d, quoted %d)" % [spent, want])
+	b.hp = b.max_hp * 0.5
+	sim.set_repair(b, true)
+	b.hit = 1.0
+	var hp0 := b.hp
+	sim._update_repairs(0.5)
+	check(b.hp == hp0, "repairs pause while it's under attack")
+	sim.res.wood = 0; sim.res.gold = 0; sim.res.stone = 0
+	b.hit = 0.0
+	sim._update_repairs(0.5)
+	check(not b.repairing, "repairs stop when you run out")
+
+
+func test_waypoints() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	var u: Sim.Unit = sim.units.filter(func(x): return x.type == "swordsman")[0]
+	var c := sim.hearth.pos
+	var a := c + Vector2(4 * Defs.T, 6 * Defs.T)
+	var b := c + Vector2(-5 * Defs.T, 6 * Defs.T)
+	sim.order_move([u], a)
+	sim.order_move([u], b, false, true)
+	check(u.waypoints.size() == 1, "ctrl+right-click queues a waypoint")
+	var hit_a := false
+	for i in 900:
+		sim.update(1.0 / 30.0)
+		if u.pos.distance_to(a) < 10:
+			hit_a = true
+		if not u.has_order:
+			break
+	check(hit_a and u.pos.distance_to(b) < 16, "the unit walks the route in order")
+	sim.order_move([u], a)
+	sim.order_move([u], b, false, true)
+	sim.order_move([u], c)
+	check(u.waypoints.is_empty(), "a plain order replaces the route")
 
 
 func test_noise() -> void:
@@ -307,6 +398,17 @@ func test_keybinds() -> void:
 	for a in Keybinds.actions():
 		used[Keybinds.key_of(a)] = true
 	check(used.size() == Keybinds.actions().size(), "no two actions share a key")
+	var digits := false
+	for a in Keybinds.actions():
+		var kc := Keybinds.key_of(a)
+		if kc >= KEY_0 and kc <= KEY_9:
+			digits = true
+	check(not digits, "number keys are free for control groups")
+	var old_cfg := ConfigFile.new()   # a save from before control groups
+	old_cfg.set_value("keys", "build_farm", KEY_2)
+	old_cfg.set_value("keys", "pause", KEY_P)
+	Keybinds.load_from(old_cfg)
+	check(Keybinds.key_of("build_farm") == KEY_J and Keybinds.key_of("pause") == KEY_P, "old saves move buildings off the number keys")
 	Keybinds.reset()
 
 
@@ -345,12 +447,13 @@ func test_combat() -> void:
 	sim.res.mana = 500
 	# clear wild Gloam so only our test pack fights
 	sim.units = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER)
+	sim.sleepers.clear()
 	for t in ["mage", "mage", "paladin", "swordsman", "archer", "cleric"]:
 		sim.spawn_unit(t, Vector2((c.x + randi_range(-2, 2)) * Defs.T, (c.y + 5) * Defs.T))
 	for k in 30:
 		var e := sim.spawn_unit("husk", Vector2((c.x + k % 6 - 3) * Defs.T, (c.y + 12 + k / 6) * Defs.T))
 		e.state = Sim.STATE_MARCH
-	for i in 60 * 40:
+	for i in 60 * 55:
 		sim.update(1.0 / 60.0)
 	var gloam := sim.units.filter(func(u): return u.team == Defs.Team.GLOAM).size()
 	var army := sim.units.filter(func(u): return u.team == Defs.Team.PLAYER).size()
@@ -364,6 +467,7 @@ func test_orders_in_combat() -> void:
 	sim.new_game(5)
 	var c := sim.map.center
 	sim.units = sim.units.filter(func(u): return u.team == Defs.Team.PLAYER)
+	sim.sleepers.clear()
 	var army := sim.units.duplicate()
 	for k in 20:
 		var e := sim.spawn_unit("brute" if k == 0 else "husk", Vector2((c.x + k % 5 - 2) * Defs.T, (c.y + 6 + k / 5) * Defs.T))
