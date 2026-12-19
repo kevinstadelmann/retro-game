@@ -376,6 +376,7 @@ func place_building(type: String, tx: int, ty: int, free := false) -> Building:
 	buildings.append(b)
 	by_id[b.id] = b
 	map.set_occupied(tx, ty, d.w, d.h, b.id)
+	_open_gate(b)
 	flow_dirty = true
 	if d.has("gather") or d.has("field"):
 		recompute_gather()
@@ -867,7 +868,7 @@ func clear_walk(a: Vector2, b: Vector2, r: float) -> bool:
 		var q0 := a + dv * (float(i) / steps)
 		for o in [Vector2.ZERO, side, -side]:
 			var sol = solid_at(q0 + o)
-			if not (sol is bool and not sol):
+			if not (sol is bool and not sol) and not (sol is Building and sol.d.has("gate")):
 				return false
 	return true
 
@@ -973,6 +974,19 @@ func clear_line(a: Vector2, b: Vector2, r: float) -> bool:
 	return true
 
 
+## Gates stay walkable in the route grid, so your troops plan through them; the Gloam
+## follow the same routes but bump into the doors and have to break them.
+func _open_gate(b: Building) -> void:
+	if b.d.has("gate"):
+		map.astar.set_point_solid(Vector2i(b.tx, b.ty), false)
+
+
+func _passable(sol, u: Unit) -> bool:
+	if sol is bool:
+		return not sol
+	return u.team == PLAYER and sol is Building and sol.d.has("gate")
+
+
 func step_toward(u: Unit, to: Vector2, spd: float, dt: float) -> Dictionary:
 	var delta := to - u.pos
 	var dl := delta.length()
@@ -985,12 +999,12 @@ func step_toward(u: Unit, to: Vector2, spd: float, dt: float) -> Dictionary:
 	var r: float = u.d.r
 	var blocker = null
 	var tx = solid_at(Vector2(u.pos.x + v.x + signf(v.x) * r, u.pos.y))
-	if tx is bool and not tx:
+	if _passable(tx, u):
 		u.pos.x += v.x
 	elif tx is Building:
 		blocker = tx
 	var ty = solid_at(Vector2(u.pos.x, u.pos.y + v.y + signf(v.y) * r))
-	if ty is bool and not ty:
+	if _passable(ty, u):
 		u.pos.y += v.y
 	elif ty is Building and blocker == null:
 		blocker = ty
@@ -1974,6 +1988,7 @@ func load_state(d: Dictionary) -> bool:
 		var b := place_building(bd.type, int(bd.tx), int(bd.ty), true)
 		by_id.erase(b.id)
 		map.set_occupied(b.tx, b.ty, b.d.w, b.d.h, int(bd.id))
+		_open_gate(b)
 		b.id = int(bd.id)
 		by_id[b.id] = b
 		b.hp = bd.hp; b.max_hp = bd.max_hp

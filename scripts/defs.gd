@@ -91,6 +91,9 @@ const BUILDINGS := {
 		"warm": 6, "vision": 6, "desc": "Spreads the warm glow so you can build further out."},
 	"palisade": {"name": "Palisade", "key": "P", "w": 1, "h": 1, "hp": 320, "cost": {"wood": 4},
 		"wall": true, "flat": true, "vision": 1, "desc": "Cheap timber wall. The Gloam has to chew through it."},
+	"gate": {"name": "Gate", "key": "G", "w": 1, "h": 1, "hp": 600, "cost": {"wood": 14, "stone": 2},
+		"wall": true, "gate": true, "flat": true, "vision": 1,
+		"desc": "A gap in the wall your troops walk through. The doors open for them; the Gloam have to break it."},
 	"stonewall": {"age": 2, "name": "Stone Wall", "key": "Z", "w": 1, "h": 1, "hp": 900, "cost": {"stone": 6},
 		"wall": true, "flat": true, "vision": 1, "desc": "Heavy wall. Holds a long time."},
 	"tower": {"age": 2, "name": "Watchtower", "key": "T", "w": 1, "h": 1, "hp": 400, "cost": {"wood": 20, "stone": 10, "gold": 40},
@@ -106,7 +109,7 @@ const BUILDINGS := {
 		"cost": {"wood": 30, "stone": 20, "gold": 80, "mana": 20}, "need_workers": 2, "vision": 5,
 		"trains": ["mage", "cleric"], "desc": "Trains Mages and Clerics. Needs 2 workers."},
 }
-const BUILD_ORDER := ["cottage", "farm", "fisher", "woodcut", "quarry", "lantern", "palisade", "barracks", "lorehall", "stonewall", "tower", "manawell", "sanctum"]
+const BUILD_ORDER := ["cottage", "farm", "fisher", "woodcut", "quarry", "lantern", "palisade", "gate", "barracks", "lorehall", "stonewall", "tower", "manawell", "sanctum"]
 
 const UNITS := {
 	# the hero: one per game, levels up from kills nearby, revives at the Hearth when slain

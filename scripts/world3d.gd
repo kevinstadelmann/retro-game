@@ -32,6 +32,7 @@ var overlay_key := ""
 var mini_base: Image
 
 var bnodes := {}      # building id -> Node3D
+var gates := {}       # gate building id -> [left door, right door, how open 0..1]
 var blights := {}     # building id -> [OmniLight3D, base energy]
 var walls_dirty := true
 var facing := {}      # unit id -> [last drawn pos, yaw, stride phase, swing]
@@ -406,6 +407,7 @@ func _process(_dt: float) -> void:
 	update_fog()
 	_update_lighting()
 	_sync_buildings()
+	_sync_gates(_dt)
 	_sync_units()
 	_sync_nests()
 	_sync_gloam()
@@ -546,6 +548,9 @@ func _build_wall(b: Sim.Building) -> void:
 		return
 	for c in n.get_children():
 		c.queue_free()
+	if b.type == "gate":
+		_build_gate(b, n)
+		return
 	var kind := "palisade" if b.type == "palisade" else "stonewall"
 	var post := MeshInstance3D.new()
 	post.mesh = models.get_baked(kind + "_post").mesh
@@ -560,6 +565,51 @@ func _build_wall(b: Sim.Building) -> void:
 			mi.mesh = arm
 			mi.rotation.y = d[1]
 			n.add_child(mi)
+
+
+## A gate turns to line up with its wall (east-west unless the wall runs north-south),
+## with two door leaves that swing open when your troops come near.
+func _build_gate(b: Sim.Building, n: Node3D) -> void:
+	var wall := func(o: Vector2i) -> bool:
+		var other: Sim.Building = sim.by_id.get(sim.map.occ_at(b.tx + o.x, b.ty + o.y))
+		return other != null and (other.d.has("wall") or other.type in ["tower", "lantern"])
+	var ns: bool = (wall.call(Vector2i(0, 1)) or wall.call(Vector2i(0, -1))) and not (wall.call(Vector2i(1, 0)) or wall.call(Vector2i(-1, 0)))
+	var pivot := Node3D.new()
+	pivot.rotation.y = PI / 2 if ns else 0.0
+	n.add_child(pivot)
+	var frame := MeshInstance3D.new()
+	frame.mesh = models.get_baked("gate_frame").mesh
+	pivot.add_child(frame)
+	var door: Mesh = models.get_baked("gate_door").mesh
+	var l := MeshInstance3D.new()
+	l.mesh = door
+	l.position = Vector3(-0.31, 0, 0)
+	pivot.add_child(l)
+	var r := MeshInstance3D.new()
+	r.mesh = door
+	r.position = Vector3(0.31, 0, 0)
+	r.rotation.y = PI
+	pivot.add_child(r)
+	var was: float = gates[b.id][2] if gates.has(b.id) else 0.0
+	gates[b.id] = [l, r, was]
+
+
+func _sync_gates(dt: float) -> void:
+	for id in gates.keys():
+		var b: Sim.Building = sim.by_id.get(id)
+		var g: Array = gates[id]
+		if b == null or not b.alive or not is_instance_valid(g[0]):
+			gates.erase(id)
+			continue
+		var want := 0.0
+		for u in sim.units_near(b.pos, 30):
+			if u.team == Defs.Team.PLAYER and u.alive and u.pos.distance_to(b.pos) < 28:
+				want = 1.0
+				break
+		g[2] = move_toward(g[2], want, dt * 2.5)
+		var a: float = g[2] * 1.45
+		g[0].rotation.y = a
+		g[1].rotation.y = PI - a
 
 
 func _face(u: Sim.Unit, dt_hint: float, ip: Vector2) -> Array:

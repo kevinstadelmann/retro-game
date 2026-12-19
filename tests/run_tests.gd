@@ -32,6 +32,7 @@ func _init() -> void:
 	test_repair()
 	test_waypoints()
 	test_group_move()
+	test_gate()
 	test_train_queue()
 	test_save_load()
 	test_new_gloam()
@@ -366,6 +367,49 @@ func test_group_move() -> void:
 		stuck += troops.filter(func(u): return u.alive and u.has_order and u.target == null).size()
 	print("    %d troops x4 directions: %d still walking after 60 s, slowest order %.1f ms" % [troops.size(), stuck, worst])
 	check(stuck <= 2, "big groups don't get stuck on the way")
+
+
+func test_gate() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	for cell in sim.sleep_cells:
+		cell.clear()
+	sim.units = sim.units.filter(func(x): return x.team == Defs.Team.PLAYER)
+	var c := sim.map.center
+	var row := c.y + 6
+	# find an open stretch of ground for a wall with a gate in the middle
+	var x0 := -1
+	for x in range(c.x - 12, c.x + 4):
+		var ok := true
+		for k in 9:
+			for dy in range(-3, 4):
+				if not sim.map.in_map(x + k, row + dy) or sim.map.blocked_t(x + k, row + dy) or sim.map.occ_at(x + k, row + dy) != 0:
+					ok = false
+		if ok:
+			x0 = x
+			break
+	check(x0 >= 0, "found open ground for a gated wall")
+	if x0 < 0:
+		return
+	for k in 9:
+		sim.place_building("gate" if k == 4 else "palisade", x0 + k, row, true)
+	var gate: Sim.Building = sim.building_at_px(Vector2((x0 + 4.5) * Defs.T, (row + 0.5) * Defs.T))
+	check(gate != null and gate.type == "gate", "a gate sits in the wall")
+	var u: Sim.Unit = sim.spawn_unit("swordsman", Vector2((x0 + 4.5) * Defs.T, (row - 2.5) * Defs.T))
+	var goal := Vector2((x0 + 4.5) * Defs.T, (row + 3.5) * Defs.T)
+	sim.order_move([u], goal)
+	for i in 30 * 15:
+		sim.update(1.0 / 30.0)
+		if not u.has_order:
+			break
+	check(u.pos.distance_to(goal) < 10, "your troops walk through a gate")
+	var g: Sim.Unit = sim.spawn_unit("husk", Vector2((x0 + 4.5) * Defs.T, (row + 2.5) * Defs.T))
+	var start_y := g.pos.y
+	for i in 30 * 4:
+		var r := sim.step_toward(g, Vector2(g.pos.x, (row - 3) * Defs.T), 30.0, 1.0 / 30.0)
+		if r.blocker != null:
+			break
+	check(g.pos.y > row * Defs.T, "the Gloam can't walk through a gate")
 
 
 func test_noise() -> void:

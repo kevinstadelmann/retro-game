@@ -14,14 +14,14 @@ const LABELS := {
 }
 
 static var keys := {}
-const VERSION := 2   # 2: buildings moved off the number keys
+const VERSION := 3   # 2: buildings moved off the number keys; 3: G builds gates, the grid moved to F2
 
 
 static func defaults() -> Dictionary:
 	var d := {
 		"pan_up": KEY_W, "pan_down": KEY_S, "pan_left": KEY_A, "pan_right": KEY_D,
 		"pause": KEY_SPACE, "speed": KEY_F, "all_troops": KEY_Q, "hero": KEY_H, "hero_burst": KEY_E, "hero_rally": KEY_C, "idle": KEY_I, "repair": KEY_R, "demolish": KEY_DELETE,
-		"cancel": KEY_ESCAPE, "music": KEY_M, "grid": KEY_G, "fps": KEY_F3,
+		"cancel": KEY_ESCAPE, "music": KEY_M, "grid": KEY_F2, "fps": KEY_F3,
 	}
 	for t in Defs.BUILD_ORDER:
 		d["build_" + t] = OS.find_keycode_from_string(Defs.BUILDINGS[t].key)
@@ -81,10 +81,13 @@ static func bind(action: String, keycode: int) -> void:
 
 static func load_from(cfg: ConfigFile) -> void:
 	reset()
-	var old := int(cfg.get_value("keys", "_version", 1)) < VERSION
+	var ver := int(cfg.get_value("keys", "_version", 1))
+	var old := ver < 2
 	for a in keys.keys():
 		if old and (a.begins_with("build_") or a == "repair"):
 			continue  # older saves had buildings on 1-0; those keys now belong to control groups
+		if ver < 3 and a == "grid":
+			continue  # G now builds gates
 		var k := int(cfg.get_value("keys", a, keys[a]))
 		if k >= KEY_0 and k <= KEY_9:
 			continue

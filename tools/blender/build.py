@@ -1140,6 +1140,46 @@ KINDS.update({"tree0": lambda: conifer(0), "tree1": lambda: conifer(1), "tree2":
 SIZES.update({"tree0": 256, "tree1": 256, "tree2": 256, "tree3": 256, "tree4": 256, "tree5": 256, "farm": 1024})
 
 
+
+# ---------------------------------------------------------------- gate (one tile, wall along X)
+
+def gate_frame():
+    m = M()
+    st = mat("wstone", "stone", "#8a8478", brick=(0.3, 0.16))
+    st3 = mat("wstone3", "stone", "#6e695f", brick=(0.3, 0.3), axes=("x", "y"))
+    gold = mat("gold", "metal", "#c9a868")
+    for sx in (-1, 1):
+        box((0.2, 0.56, 1.35), (sx * 0.42, 0, 0.675), st, bevel=0.015)
+        box((0.26, 0.62, 0.1), (sx * 0.42, 0, 1.4), st3, bevel=0.01)
+        box((0.26, 0.62, 0.12), (sx * 0.42, 0, 0.06), st3, bevel=0.01)
+        for sy in (-1, 1):
+            box((0.1, 0.12, 0.14), (sx * 0.42, sy * 0.22, 1.52), st, bevel=0.01)   # merlons
+        box((0.05, 0.04, 0.12), (sx * 0.31, -0.3, 0.95), m["iron"], bevel=0)          # lamp bracket
+        box((0.07, 0.07, 0.09), (sx * 0.31, -0.33, 0.88), mat("lampglass", "glow", "#ffcf80", energy=1.6), bevel=0)
+    # timber lintel with an iron-banded beam and a crest
+    box((0.66, 0.5, 0.14), (0, 0, 1.2), m["beam_x"], bevel=0.01)
+    for x in (-0.2, 0.2):
+        box((0.04, 0.52, 0.15), (x, 0, 1.2), m["iron"], bevel=0)
+    box((0.66, 0.56, 0.06), (0, 0, 1.3), st3, bevel=0.008)
+    box((0.16, 0.03, 0.16), (0, -0.27, 1.2), gold, rot=(0, 45, 0), bevel=0.004)
+    box((0.66, 0.4, 0.03), (0, 0, 0.015), mat("threshold", "stone", "#6e695f", brick=(0.2, 0.2), axes=("x", "y")), bevel=0.005)
+
+
+def gate_door():
+    """One door leaf, hinged at the origin, reaching along +X."""
+    m = M()
+    leaf = mat("gatedoor", "planks", "#5a3c24", axes=("z", "x+y"), plank_w=0.06, plank_len=4.0)
+    box((0.31, 0.05, 1.0), (0.155, 0, 0.52), leaf, bevel=0.006)
+    for z in (0.22, 0.82):
+        box((0.3, 0.065, 0.05), (0.15, 0, z), m["iron"], bevel=0.004)
+    beam((0.02, -0.03, 0.2), (0.29, -0.03, 0.82), 0.035, m)
+    sphere(0.018, (0.27, -0.04, 0.52), m["iron"], sub=1)
+
+
+KINDS.update({"gate_frame": gate_frame, "gate_door": gate_door})
+SIZES.update({"gate_frame": 512, "gate_door": 256})
+
+
 if __name__ == "__main__":
     want = [a for a in sys.argv[1:] if a in KINDS] or list(KINDS)
     os.makedirs(OUT, exist_ok=True)
