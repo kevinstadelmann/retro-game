@@ -52,7 +52,7 @@ The preset in `export_presets.cfg` embeds the game data in a single .exe.
   **Woodcutters** and **Quarries** yield more the more trees or rocks surround them.
   **Mana Wells** make mana for Paladins, Mages, Clerics and every Cleric heal.
 - Fighting is noisy and wakes nearby Gloam packs.
-- A horde marches every 2.5 minutes from a side you're warned about. At 16:00 the Gloamtide comes from every side.
+- The first six minutes are quiet. Then a horde marches every 3.5 minutes or so, from a side you are warned about. At 25:00 the Gloamtide comes from every side.
 - If a Cottage falls, its people rise as Gloam inside your walls.
 
 | Unit | Role |

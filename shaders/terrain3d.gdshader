@@ -99,19 +99,28 @@ void fragment() {
 	vec3 dirt = mix(dirt_a, dirt_b, fine) * (0.85 + grit * 0.2);
 	// wheel ruts and footprints along trails
 	dirt *= 1.0 - smoothstep(0.6, 0.9, noise(vec2(tile.x * 3.0, tile.y * 3.0) + fine)) * 0.15;
-	float ripple = fbm(tile * 1.2 + vec2(TIME * 0.2, TIME * 0.1)) * fbm(tile * 2.0 - vec2(TIME * 0.15, 0.0));
-	// deeper water (further from any shore) is darker; sun glints sparkle on the ripples
-	float depth = smoothstep(0.75, 1.0, t.a);
-	vec3 water = mix(water_a, water_b, ripple * 1.6) * mix(1.15, 0.7, depth);
-	float glint = smoothstep(0.62, 0.7, fbm(tile * 4.0 + vec2(TIME * 0.35, -TIME * 0.25)));
-	water += vec3(0.5, 0.48, 0.4) * glint * 0.18;
+	// water work only where there is water near (most of the map has none)
+	bool wet_px = t.a > 0.01;
+	float ripple = 0.0;
+	vec3 water = water_a;
+	if (wet_px) {
+		ripple = fbm(tile * 1.2 + vec2(TIME * 0.2, TIME * 0.1)) * fbm(tile * 2.0 - vec2(TIME * 0.15, 0.0));
+		// deeper water (further from any shore) is darker; sun glints sparkle on the ripples
+		float depth = smoothstep(0.75, 1.0, t.a);
+		water = mix(water_a, water_b, ripple * 1.6) * mix(1.15, 0.7, depth);
+		if (style == 0) {
+			float glint = smoothstep(0.62, 0.7, fbm(tile * 4.0 + vec2(TIME * 0.35, -TIME * 0.25)));
+			water += vec3(0.5, 0.48, 0.4) * glint * 0.18;
+		}
+	}
 
 	if (style > 0) {
 		// big slow colour drifts across the land: lusher hollows, sun-dried rises
 		float m1 = fbm(tile * 0.045 + 3.0), m2 = fbm(tile * 0.11 + 40.0);
 		float lush = smoothstep(0.42, 0.7, m1), dry = smoothstep(0.5, 0.75, m2) * (1.0 - lush);
 		// brush-like strokes running one way, and darker clumps, so the meadow reads as grass
-		float stroke = noise(vec2(rt.x * 3.0, rt.y * 13.0)) * 0.55 + noise(vec2(rt.x * 7.0, rt.y * 31.0) + 3.0) * 0.45;
+		float stroke = 0.5;
+		if (fine_fade > 0.01) stroke = noise(vec2(rt.x * 3.0, rt.y * 13.0)) * 0.55 + noise(vec2(rt.x * 7.0, rt.y * 31.0) + 3.0) * 0.45;
 		float clump = smoothstep(0.5, 0.78, noise(tile * 1.9 + 11.0));
 		vec3 g = mix(meadow_a, meadow_b, n);
 		g = mix(g, lush_c, lush * 0.55);
@@ -120,12 +129,19 @@ void fragment() {
 		g *= 1.0 - clump * 0.16;
 		g = mix(g, g * vec3(1.2, 1.18, 0.9), smoothstep(0.72, 0.9, noise(tile * 5.0 + 2.0)) * 0.3 * fine_fade);
 		// the soil between the blades: darker than the blade tips, so the field has depth
-		meadow = g * mix(1.05, 0.72, grass_k);
+		meadow = g * mix(0.86, 0.72, grass_k);
 		// soil: dry cracks, a few lighter pebbles, damp darker patches, sparse grass creeping in
-		vec2 cr = cells(tile * 1.1 + vec2(fbm(tile * 2.2), fbm(tile * 2.2 + 9.0)) * 1.4);
-		float crack = (1.0 - smoothstep(0.0, 0.025, cr.y)) * smoothstep(0.6, 0.8, fbm(tile * 0.25 + 21.0)) * fine_fade * (0.5 + 0.5 * noise(tile * 3.0));
-		vec2 pb = cells(tile * 5.5 + 7.0);
-		float pebble = (1.0 - smoothstep(0.12, 0.2, pb.x)) * step(0.72, hash(floor(tile * 5.5 + 7.0))) * fine_fade;
+		// cracks and pebbles are the costliest detail: only close up, and only on open soil
+		float crack = 0.0, pebble = 0.0;
+		if (fine_fade > 0.01 && t.r + t.g + t.b + t.a < 0.98) {
+			float crack_mask = smoothstep(0.6, 0.8, fbm(tile * 0.25 + 21.0));
+			if (crack_mask > 0.0) {
+				vec2 cr = cells(tile * 1.1 + vec2(fbm(tile * 2.2), fbm(tile * 2.2 + 9.0)) * 1.4);
+				crack = (1.0 - smoothstep(0.0, 0.025, cr.y)) * crack_mask * fine_fade * (0.5 + 0.5 * noise(tile * 3.0));
+			}
+			vec2 pb = cells(tile * 5.5 + 7.0);
+			pebble = (1.0 - smoothstep(0.12, 0.2, pb.x)) * step(0.72, hash(floor(tile * 5.5 + 7.0))) * fine_fade;
+		}
 		vec3 b = mix(bare_a, bare_b, n) * (0.84 + fine * 0.22 + grit * 0.14);
 		b = mix(b, bare_c, smoothstep(0.45, 0.75, fbm(tile * 0.6 + 3.0)) * 0.6);
 		b = mix(b, meadow_a * 0.95, smoothstep(0.55, 0.85, fbm(tile * 0.7 + 50.0)) * 0.45);
@@ -141,6 +157,7 @@ void fragment() {
 		float r_m = smoothstep(0.38, 0.62, t.r + edge_n * (1.0 - t.r * 0.35));
 		// water: a wavier shoreline, a shallow rim where the bed shows through, deep teal further out
 		float raw_a = t.a;
+		if (wet_px) {
 		t.a = smoothstep(0.32, 0.62, t.a + (fbm(tile * 1.5 + 80.0) - 0.5) * 0.4);
 		float shallow = 1.0 - smoothstep(0.55, 0.95, raw_a);
 		vec3 bed = mix(bare_a, shore_c, 0.5) * 0.55;
@@ -153,11 +170,14 @@ void fragment() {
 		water += vec3(0.07, 0.08, 0.06) * caust;
 		float glint2 = smoothstep(0.7, 0.76, fbm(tile * 9.0 + vec2(TIME * 0.5, -TIME * 0.3))) * fine_fade;
 		water += vec3(0.45, 0.45, 0.38) * glint2 * 0.15;
+		}
 		t.r = r_m * (1.0 - t.g - t.b - t.a);
 		// litter spills out of the woods onto the ground around them
-		float near_wood = smoothstep(0.02, 0.4, texture(terrain_map, tile / map_tiles).g + (fbm(tile * 2.0) - 0.5) * 0.3);
-		meadow = mix(meadow, litter_c * 1.1, near_wood * lit * 0.5);
-		bare = mix(bare, litter_c, near_wood * lit * 0.5);
+		if (lit > 0.0) {
+			float near_wood = smoothstep(0.02, 0.4, texture(terrain_map, tile / map_tiles).g + (fbm(tile * 2.0) - 0.5) * 0.3);
+			meadow = mix(meadow, litter_c * 1.1, near_wood * lit * 0.5);
+			bare = mix(bare, litter_c, near_wood * lit * 0.5);
+		}
 	}
 	float plain = clamp(1.0 - (t.r + t.g + t.b + t.a), 0.0, 1.0);
 	float sum = max(t.r + t.g + t.b + t.a + plain, 0.001);
@@ -172,7 +192,7 @@ void fragment() {
 	col = mix(col, shore_c, shore * 0.7);
 	// a thin, slowly breathing line of foam where land meets water
 	float foam_band = smoothstep(0.42, 0.55, t.a) * (1.0 - smoothstep(0.6, 0.72, t.a));
-	float foam = foam_band * smoothstep(0.35, 0.65, fbm(tile * 2.5 + vec2(TIME * 0.3, TIME * 0.12)) + 0.15 * sin(TIME * 1.3 + tile.x * 0.7));
+	float foam = foam_band <= 0.0 ? 0.0 : foam_band * smoothstep(0.35, 0.65, fbm(tile * 2.5 + vec2(TIME * 0.3, TIME * 0.12)) + 0.15 * sin(TIME * 1.3 + tile.x * 0.7));
 	col = mix(col, vec3(0.72, 0.74, 0.7), foam * (style > 0 ? 0.22 : 0.45));
 	// soft shade under the forest canopy edge
 	col *= 1.0 - smoothstep(0.1, 0.6, t.g) * 0.12;

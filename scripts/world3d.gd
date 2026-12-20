@@ -531,7 +531,7 @@ func _update_flatten() -> void:
 
 ## Grass shrinks into the ground as you zoom out and is not drawn at all past that: from up
 ## there it is a few pixels, and it would cost a third of the frame.
-const GRASS_FADE := Vector2(34.0, 46.0)
+const GRASS_FADE := Vector2(26.0, 38.0)
 var _grass_k := -1.0
 func _update_grass() -> void:
 	var k := 1.0 - smoothstep(GRASS_FADE.x, GRASS_FADE.y, float(main.cam_dist))

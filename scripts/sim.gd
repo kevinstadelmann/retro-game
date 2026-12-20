@@ -1542,15 +1542,16 @@ func _update_noise() -> void:
 			wake_gloam(b.pos, Defs.noise_radius(n) * T, 0)
 
 
-## Fighting is loud: idle Gloam nearby come to investigate, and each pack that wakes
-## shrieks and rouses the packs around it, so a skirmish in the wilds snowballs.
-func wake_gloam(p: Vector2, radius := 9.0 * T, depth := 2) -> void:
+## Fighting is loud: idle Gloam nearby come to investigate, and now and then a pack that wakes
+## shrieks and rouses the packs right beside it. Kept local: one short hop at most, so noise
+## never drags in Gloam from far across the map.
+func wake_gloam(p: Vector2, radius := 9.0 * T, depth := 1) -> void:
 	for e in units_near(p, radius):
 		if e.team == GLOAM and e.state == STATE_IDLE and e.pos.distance_to(p) < radius:
 			e.state = STATE_HUNT
 			e.hunt = p
 			if depth > 0 and rng.randf() < 0.15:
-				wake_gloam(e.pos, 7.0 * T, depth - 1)
+				wake_gloam(e.pos, 5.0 * T, depth - 1)
 
 
 func _sfx(n: String) -> void:
