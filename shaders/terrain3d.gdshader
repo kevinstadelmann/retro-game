@@ -30,6 +30,7 @@ uniform vec3 lush_c : source_color = vec3(0.16, 0.30, 0.14);
 uniform vec3 dry_c : source_color = vec3(0.48, 0.44, 0.22);
 uniform vec3 litter_c : source_color = vec3(0.36, 0.22, 0.10);
 uniform float detail_k = 1.0;
+uniform float grass_k = 1.0;   // how much the grass meshes are shown; the ground stands in for them when they're gone
 
 global uniform sampler2D fog_vis_map : filter_linear;
 global uniform sampler2D fog_seen_map : filter_linear;
@@ -119,7 +120,7 @@ void fragment() {
 		g *= 1.0 - clump * 0.16;
 		g = mix(g, g * vec3(1.2, 1.18, 0.9), smoothstep(0.72, 0.9, noise(tile * 5.0 + 2.0)) * 0.3 * fine_fade);
 		// the soil between the blades: darker than the blade tips, so the field has depth
-		meadow = g * 0.72;
+		meadow = g * mix(1.05, 0.72, grass_k);
 		// soil: dry cracks, a few lighter pebbles, damp darker patches, sparse grass creeping in
 		vec2 cr = cells(tile * 1.1 + vec2(fbm(tile * 2.2), fbm(tile * 2.2 + 9.0)) * 1.4);
 		float crack = (1.0 - smoothstep(0.0, 0.025, cr.y)) * smoothstep(0.6, 0.8, fbm(tile * 0.25 + 21.0)) * fine_fade * (0.5 + 0.5 * noise(tile * 3.0));

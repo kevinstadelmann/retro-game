@@ -9,6 +9,7 @@ uniform vec3 root_col : source_color = vec3(0.10, 0.15, 0.05);
 uniform vec3 tip_a : source_color = vec3(0.42, 0.50, 0.18);
 uniform vec3 tip_b : source_color = vec3(0.55, 0.52, 0.22);
 uniform float wind = 1.0;
+uniform float grow = 1.0;   // 0..1, shrinks the blades away as the camera zooms out
 uniform sampler2D flatten_map : filter_nearest;
 uniform vec2 map_tiles = vec2(224.0, 224.0);
 
@@ -38,7 +39,7 @@ void vertex() {
 	hgt = COLOR.r;
 	// gone under buildings and walls
 	float flat_k = texture(flatten_map, inst.xz / map_tiles).r;
-	VERTEX *= 1.0 - flat_k;
+	VERTEX *= (1.0 - flat_k) * grow;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// gusts roll across the field; the tip moves most
 	float gust = noise(inst.xz * 0.15 + vec2(TIME * 0.35, TIME * 0.12));

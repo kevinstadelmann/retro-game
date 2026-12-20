@@ -21,6 +21,7 @@ var sun := DirectionalLight3D.new()
 var ground := MeshInstance3D.new()
 var ground_mat := ShaderMaterial.new()
 var deco_root := Node3D.new()
+var grass_root := Node3D.new()   # grass chunks: hidden as a whole when zoomed far out
 var bld_root := Node3D.new()
 var unit_root := Node3D.new()
 var fog_vis_tex: ImageTexture
@@ -108,6 +109,7 @@ func _ready() -> void:
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
 	add_child(deco_root)
+	add_child(grass_root)
 	add_child(bld_root)
 	add_child(unit_root)
 
@@ -296,7 +298,7 @@ func build_map() -> void:
 
 ## Forests and rock fields as chunked MultiMeshes, so the camera culls what it can't see.
 func _build_decorations() -> void:
-	for c in deco_root.get_children():
+	for c in deco_root.get_children() + grass_root.get_children():
 		c.queue_free()
 	_chunk_seen.clear()
 	_grass.clear()
@@ -354,12 +356,12 @@ func _build_decorations() -> void:
 				mmi.set_meta("chunk", Vector2i(cx, cy))
 				if kind.begins_with("grass"):
 					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					mmi.visibility_range_end = 70.0
+					mmi.visibility_range_end = 55.0
 					mmi.visibility_range_end_margin = 8.0
 					mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 				elif kind == "tuft" or kind in ["deco_flower0", "deco_flower1", "deco_flower2", "deco_pebbles", "deco_reeds", "deco_bones"]:
 					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				deco_root.add_child(mmi)
+				(grass_root if kind.begins_with("grass") else deco_root).add_child(mmi)
 	_update_flatten()
 
 
@@ -478,7 +480,10 @@ func _grass_mesh(kind: String) -> Mesh:
 		for s in segs:
 			var p0 = pts[s]
 			var p1 = pts[s + 1]
-			for v in [[p0[0], p0[2]], [p0[1], p0[2]], [p1[1], p1[2]], [p0[0], p0[2]], [p1[1], p1[2]], [p1[0], p1[2]]]:
+			var tri := [[p0[0], p0[2]], [p0[1], p0[2]], [p1[1], p1[2]], [p0[0], p0[2]], [p1[1], p1[2]], [p1[0], p1[2]]]
+			if s == segs - 1:   # the tip is one triangle to a point
+				tri = [[p0[0], p0[2]], [p0[1], p0[2]], [(p1[0] + p1[1]) * 0.5, p1[2]]]
+			for v in tri:
 				st.set_color(Color(v[1], 0, 0))
 				st.set_normal(Vector3.UP)
 				st.add_vertex(v[0])
@@ -502,6 +507,7 @@ func _grass_mesh(kind: String) -> Mesh:
 		flatten_img = Image.create(MW, MH, false, Image.FORMAT_L8)
 		flatten_tex = ImageTexture.create_from_image(flatten_img)
 	mat.set_shader_parameter("flatten_map", flatten_tex)
+	mat.set_shader_parameter("grow", maxf(_grass_k, 0.0) if _grass_k >= 0.0 else 1.0)
 	mesh.surface_set_material(0, mat)
 	_grass[kind] = mesh
 	return mesh
@@ -521,6 +527,21 @@ func _update_flatten() -> void:
 				if px >= 0 and py >= 0 and px < MW and py < MH:
 					flatten_img.set_pixel(px, py, Color.WHITE)
 	flatten_tex.update(flatten_img)
+
+
+## Grass shrinks into the ground as you zoom out and is not drawn at all past that: from up
+## there it is a few pixels, and it would cost a third of the frame.
+const GRASS_FADE := Vector2(34.0, 46.0)
+var _grass_k := -1.0
+func _update_grass() -> void:
+	var k := 1.0 - smoothstep(GRASS_FADE.x, GRASS_FADE.y, float(main.cam_dist))
+	if is_equal_approx(k, _grass_k):
+		return
+	_grass_k = k
+	grass_root.visible = k > 0.0
+	ground_mat.set_shader_parameter("grass_k", k if grass_style > 0 else 0.0)
+	for g in _grass.values():
+		(g as Mesh).surface_get_material(0).set_shader_parameter("grow", k)
 
 
 var _tuft: Mesh
@@ -546,6 +567,7 @@ func _process(_dt: float) -> void:
 	if sim == null or main == null or overlay_img == null:
 		return
 	update_fog()
+	_update_grass()
 	_update_lighting()
 	_sync_buildings()
 	_sync_gates(_dt)
@@ -597,7 +619,7 @@ func _reveal_chunks() -> void:
 					break
 			if found:
 				_chunk_seen[key] = true
-				for c in deco_root.get_children():
+				for c in deco_root.get_children() + grass_root.get_children():
 					if c.get_meta("chunk", Vector2i(-1, -1)) == key:
 						c.visible = true
 
