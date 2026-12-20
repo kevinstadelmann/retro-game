@@ -961,8 +961,16 @@ def troop(kind):
         _rg(_cyl(b, 0.12, 0.12, 0.04, (-0.49, 0.78, 0.14), gold, rot=(0, 0, 90), seg=12), b, 3, 1.0)
         for z in (0.42, -0.14):
             _rg(_box(b, (0.08, 0.87, 0.04), (-0.44, 0.72, z), gold, bevel=0.008), b, 3, 1.0)
-        _rg(_cyl(b, 0.03, 0.03, 0.95, (0.38, 0.85, 0.2), leather, seg=6), b, 4, 1.0)
-        _rg(_box(b, (0.28, 0.16, 0.16), (0.38, 1.3, 0.2), gold, bevel=0.02), b, 4, 1.0)
+        # the hammer leans forward from the hand (like the sword), so the head comes down on the foe
+        tilt = 50
+        from mathutils import Vector
+        c, sn = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+        hb = Vector((0.38, 0.5, 0.12))
+
+        def h_along(d):
+            return tuple(hb + Vector((0, c * d, sn * d)))
+        _rg(_cyl(b, 0.03, 0.03, 0.95, h_along(0.3), leather, rot=(tilt, 0, 0), seg=6), b, 4, 1.0)
+        _rg(_box(b, (0.28, 0.16, 0.16), h_along(0.74), gold, rot=(tilt, 0, 0), bevel=0.02), b, 4, 1.0)
     elif kind == "warden":
         _sph(b, 0.215, (0, 1.4, -0.06), armor, scale=(1, 0.85, 0.95))
         _box(b, (0.05, 0.14, 0.05), (0, 1.3, 0.18), armor, bevel=0.01)
@@ -991,8 +999,8 @@ def troop(kind):
         _rg(_box(b, (0.008, 1.05, 0.008), (-0.34, 0.9, 0.01), mat("string", "plain", "#d8d0c0"), bevel=0), b, 3, 1.0)
         # an arrow on the string, lying along the bow arm: it points at the target when the archer aims
         shaft = mat("shaft", "beam", "#8a6a44", axes=("z", "x+y"))
-        _rg(_box(b, (0.016, 0.6, 0.016), (-0.3, 0.68, 0.08), shaft, bevel=0), b, 3, 1.0)
-        _rg(_cyl(b, 0.0, 0.03, 0.07, (-0.3, 0.35, 0.08), mat("arrowhead", "metal", "#9a9a9a"), rot=(180, 0, 0), seg=4), b, 3, 1.0)
+        _rg(_box(b, (0.026, 0.62, 0.026), (-0.3, 0.68, 0.08), shaft, bevel=0), b, 3, 1.0)
+        _rg(_cyl(b, 0.0, 0.045, 0.09, (-0.3, 0.34, 0.08), mat("arrowhead", "metal", "#9a9a9a"), rot=(180, 0, 0), seg=4), b, 3, 1.0)
         for dx in (-0.025, 0.025):
             _rg(_box(b, (0.006, 0.1, 0.03), (-0.3 + dx, 0.94, 0.08), mat("fletch", "plain", "#d8d0c0"), bevel=0), b, 3, 1.0)
         _cyl(b, 0.1, 0.09, 0.55, (0.12, 0.9, -0.24), leather, rot=(-15, 0, -20), seg=8)
