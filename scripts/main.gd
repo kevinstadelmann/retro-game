@@ -26,6 +26,8 @@ var _autosave_t := AUTOSAVE_EVERY
 
 var started := false
 var paused := false
+var attack_cursor := false   # A pressed: the next left click is an attack-move
+var _mpan := false          # mouse wheel held down: dragging the camera
 var speed := 1
 var placing := ""
 var keep_placing := false
@@ -623,6 +625,11 @@ func _process(dt: float) -> void:
 	if started:
 		_pan_camera(dt)
 		_orient_gate()
+		if attack_cursor and not selected.any(func(x): return x is Sim.Unit and x.alive):
+			attack_cursor = false
+		var shape := Input.CURSOR_DRAG if _mpan else (Input.CURSOR_CROSS if attack_cursor else Input.CURSOR_ARROW)
+		if Input.get_current_cursor_shape() != shape:
+			Input.set_default_cursor_shape(shape)
 	else:   # behind the menus the camera drifts slowly around the Hearth
 		var tt := Time.get_ticks_msec() / 1000.0
 		focus = Vector3(sim.map.center.x + 0.5 + sin(tt * 0.06) * 7.0, 0, sim.map.center.y + 0.5 + cos(tt * 0.045) * 5.0)
@@ -872,6 +879,12 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseButton:
 		_on_mouse_button(e)
 	elif e is InputEventMouseMotion:
+		if _mpan:   # wheel held down: drag the map along with the mouse
+			var a := ground_at(e.position - e.relative)
+			var b := ground_at(e.position)
+			focus += Vector3(a.x - b.x, 0, a.z - b.z)
+			focus.x = clampf(focus.x, 0, Defs.MW)
+			focus.z = clampf(focus.z, 0, Defs.MH)
 		_drag_now = e.position
 		if _dragging and _paint and placing != "" and e.shift_pressed:
 			_try_place(true)
@@ -987,7 +1000,18 @@ func _on_key(e: InputEventKey) -> void:
 		return
 	match action:
 		"pause": paused = not paused; hud.say("Paused. Plan your defence." if paused else "Resumed.")
-		"cancel": placing = ""; selected.clear()
+		"cancel":
+			if attack_cursor:
+				attack_cursor = false
+			else:
+				placing = ""; selected.clear()
+		"attack_move":
+			if selected.any(func(x): return x is Sim.Unit):
+				attack_cursor = true
+				placing = ""
+				hud.say("Attack-move: left-click a spot (they fight whatever they meet) or a Gloam")
+			else:
+				hud.say("Select troops first.")
 		"speed": speed = 1 if speed >= 3 else speed + 1
 		"music": hud.say("Music on" if audio.toggle_music() else "Music off")
 		"fps": show_fps = not show_fps
@@ -1018,12 +1042,21 @@ func _on_mouse_button(e: InputEventMouseButton) -> void:
 		cam_dist = clampf(cam_dist / 1.12, CAM_MIN, CAM_MAX)
 	elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed:
 		cam_dist = clampf(cam_dist * 1.12, CAM_MIN, CAM_MAX)
+	elif e.button_index == MOUSE_BUTTON_MIDDLE:
+		_mpan = e.pressed
 	elif e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
-		if placing != "":
+		if attack_cursor:
+			attack_cursor = false
+		elif placing != "":
 			placing = ""
 		else:
 			_order(mouse_world(), e.alt_pressed, e.ctrl_pressed or e.shift_pressed)
 	elif e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed and attack_cursor:   # A, then click: attack-move there, or attack that Gloam
+			attack_cursor = false
+			_order(mouse_world(), true, e.shift_pressed)
+			_dragging = false
+			return
 		if e.pressed:
 			_double = e.double_click
 			_dragging = true

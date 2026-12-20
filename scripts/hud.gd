@@ -686,8 +686,15 @@ func _refresh_hero() -> void:
 	var xp := ("XP %d/%d" % [sim.hero_xp, nx]) if nx > 0 else "max level"
 	var ab := func(id: String, key: String, name: String) -> String:
 		var why := sim.why_not_ability(id)
-		return ("[color=#ffd36a]%s %s[/color]" % [k.call(key), name]) if why == "" else ("[color=#7e7462]%s %s[/color]" % [k.call(key), name])
-	hero_text.text = "[color=#ffcf6a][b]Ember Warden[/b][/color]  Lv %d · %s\nHP %d/%d   %s   %s" % [sim.hero_lvl, xp, ceili(h.hp), ceili(h.max_hp),
+		var a: Dictionary = Defs.BURST if id == "burst" else Defs.RALLY
+		var cd: float = sim.burst_cd if id == "burst" else sim.rally_cd
+		var tail := (" %ds" % ceili(cd)) if cd > 0 else (" Lv%d" % a.level if sim.hero_lvl < a.get("level", 1) else "")
+		var txt := "%s %s [color=#9fc4ff]%d[/color]%s" % [k.call(key), name, a.mana, tail]
+		return ("[color=#ffd36a]%s[/color]" % txt) if why == "" else ("[color=#7e7462]%s[/color]" % txt)
+	# the Warden casts from the colony's mana pool (Mana Wells fill it); he heals slowly by himself
+	var regen: float = h.d.get("regen", 0.0)
+	hero_text.text = "[color=#ffcf6a][b]Ember Warden[/b][/color]  Lv %d · %s\nHP %d/%d [color=#7bea5a]+%d/s[/color] · [color=#9fc4ff]Mana %d[/color]\n%s   %s" % [
+		sim.hero_lvl, xp, ceili(h.hp), ceili(h.max_hp), roundi(regen), sim.res.mana,
 		ab.call("burst", "hero_burst", "Burst"), ab.call("rally", "hero_rally", "Rally")]
 
 
@@ -1132,9 +1139,11 @@ func help_refresh() -> void:
 	if help == null:
 		return
 	var k := func(a): return Keybinds.key_name(Keybinds.key_of(a))
-	var pan: String = k.call("pan_up") + k.call("pan_left") + k.call("pan_down") + k.call("pan_right")
-	help.text = "[color=#b9a888]%s/arrows/edges: pan · wheel: zoom\nL-drag: select (shift adds) · double-click: all of a type\nR-click: move / attack · Alt+R-click: attack-move\nCtrl/Shift+R-click: add a waypoint\nCtrl+1–9: set group · 1–9: select · twice: jump\nBuild keys on each button · shift: keep building\n%s: all troops · %s: repair · %s: demolish · %s: cancel\n%s: pause · %s: speed · %s: music · %s: grid · %s: fps · F11: window/fullscreen\n%s: hero · %s / %s: hero abilities · %s: idle troops[/color]" % [
-		pan, k.call("all_troops"), k.call("repair"), k.call("demolish"), k.call("cancel"), k.call("pause"),
+	var pan := ""
+	if Keybinds.key_of("pan_up") != KEY_NONE or Keybinds.key_of("pan_left") != KEY_NONE:
+		pan = " · " + k.call("pan_up") + k.call("pan_left") + k.call("pan_down") + k.call("pan_right")
+	help.text = "[color=#b9a888]Arrows/edges, or hold the wheel and drag: pan%s · wheel: zoom\nL-drag: select (shift adds) · double-click: all of a type\nR-click: move (or attack a Gloam) · %s then click: attack-move\nCtrl/Shift+R-click: add a waypoint\nCtrl+1–9: set group · 1–9: select · twice: jump\nBuild keys on each button · shift: keep building\n%s: all troops · %s: repair · %s: demolish · %s: cancel\n%s: pause · %s: speed · %s: music · %s: grid · %s: fps · F11: window/fullscreen\n%s: hero · %s / %s: hero abilities · %s: idle troops[/color]" % [
+		pan, k.call("attack_move"), k.call("all_troops"), k.call("repair"), k.call("demolish"), k.call("cancel"), k.call("pause"),
 		k.call("speed"), k.call("music"), k.call("grid"), k.call("fps"),
 		k.call("hero"), k.call("hero_burst"), k.call("hero_rally"), k.call("idle")]
 	if grid_check:

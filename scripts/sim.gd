@@ -849,6 +849,10 @@ func order_move(troops: Array, p: Vector2, attack := false, queue := false) -> v
 	if n == 0:
 		return
 	var slots := formation(troops, p)
+	# a slot on a building, a wall or water would leave its unit pushing at it: stand beside it
+	var taken := {}
+	for i in slots.size():
+		slots[i] = _free_spot(slots[i], taken)
 	_order_seq += 1
 	var slow := 9999.0
 	var c := Vector2.ZERO
@@ -877,6 +881,36 @@ func order_move(troops: Array, p: Vector2, attack := false, queue := false) -> v
 		u.path = _join_path(u, g, shared, p) if n > 1 else plan_path(u, g)
 	bursts.append({"p": p, "v": Vector2.ZERO, "t": 0.3, "c": Color("#ff6a5a") if attack else (Color("#6fc8ff") if queue else Color("#6fd34a"))})
 	sound.emit("click")
+
+
+## The nearest spot a troop can stand on: open ground (or a gate), not a building or water.
+## Tiles already handed out in this order are skipped, so a crowd spreads instead of stacking.
+func _free_spot(p: Vector2, taken: Dictionary) -> Vector2:
+	var tx := int(p.x / T)
+	var ty := int(p.y / T)
+	if _stand_ok(tx, ty):
+		return p
+	for r in range(1, 6):
+		var best := Vector2.INF
+		for y in range(ty - r, ty + r + 1):
+			for x in range(tx - r, tx + r + 1):
+				if maxi(absi(x - tx), absi(y - ty)) != r or not _stand_ok(x, y) or taken.get(Vector2i(x, y), 0) >= 2:
+					continue
+				var c := Vector2(x * T + T / 2.0, y * T + T / 2.0)
+				if c.distance_to(p) < best.distance_to(p):
+					best = c
+		if best != Vector2.INF:
+			var k := Vector2i(int(best.x / T), int(best.y / T))
+			taken[k] = taken.get(k, 0) + 1
+			return best
+	return p
+
+
+func _stand_ok(x: int, y: int) -> bool:
+	if not map.open_t(x, y):
+		return false
+	var b = by_id.get(map.occ_at(x, y))
+	return b == null or (b.d.has("gate") and b.built())
 
 
 ## Where each unit of a group stands at p: a block facing the way the group is heading,
@@ -1295,6 +1329,23 @@ func nearest_foe(u: Unit, range_px: float):
 
 # ---------------------------------------------------------------- combat
 
+## Struck by the Gloam, a troop that isn't on a plain move order turns on its attacker, and
+## idle comrades close by come to help (like any RTS army standing its ground).
+func _fight_back(u: Unit, attacker: Unit) -> void:
+	if u.has_order and not u.amove:
+		return   # a plain move order still wins: you can always pull troops out
+	if u.focus == null and (u.target == null or not u.target.alive or u.pos.distance_to(u.target.pos) > range_of(u) + u.target.d.r):
+		u.target = attacker
+	for a in units_near(u.pos, HELP_RADIUS):
+		if a.team == PLAYER and a.alive and a != u and not a.has_order and a.focus == null and not a.d.has("heal") \
+				and (a.target == null or not a.target.alive) and a.pos.distance_to(u.pos) <= HELP_RADIUS:
+			a.target = attacker
+			a.post = a.pos   # stand guard where the fight is, not back where it started
+
+
+const HELP_RADIUS := 6.0 * Defs.T
+
+
 func damage(t, amt: float, src = null) -> void:
 	if t == null or not t.alive:
 		return
@@ -1305,6 +1356,8 @@ func damage(t, amt: float, src = null) -> void:
 	t.hp -= amt
 	t.hit = 0.12
 	if t.hp > 0:
+		if t is Unit and t.team == PLAYER and src is Unit and src.alive and src.team == GLOAM:
+			_fight_back(t, src)
 		return
 	if t is Building:
 		burst(t.pos, AMBER, 18)
@@ -1426,7 +1479,7 @@ func why_not_ability(id: String) -> String:
 	if cd > 0:
 		return "Ready in %d s." % ceili(cd)
 	if res.mana < a.mana:
-		return "Needs %d mana." % a.mana
+		return "Needs %d mana (the colony has %d). Mana Wells make more." % [a.mana, res.mana]
 	return ""
 
 
@@ -1969,7 +2022,7 @@ func _update_gloam(u: Unit, dt: float) -> void:
 				if d.has("explode"):
 					damage(u, u.hp + 1.0)   # bursts (the blast happens as it dies)
 					return
-				damage(u.target, d.dmg * diff.gloam_dmg)
+				damage(u.target, d.dmg * diff.gloam_dmg, u)
 				if d.has("cleave"):    # the blow sweeps through everyone around the target
 					for o in units_near(u.target.pos, d.cleave):
 						if o.team == PLAYER and o.alive and o != u.target and o.pos.distance_to(u.target.pos) < d.cleave:

@@ -30,6 +30,7 @@ func _init() -> void:
 	test_fisher()
 	test_noise()
 	test_admin()
+	test_fight_back()
 	test_gate_over_wall()
 	test_gloam_on_land()
 	test_siege_and_sleepers()
@@ -553,6 +554,26 @@ func test_gloam_on_land() -> void:
 	check(wet == 0, "no Gloam starts in water, forest or rock (%d did)" % wet)
 
 
+func test_fight_back() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	for cell in sim.sleep_cells:
+		cell.clear()
+	sim.units = sim.units.filter(func(x): return x.team == Defs.Team.PLAYER and x.type != "warden")
+	var a: Sim.Unit = sim.units.filter(func(x): return x.type == "swordsman")[0]
+	var b: Sim.Unit = sim.units.filter(func(x): return x.type == "swordsman")[1]
+	b.pos = a.pos + Vector2(3 * Defs.T, 0)
+	var e := sim.spawn_unit("husk", a.pos + Vector2(0, 7 * Defs.T))   # beyond both troops' notice
+	sim._rebuild_grid()
+	sim.damage(a, 1.0, e)
+	check(a.target == e, "a struck troop turns on its attacker")
+	check(b.target == e, "an idle comrade nearby comes to help")
+	sim.order_move([a], a.pos + Vector2(-6 * Defs.T, 0))
+	a.target = null
+	sim.damage(a, 1.0, e)
+	check(a.target == null, "a troop on a plain move order keeps moving when struck")
+
+
 func test_admin() -> void:
 	var sim := Sim.new()
 	sim.new_game(5, "vale", "admin")
@@ -636,9 +657,12 @@ func test_hero() -> void:
 	check(sim.hero != null and sim.hero.alive and sim.hero != h, "the hero rises again at the Hearth")
 	Keybinds.reset()
 	var used := {}
+	var bound := 0
 	for a in Keybinds.actions():
-		used[Keybinds.key_of(a)] = true
-	check(used.size() == Keybinds.actions().size(), "hero keys don't clash with other keys")
+		if Keybinds.key_of(a) != KEY_NONE:
+			used[Keybinds.key_of(a)] = true
+			bound += 1
+	check(used.size() == bound, "hero keys don't clash with other keys")
 
 
 func test_achievements() -> void:
@@ -744,9 +768,12 @@ func test_keybinds() -> void:
 	Keybinds.load_from(cfg)
 	check(Keybinds.key_of("pan_up") == KEY_I, "bindings survive save and load")
 	var used := {}
+	var bound := 0
 	for a in Keybinds.actions():
-		used[Keybinds.key_of(a)] = true
-	check(used.size() == Keybinds.actions().size(), "no two actions share a key")
+		if Keybinds.key_of(a) != KEY_NONE:
+			used[Keybinds.key_of(a)] = true
+			bound += 1
+	check(used.size() == bound, "no two actions share a key")
 	var digits := false
 	for a in Keybinds.actions():
 		var kc := Keybinds.key_of(a)

@@ -16,14 +16,14 @@ Buildings, walls, troops, Gloam and trees are modeled and textured in Blender by
 
 | Action | Input |
 |---|---|
-| Pan | WASD, arrow keys, or push the mouse to a screen edge |
+| Pan | Arrow keys, push the mouse to a screen edge, or hold the mouse wheel and drag |
 | Zoom | Mouse wheel |
 | Select troops | Left-drag a box, or click a unit |
 | Select all of a type | Double-click a unit (everything of that type on screen) |
 | Select a building | Click it |
 | Move | Right-click (works mid-fight, for retreating) |
 | Attack a target | Right-click an enemy |
-| Attack-move | Alt+right-click (fight anything met on the way) |
+| Attack-move | A, then left-click (fight anything met on the way). Alt+right-click works too |
 | Waypoints | Ctrl or Shift+right-click queues a waypoint |
 | Control groups | Ctrl+1–9 to set, 1–9 to select, twice to jump |
 | Set a rally point | Select a Barracks or Sanctum, then right-click |
