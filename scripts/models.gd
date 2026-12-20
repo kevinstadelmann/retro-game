@@ -1514,7 +1514,7 @@ func _model_mat(kind: String, src: Material) -> Material:
 	m.set_shader_parameter("albedo_tex", sm.albedo_texture)
 	m.set_shader_parameter("normal_tex", sm.normal_texture)
 	if kind in ["husk", "skitter", "brute", "thornback", "behemoth", "bloater"]:
-		m.set_shader_parameter("lift", 0.34 if kind in ["husk", "skitter"] else 0.24)
+		m.set_shader_parameter("lift", 0.42 if kind in ["husk", "skitter"] else 0.3)
 	elif kind.begins_with("tree"):
 		m.set_shader_parameter("lift", 0.18 if kind in ["tree0", "tree1", "tree2"] else 0.12)
 	if sm.roughness_texture != null:
