@@ -144,7 +144,7 @@ const UNITS := {
 		"dmg": 12, "rate": 1.0, "armor": 0.5, "regen": 4.0, "taunt": 3.5 * T,
 		"cost": {"gold": 90, "stone": 15}, "food": 2, "vision": 6, "r": 6,
 		"desc": "Tank. Takes half damage, regenerates, and draws nearby Gloam onto himself."},
-	"archer": {"sfx": "bow", "age": 1, "name": "Archer", "team": Team.PLAYER, "hp": 52, "speed": 42, "range": 6 * T, "dmg": 14, "rate": 1.0,
+	"archer": {"sfx": "bow", "age": 1, "name": "Archer", "team": Team.PLAYER, "hp": 52, "speed": 48, "range": 6 * T, "dmg": 14, "rate": 1.0,
 		"cost": {"gold": 35, "wood": 10}, "food": 1, "vision": 8, "r": 5, "desc": "Long-range single-target damage."},
 	"mage": {"sfx": "fireball", "age": 3, "name": "Mage", "team": Team.PLAYER, "hp": 45, "speed": 36, "range": 5 * T, "dmg": 16, "splash": 1.6 * T, "rate": 2.2,
 		"cost": {"gold": 60, "mana": 30}, "food": 1, "vision": 7, "r": 5, "desc": "Fireballs that hit everything in an area."},
@@ -152,7 +152,7 @@ const UNITS := {
 		"rate": 1.3, "cost": {"gold": 50, "mana": 25}, "food": 1, "vision": 6, "r": 5,
 		"desc": "Heals the most wounded ally nearby. Each heal costs 2 mana."},
 	"husk": {"sfx": "growl", "name": "Husk", "team": Team.GLOAM, "hp": 72, "speed": 21, "range": 11, "dmg": 14, "rate": 1.0, "r": 5, "aggro": 5 * T},
-	"skitter": {"sfx": "chitter", "name": "Skitter", "team": Team.GLOAM, "hp": 38, "speed": 60, "range": 10, "dmg": 8, "rate": 0.55, "r": 4, "aggro": 7 * T},
+	"skitter": {"sfx": "chitter", "name": "Skitter", "team": Team.GLOAM, "hp": 38, "speed": 36, "range": 10, "dmg": 8, "rate": 0.55, "r": 4, "aggro": 7 * T},
 	# a Gloam nest: stationary, spits out defenders while it is under attack, pays out when razed
 	"nest": {"name": "Gloam Nest", "team": Team.GLOAM, "hp": 1500, "speed": 0, "range": 0, "dmg": 0, "rate": 3.0, "r": 18, "aggro": 0, "nest": true},
 	# swollen with gloam-rot: waddles up to a wall or a soldier and bursts, hurting everything around (walls most)

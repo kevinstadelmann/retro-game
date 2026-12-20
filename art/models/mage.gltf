@@ -65,7 +65,7 @@
 	],
 	"meshes":[
 		{
-			"name":"cyl",
+			"name":"box.028",
 			"primitives":[
 				{
 					"attributes":{
@@ -125,41 +125,41 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":982,
+			"count":2033,
 			"max":[
-				0.25200000405311584,
-				1.2229535579681396,
-				0.25200000405311584
+				0.2381267249584198,
+				1.1147737503051758,
+				0.1753624677658081
 			],
 			"min":[
-				-0.25200000405311584,
-				-0.004200011491775513,
-				-0.25200000405311584
+				-0.2097385674715042,
+				0,
+				-0.1753624677658081
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":982,
+			"count":2033,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":982,
+			"count":2033,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":982,
+			"count":2033,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
 			"componentType":5123,
-			"count":2316,
+			"count":4020,
 			"type":"SCALAR"
 		},
 		{
@@ -167,14 +167,14 @@
 			"componentType":5126,
 			"count":32,
 			"max":[
-				0.27503204345703125,
+				0.22829896211624146,
 				1.062000036239624,
-				0.08614224195480347
+				0.08193456381559372
 			],
 			"min":[
-				0.15696793794631958,
-				0.9300000071525574,
-				-0.026142245158553123
+				0.1317010521888733,
+				0.9539999961853027,
+				-0.009934568777680397
 			],
 			"type":"VEC3"
 		},
@@ -206,62 +206,62 @@
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":11784,
+			"byteLength":24396,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":11784,
-			"byteOffset":11784,
+			"byteLength":24396,
+			"byteOffset":24396,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":7856,
-			"byteOffset":23568,
+			"byteLength":16264,
+			"byteOffset":48792,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":7856,
-			"byteOffset":31424,
+			"byteLength":16264,
+			"byteOffset":65056,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":4632,
-			"byteOffset":39280,
+			"byteLength":8040,
+			"byteOffset":81320,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":384,
-			"byteOffset":43912,
+			"byteOffset":89360,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":384,
-			"byteOffset":44296,
+			"byteOffset":89744,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":256,
-			"byteOffset":44680,
+			"byteOffset":90128,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":256,
-			"byteOffset":44936,
+			"byteOffset":90384,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":120,
-			"byteOffset":45192,
+			"byteOffset":90640,
 			"target":34963
 		}
 	],
@@ -273,7 +273,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":45312,
+			"byteLength":90760,
 			"uri":"mage.bin"
 		}
 	]

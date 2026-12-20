@@ -38,7 +38,7 @@
 	],
 	"meshes":[
 		{
-			"name":"cyl",
+			"name":"box.052",
 			"primitives":[
 				{
 					"attributes":{
@@ -88,73 +88,73 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":1618,
+			"count":2982,
 			"max":[
-				0.24365070462226868,
-				0.9591000080108643,
-				0.1679999977350235
+				0.206907719373703,
+				0.9355053901672363,
+				0.12000000476837158
 			],
 			"min":[
-				-0.24365070462226868,
-				-0.004200011491775513,
-				-0.24466069042682648
+				-0.2069077044725418,
+				0,
+				-0.2077295184135437
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":1618,
+			"count":2982,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":1618,
+			"count":2982,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":1618,
+			"count":2982,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
 			"componentType":5123,
-			"count":3534,
+			"count":5664,
 			"type":"SCALAR"
 		}
 	],
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":19416,
+			"byteLength":35784,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":19416,
-			"byteOffset":19416,
+			"byteLength":35784,
+			"byteOffset":35784,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":12944,
-			"byteOffset":38832,
+			"byteLength":23856,
+			"byteOffset":71568,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":12944,
-			"byteOffset":51776,
+			"byteLength":23856,
+			"byteOffset":95424,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":7068,
-			"byteOffset":64720,
+			"byteLength":11328,
+			"byteOffset":119280,
 			"target":34963
 		}
 	],
@@ -166,7 +166,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":71788,
+			"byteLength":130608,
 			"uri":"archer.bin"
 		}
 	]

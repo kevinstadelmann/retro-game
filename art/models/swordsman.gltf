@@ -38,7 +38,7 @@
 	],
 	"meshes":[
 		{
-			"name":"cyl",
+			"name":"box.047",
 			"primitives":[
 				{
 					"attributes":{
@@ -88,73 +88,73 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":1984,
+			"count":3490,
 			"max":[
-				0.30470868945121765,
-				0.9256500005722046,
-				0.4854106903076172
+				0.2629968225955963,
+				0.9359999895095825,
+				0.4821714460849762
 			],
 			"min":[
-				-0.30470868945121765,
-				-0.004200011491775513,
-				-0.1959235966205597
+				-0.2629968225955963,
+				0,
+				-0.15943118929862976
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":1984,
+			"count":3490,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":1984,
+			"count":3490,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":1984,
+			"count":3490,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
 			"componentType":5123,
-			"count":4788,
+			"count":6828,
 			"type":"SCALAR"
 		}
 	],
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":23808,
+			"byteLength":41880,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":23808,
-			"byteOffset":23808,
+			"byteLength":41880,
+			"byteOffset":41880,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":15872,
-			"byteOffset":47616,
+			"byteLength":27920,
+			"byteOffset":83760,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":15872,
-			"byteOffset":63488,
+			"byteLength":27920,
+			"byteOffset":111680,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":9576,
-			"byteOffset":79360,
+			"byteLength":13656,
+			"byteOffset":139600,
 			"target":34963
 		}
 	],
@@ -166,7 +166,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":88936,
+			"byteLength":153256,
 			"uri":"swordsman.bin"
 		}
 	]

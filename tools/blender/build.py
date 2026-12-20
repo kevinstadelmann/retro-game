@@ -1207,7 +1207,212 @@ def warden_knight():
         _rg(ob, b, 4, sh)
 
 
-TROOPS = {k: (lambda k=k: troop(k)) for k in ("swordsman", "archer", "paladin", "mage", "cleric", "warden")}
+
+def hard_troop(kind):
+    """Every troop in the hard-edged plate style of the Ember Knight: lean heroic proportions,
+    faceted wedge-shaped parts instead of round ones. Rig codes and pivots: legs 1/2 at the hip,
+    arms 3 (left, shield or bow) and 4 (right, weapon) at the shoulder."""
+    import math
+    from mathutils import Vector
+    s = {"paladin": 1.28, "warden": 1.42}.get(kind, 1.0)
+    b = Body(0.6 * s, 0.0)
+    gold = mat("gold", "metal", "#d8b46a")
+    leather = mat("leather", "cloth", "#4a3a26")
+    ember = mat("ember", "glow", "#ff8a30", energy=2.4)
+    blade = mat("blade_k", "metal", "#d8d4cc")
+    skin = mat("skin", "plain", "#c99a78")
+    look = {
+        "warden":    ("#b8873a", "#3a332c", "#8e2a22", "#4e1612"),
+        "swordsman": ("#a8aeb6", "#4a4e56", "#2f56a8", "#1f3a78"),
+        "paladin":   ("#c8c2b0", "#5a564c", "#2f56a8", "#1f3a78"),
+        "archer":    ("#6a5236", "#3a2e20", "#3e5230", "#2a3820"),
+        "mage":      ("#4a3a7a", "#2a2046", "#3a2a62", "#221840"),
+        "cleric":    ("#d8cfb8", "#8a806a", "#c9a868", "#a89f88"),
+    }[kind]
+    plate = mat("hk_plate_" + kind, "metal" if kind in ("warden", "swordsman", "paladin") else "cloth", look[0])
+    dark = mat("hk_dark_" + kind, "metal" if kind in ("warden", "swordsman", "paladin") else "cloth", look[1])
+    cloth = mat("hk_cloth_" + kind, "cloth", look[2])
+    cloth_d = mat("hk_clothd_" + kind, "cloth", look[3])
+    mail = mat("wk_mail", "metal", "#5a5650")
+    robed = kind in ("mage", "cleric")
+    armored = kind in ("warden", "swordsman", "paladin")
+    hip, sh = 0.64, 1.12
+    # ---- legs (pivot at the hip)
+    for code, x in ((1, -0.12), (2, 0.12)):
+        if robed:
+            parts = [_tbox(b, (0.11, 0.07, 0.22), (x, 0.035, 0.05), dark, taper=(0.8, 0.6)),
+                     _tbox(b, (0.1, 0.3, 0.11), (x, 0.2, 0.0), dark, taper=(1.1, 1.1))]
+        else:
+            parts = [_tbox(b, (0.12, 0.07, 0.25), (x, 0.035, 0.05), dark if armored else leather, taper=(0.8, 0.6)),
+                     _tbox(b, (0.115, 0.3, 0.13), (x, 0.22, 0.0), plate if armored else dark, taper=(1.15, 1.1)),
+                     _tbox(b, (0.14, 0.26, 0.15), (x, 0.52, 0.0), plate if armored else cloth_d, taper=(1.15, 1.1))]
+            if armored:
+                parts += [_tbox(b, (0.1, 0.1, 0.1), (x, 0.39, 0.05), dark, rot=(45, 0, 0))]
+                if kind == "warden":
+                    parts += [_tbox(b, (0.025, 0.28, 0.04), (x, 0.22, 0.068), gold, bevel=0.003)]
+            else:   # archer: tall boots with a turned cuff
+                parts += [_tbox(b, (0.13, 0.05, 0.14), (x, 0.36, 0.0), leather)]
+        for ob in parts:
+            _rg(ob, b, code, hip)
+    # ---- body
+    if robed:
+        # a robe that flares to the ground, a sash, a collar
+        _tbox(b, (0.5, 0.62, 0.38), (0, 0.33, 0), plate, taper=(0.62, 0.62))
+        _tbox(b, (0.32, 0.36, 0.22), (0, 0.84, 0), plate, taper=(1.25, 1.1))
+        _tbox(b, (0.34, 0.06, 0.24), (0, 0.66, 0), gold if kind == "cleric" else dark)
+        _tbox(b, (0.1, 0.55, 0.02), (0, 0.4, 0.15), cloth, rot=(-14, 0, 0), taper=(1.4, 1))   # front panel
+        _cyl(b, 0.13, 0.17, 0.08, (0, 1.06, 0), dark, seg=6)
+    else:
+        _tbox(b, (0.34, 0.16, 0.22), (0, 0.66, 0), mail if armored else leather, taper=(0.9, 0.9))
+        for sx in (-1, 1):
+            _tbox(b, (0.15, 0.2, 0.03), (sx * 0.1, 0.6, 0.12), plate if armored else leather, rot=(0, 0, sx * 8), taper=(1.2, 1))
+        _tbox(b, (0.12, 0.42, 0.02), (0, 0.5, 0.14), cloth, taper=(1.2, 1))
+        _tbox(b, (0.34, 0.07, 0.22), (0, 0.76, 0), dark if armored else leather)
+        _tbox(b, (0.08, 0.07, 0.02), (0, 0.76, 0.115), gold, bevel=0.004)
+        chest = plate if armored else mat("brig", "cloth", "#5a4630")
+        _tbox(b, (0.32, 0.36, 0.22), (0, 0.97, 0), chest, taper=(1.32, 1.1))
+        if armored:
+            _tbox(b, (0.05, 0.34, 0.05), (0, 0.97, 0.11), plate, rot=(-8, 45, 0))
+            for k in range(3):
+                _tbox(b, (0.3 - k * 0.02, 0.04, 0.02), (0, 0.82 + k * 0.045, 0.115), dark, bevel=0.003)
+        else:   # archer's studded brigandine and a quiver strap
+            for k in range(3):
+                for sx in (-1, 0, 1):
+                    _tbox(b, (0.025, 0.025, 0.02), (sx * 0.08, 0.86 + k * 0.08, 0.115), gold, bevel=0)
+            _tbox(b, (0.05, 0.5, 0.02), (0.0, 0.95, 0.12), leather, rot=(0, 0, 35), bevel=0.003)
+        # tabard over the chest for the knights
+        if kind in ("swordsman", "paladin"):
+            _tbox(b, (0.22, 0.34, 0.02), (0, 0.95, 0.125), cloth, taper=(1.15, 1))
+            _tbox(b, (0.06, 0.06, 0.02), (0, 1.0, 0.137), gold, rot=(0, 0, 45), bevel=0)
+        if kind == "warden":
+            _tbox(b, (0.05, 0.05, 0.02), (0, 1.02, 0.135), ember, rot=(0, 0, 45), bevel=0)
+            for sx in (-1, 1):
+                _tbox(b, (0.025, 0.36, 0.02), (sx * 0.19, 0.98, 0.1), gold, rot=(0, 0, -sx * 12), bevel=0.003)
+        _cyl(b, 0.12, 0.15, 0.1, (0, 1.17, 0), dark, seg=6)
+    # ---- arms (pivot at the shoulder)
+    for code, sx in ((3, -1), (4, 1)):
+        x = sx * 0.29
+        parts = []
+        if armored:
+            big = {"paladin": 1.15, "warden": 1.0}.get(kind, 0.85)
+            parts += [
+                _tbox(b, (0.24 * big, 0.07, 0.24 * big), (sx * 0.3, 1.2, 0), plate, rot=(0, 0, -sx * 22), taper=(0.6, 0.8)),
+                _tbox(b, (0.22 * big, 0.05, 0.22 * big), (sx * 0.34, 1.12, 0), plate, rot=(0, 0, -sx * 32), taper=(0.9, 0.95)),
+                _tbox(b, (0.2 * big, 0.04, 0.2 * big), (sx * 0.37, 1.05, 0), dark, rot=(0, 0, -sx * 40), taper=(0.9, 0.95)),
+            ]
+            if kind != "swordsman":
+                parts += [_tbox(b, (0.2 * big, 0.02, 0.21 * big), (sx * 0.38, 1.025, 0), gold, rot=(0, 0, -sx * 40), bevel=0.003)]
+            parts += [_tbox(b, (0.1, 0.24, 0.1), (x, 0.92, 0.0), plate, taper=(1.1, 1.1)),
+                      _tbox(b, (0.09, 0.09, 0.09), (x, 0.78, -0.02), dark, rot=(45, 0, 0)),
+                      _tbox(b, (0.085, 0.2, 0.09), (x, 0.67, 0.02), plate, taper=(1.25, 1.2)),
+                      _tbox(b, (0.1, 0.1, 0.11), (x, 0.53, 0.04), dark, taper=(1.1, 1.0))]
+        else:
+            sleeve = plate if robed else mat("brig", "cloth", "#5a4630")
+            parts += [_tbox(b, (0.16, 0.08, 0.17), (sx * 0.27, 1.14, 0), sleeve, rot=(0, 0, -sx * 25), taper=(0.6, 0.8)),
+                      _tbox(b, (0.1, 0.26, 0.1), (x, 0.94, 0.0), sleeve, taper=(1.1, 1.1)),
+                      _tbox(b, (0.12 if robed else 0.09, 0.22, 0.12 if robed else 0.09), (x, 0.7, 0.02), sleeve if robed else leather,
+                            taper=(0.8 if robed else 1.2, 0.8 if robed else 1.2)),
+                      _tbox(b, (0.085, 0.09, 0.09), (x, 0.55, 0.04), skin, taper=(1.1, 1.0))]
+        for ob in parts:
+            _rg(ob, b, code, sh)
+    # ---- head
+    def face():
+        _tbox(b, (0.15, 0.17, 0.16), (0, 1.33, 0.02), skin, taper=(0.9, 0.85))
+        for ex in (-0.04, 0.04):
+            _tbox(b, (0.025, 0.015, 0.01), (ex, 1.36, 0.1), mat("eyes", "plain", "#1a1410"), bevel=0)
+        _tbox(b, (0.03, 0.05, 0.03), (0, 1.32, 0.105), skin, taper=(0.6, 0.5), bevel=0)
+    if kind == "warden":
+        _tbox(b, (0.21, 0.24, 0.23), (0, 1.36, -0.01), plate, taper=(0.8, 0.85))
+        _tbox(b, (0.15, 0.2, 0.15), (0, 1.33, 0.07), plate, rot=(0, 45, 0), taper=(0.7, 0.7))
+        _tbox(b, (0.2, 0.025, 0.03), (0, 1.38, 0.12), ember, bevel=0)
+        _tbox(b, (0.22, 0.03, 0.24), (0, 1.25, -0.01), gold, bevel=0.004)
+        for k in range(5):
+            hgt = 0.14 + 0.05 * (2 - abs(k - 2))
+            _tbox(b, (0.03, hgt, 0.06), (0, 1.48 + hgt / 2, -0.12 + k * 0.055), ember if k % 2 == 0 else gold,
+                  rot=(-25 + k * 12, 0, 0), taper=(0.4, 0.2), bevel=0)
+    elif kind == "swordsman":   # sallet with a dark eye slit and a brim swept back
+        _tbox(b, (0.2, 0.2, 0.24), (0, 1.38, -0.01), plate, taper=(0.75, 0.75))
+        _tbox(b, (0.22, 0.04, 0.3), (0, 1.29, -0.03), plate, taper=(1, 1))
+        _tbox(b, (0.17, 0.02, 0.02), (0, 1.36, 0.12), mat("slit", "plain", "#111111"), bevel=0)
+        _tbox(b, (0.025, 0.12, 0.2), (0, 1.5, -0.02), dark, taper=(1, 0.5))     # comb
+    elif kind == "paladin":     # great helm with a cross-shaped visor and a red plume
+        _tbox(b, (0.22, 0.26, 0.22), (0, 1.37, 0), plate, taper=(0.92, 0.92))
+        _tbox(b, (0.18, 0.025, 0.02), (0, 1.39, 0.112), mat("slit", "plain", "#111111"), bevel=0)
+        _tbox(b, (0.025, 0.12, 0.02), (0, 1.36, 0.112), mat("slit", "plain", "#111111"), bevel=0)
+        _tbox(b, (0.23, 0.03, 0.23), (0, 1.25, 0), gold, bevel=0.004)
+        _tbox(b, (0.05, 0.2, 0.3), (0, 1.6, -0.04), mat("plume", "cloth", "#a8302a"), rot=(-15, 0, 0), taper=(0.6, 0.5))
+    elif kind == "archer":      # face under an angular hood with a long peak
+        face()
+        _tbox(b, (0.21, 0.22, 0.24), (0, 1.38, -0.03), cloth, taper=(0.55, 0.5))
+        _tbox(b, (0.06, 0.2, 0.08), (0, 1.48, -0.14), cloth, rot=(-40, 0, 0), taper=(0.3, 0.3))
+        _tbox(b, (0.3, 0.12, 0.28), (0, 1.17, -0.02), cloth, taper=(0.7, 0.7))   # mantle
+    elif kind == "mage":        # long beard, tall pointed hat with a wide brim
+        face()
+        _tbox(b, (0.14, 0.24, 0.06), (0, 1.17, 0.1), mat("beard", "cloth", "#cfc8b8"), taper=(1.2, 1), bevel=0.004)
+        _tbox(b, (0.42, 0.03, 0.42), (0, 1.43, 0), plate, rot=(0, 45, 0))
+        _tbox(b, (0.22, 0.42, 0.22), (0, 1.65, -0.03), plate, rot=(-8, 45, 0), taper=(0.06, 0.06))
+        _tbox(b, (0.23, 0.04, 0.23), (0, 1.47, 0), gold, rot=(0, 45, 0), bevel=0.003)
+    else:                       # cleric: deep hood with a gold rim
+        face()
+        _tbox(b, (0.23, 0.24, 0.26), (0, 1.37, -0.04), cloth_d, taper=(0.6, 0.55))
+        _tbox(b, (0.25, 0.03, 0.04), (0, 1.27, 0.08), gold, bevel=0.003)
+    # ---- cape
+    if kind != "mage":
+        cape = cloth_d if kind != "cleric" else mat("hk_cape_cleric", "cloth", "#a89f88")
+        _tbox(b, (0.58, 0.98 if kind != "archer" else 0.7, 0.03), (0, 0.6 if kind != "archer" else 0.75, -0.2), cape, rot=(-6, 0, 0), taper=(0.62, 1), bevel=0.004)
+    # ---- weapons and shields
+    def held(tilt, base, items, code=4):
+        c, sn = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+        al = lambda d: tuple(Vector(base) + Vector((0, c * d, sn * d)))
+        for size, d, m, taper, extra in items:
+            _rg(_tbox(b, size, al(d), m, rot=(tilt + extra, 0, 0), taper=taper, bevel=0.006), b, code, sh)
+    if kind == "warden":
+        held(42, (0.3, 0.52, 0.14), [((0.075, 1.0, 0.02), 0.62, blade, (1, 1), 0), ((0.075, 0.14, 0.02), 1.19, blade, (0.05, 1), 0),
+                                    ((0.02, 1.0, 0.024), 0.62, ember, (1, 1), 0), ((0.36, 0.05, 0.06), 0.1, gold, (1, 1), 0),
+                                    ((0.045, 0.2, 0.045), -0.02, leather, (1, 1), 0), ((0.07, 0.07, 0.07), -0.15, gold, (1, 1), 45)])
+    elif kind == "swordsman":
+        held(50, (0.3, 0.52, 0.14), [((0.06, 0.66, 0.018), 0.43, blade, (1, 1), 0), ((0.06, 0.1, 0.018), 0.81, blade, (0.05, 1), 0),
+                                    ((0.26, 0.04, 0.05), 0.08, gold, (1, 1), 0), ((0.04, 0.15, 0.04), -0.02, leather, (1, 1), 0)])
+        team = cloth
+        for size, at, m, tp in (((0.04, 0.56, 0.4), (-0.4, 0.78, 0.12), team, (1, 0.25)),
+                                ((0.045, 0.58, 0.05), (-0.41, 0.78, 0.12), gold, (1, 0.3)),
+                                ((0.045, 0.05, 0.42), (-0.41, 0.86, 0.12), gold, (1, 1))):
+            _rg(_tbox(b, size, at, m, taper=tp, rot=(180, 0, 0)), b, 3, sh)   # kite shield, point down
+    elif kind == "paladin":
+        held(50, (0.3, 0.5, 0.12), [((0.05, 0.95, 0.05), 0.3, leather, (1, 1), 0), ((0.3, 0.17, 0.17), 0.76, gold, (1, 1), 0),
+                                   ((0.12, 0.12, 0.12), 0.76, dark, (0.3, 0.3), 0)])
+        for size, at, m, tp in (((0.06, 0.82, 0.52), (-0.42, 0.72, 0.14), cloth, (1, 0.85)),
+                                ((0.065, 0.84, 0.05), (-0.43, 0.72, 0.14), gold, (1, 0.85)),
+                                ((0.065, 0.05, 0.54), (-0.43, 0.82, 0.14), gold, (1, 1))):
+            _rg(_tbox(b, size, at, m, taper=tp), b, 3, sh)
+    elif kind == "archer":
+        bark = mat("bowwood", "beam", "#5a3a20", axes=("z", "x+y"))
+        for k in range(3):
+            _rg(_tbox(b, (0.04, 0.42, 0.04), (-0.32, 0.9 + (k - 1) * 0.36, 0.18 - abs(k - 1) * 0.1), bark, rot=((k - 1) * -28, 0, 0), bevel=0.004), b, 3, sh)
+        _rg(_box(b, (0.008, 1.05, 0.008), (-0.32, 0.9, 0.01), mat("string", "plain", "#d8d0c0"), bevel=0), b, 3, sh)
+        shaft = mat("shaft", "beam", "#8a6a44", axes=("z", "x+y"))
+        _rg(_tbox(b, (0.026, 0.62, 0.026), (-0.29, 0.68, 0.08), shaft, bevel=0), b, 3, sh)
+        _rg(_tbox(b, (0.05, 0.09, 0.03), (-0.29, 0.34, 0.08), mat("arrowhead", "metal", "#9a9a9a"), rot=(180, 0, 0), taper=(0.05, 0.3), bevel=0), b, 3, sh)
+        _tbox(b, (0.13, 0.5, 0.11), (0.12, 0.95, -0.22), leather, rot=(-15, 0, -20), taper=(1.2, 1.2))   # quiver
+        for k in range(4):
+            _tbox(b, (0.02, 0.16, 0.03), (0.17 + k * 0.03, 1.24, -0.29), mat("fletch", "plain", "#d8d0c0"), rot=(-15, 0, -20), bevel=0)
+    elif kind == "mage":
+        staff = mat("staff", "beam", "#3d2a1c", axes=("z", "x+y"))
+        _rg(_tbox(b, (0.05, 1.55, 0.05), (0.3, 0.8, 0.06), staff, taper=(0.7, 0.7)), b, 4, sh)
+        for k in range(3):
+            _rg(_tbox(b, (0.03, 0.18, 0.03), (0.3 + (k - 1) * 0.05, 1.62, 0.06 + (k % 2) * 0.03), staff, rot=(0, 0, (k - 1) * -30), taper=(0.3, 0.3)), b, 4, sh)
+        _rg(_sph(b, 0.09, (0.3, 1.68, 0.06), mat("orb", "glow", "#ff9a40", energy=2.4), sub=1), b, 4, sh)
+    else:
+        staff = mat("staff", "beam", "#3d2a1c", axes=("z", "x+y"))
+        _rg(_tbox(b, (0.05, 1.6, 0.05), (0.3, 0.84, 0.06), staff, taper=(0.8, 0.8)), b, 4, sh)
+        _rg(_cyl(b, 0.16, 0.16, 0.035, (0.3, 1.74, 0.06), gold, rot=(90, 0, 0), seg=8), b, 4, sh)
+        for k in range(8):
+            a = k * 45
+            _rg(_tbox(b, (0.025, 0.09, 0.02), (0.3 + math.sin(math.radians(a)) * 0.2, 1.74 + math.cos(math.radians(a)) * 0.2, 0.06), gold, rot=(0, 0, -a), taper=(0.2, 1), bevel=0), b, 4, sh)
+        _rg(_sph(b, 0.07, (0.3, 1.74, 0.09), mat("holy", "glow", "#ffe08a", energy=2.2), sub=1), b, 4, sh)
+
+
+TROOPS = {k: (lambda k=k: hard_troop(k)) for k in ("swordsman", "archer", "paladin", "mage", "cleric", "warden")}
 KINDS["warden_k"] = warden_knight
 SIZES["warden_k"] = 512
 for _v in ("a", "b", "c"):
