@@ -295,6 +295,8 @@ func _build_decorations() -> void:
 	for c in deco_root.get_children():
 		c.queue_free()
 	_chunk_seen.clear()
+	_grass.clear()
+	ground_mat.set_shader_parameter("style", 1 if grass_style > 0 else 0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1234
 	var m := sim.map
@@ -317,6 +319,9 @@ func _build_decorations() -> void:
 							var s := rng.randf_range(0.85, 1.25) * (0.75 if k == 1 else 1.0)
 							var p := Vector3(x + 0.5 + rng.randf_range(-0.3, 0.3), 0, y + 0.5 + rng.randf_range(-0.3, 0.3))
 							_push(lists, kind, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p))
+					elif grass_style > 0 and (t == Defs.Terrain.MEADOW or t == Defs.Terrain.GRASS):
+						_scatter_grass(lists, rng, x, y, t)
+						_ground_detail(lists, rng, x, y, t, wd)
 					elif t == Defs.Terrain.MEADOW and rng.randf() < 0.7:
 						for k in rng.randi_range(1, 3):
 							var p := Vector3(x + rng.randf(), 0.09, y + rng.randf())
@@ -332,7 +337,10 @@ func _build_decorations() -> void:
 				var xs: Array = lists[kind]
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
-				mm.mesh = _tuft_mesh() if kind == "tuft" else models.get_baked(kind).mesh
+				if kind.begins_with("grass"):
+					mm.mesh = _grass_mesh(kind)
+				else:
+					mm.mesh = _tuft_mesh() if kind == "tuft" else models.get_baked(kind).mesh
 				mm.instance_count = xs.size()
 				for i in xs.size():
 					mm.set_instance_transform(i, xs[i])
@@ -340,9 +348,15 @@ func _build_decorations() -> void:
 				mmi.multimesh = mm
 				mmi.visible = false   # shown once any tile of its chunk has been explored
 				mmi.set_meta("chunk", Vector2i(cx, cy))
-				if kind == "tuft" or kind in ["deco_flower0", "deco_flower1", "deco_flower2", "deco_pebbles", "deco_reeds", "deco_bones"]:
+				if kind.begins_with("grass"):
+					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					mmi.visibility_range_end = 70.0
+					mmi.visibility_range_end_margin = 8.0
+					mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				elif kind == "tuft" or kind in ["deco_flower0", "deco_flower1", "deco_flower2", "deco_pebbles", "deco_reeds", "deco_bones"]:
 					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				deco_root.add_child(mmi)
+	_update_flatten()
 
 
 ## Small details on open ground: flowers and bushes in meadows, stumps and logs where the forest
@@ -380,6 +394,128 @@ func _ground_detail(lists: Dictionary, rng: RandomNumberGenerator, x: int, y: in
 		return
 	var p := Vector3(x + rng.randf_range(0.2, 0.8), 0, y + rng.randf_range(0.2, 0.8))
 	_push(lists, kind, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.2)), p))
+
+
+## Grass: several clumps per meadow tile, a few short dry ones on bare ground, thinner on trails
+## and around the Hearth where the colony treads.
+var grass_style := 0   # 0 the old flat look; 1 and 2 are the new looks being compared
+func _scatter_grass(lists: Dictionary, rng: RandomNumberGenerator, x: int, y: int, t: int) -> void:
+	var m := sim.map
+	var dist := Vector2(x, y).distance_to(Vector2(m.center))
+	var trod := 0.35 if m.trail[y * MW + x] else 1.0
+	if dist < 4:
+		trod *= 0.3
+	var n := 0
+	var kind := "grass"
+	if t == Defs.Terrain.MEADOW:
+		# thinner where the meadow ends, so the edge frays instead of stopping dead
+		var edge := 0
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if m.in_map(x + d.x, y + d.y) and m.terr[(y + d.y) * MW + x + d.x] != Defs.Terrain.MEADOW:
+				edge += 1
+		n = int(round(rng.randf_range(4.0, 7.0) * GRASS_DENSITY[grass_style] * trod * (1.0 - edge * 0.18)))
+	else:
+		kind = "grass_dry"
+		var patch := _gnoise(x, y)
+		n = int(round(rng.randf_range(0.0, 3.0) * patch * GRASS_DENSITY[grass_style] * trod))
+		# a few lush clumps spill over from a neighbouring meadow, on the side that faces it
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if m.in_map(x + d.x, y + d.y) and m.terr[(y + d.y) * MW + x + d.x] == Defs.Terrain.MEADOW:
+				for k in rng.randi_range(1, 3):
+					var f := Vector2(rng.randf(), rng.randf())
+					if d.x != 0: f.x = 0.5 + d.x * (0.5 - rng.randf() * rng.randf() * 0.6)
+					if d.y != 0: f.y = 0.5 + d.y * (0.5 - rng.randf() * rng.randf() * 0.6)
+					var sc := rng.randf_range(0.6, 1.0)
+					_push(lists, "grass", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(x + f.x, 0.0, y + f.y)))
+	for k in n:
+		var p := Vector3(x + rng.randf(), 0.0, y + rng.randf())
+		var sc := rng.randf_range(0.7, 1.25)
+		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.8, 1.2), sc))
+		_push(lists, kind, Transform3D(basis, p))
+
+const GRASS_DENSITY := [0.0, 1.0, 1.25]
+
+## Smooth 0..1 patches, so dry grass grows in drifts rather than evenly.
+func _gnoise(x: int, y: int) -> float:
+	var v := sin(x * 0.21 + cos(y * 0.13) * 2.0) * 0.5 + sin(y * 0.17 - x * 0.07 + 1.3) * 0.5
+	return clampf(v * 0.5 + 0.5, 0.0, 1.0) ** 1.5
+
+
+var _grass := {}
+var flatten_img: Image
+var flatten_tex: ImageTexture
+func _grass_mesh(kind: String) -> Mesh:
+	if _grass.has(kind):
+		return _grass[kind]
+	var dry := kind == "grass_dry"
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77 if dry else 31
+	var blades := 9 if dry else 20
+	var tall := (0.2 if dry else 0.28) * (1.2 if grass_style == 2 else 1.0)
+	for i in blades:
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * (0.16 if dry else 0.26)
+		var base := Vector3(cos(a) * r, 0.0, sin(a) * r)
+		var face := rng.randf() * TAU
+		var side := Vector3(cos(face), 0.0, sin(face))
+		var lean_dir := Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(0.04, 0.16) + Vector3(-side.z, 0, side.x) * rng.randf_range(-0.05, 0.05)
+		var h := tall * rng.randf_range(0.55, 1.1)
+		var w := rng.randf_range(0.022, 0.036)
+		var segs := 2
+		var pts := []
+		for s in segs + 1:
+			var f := float(s) / segs
+			var c := base + lean_dir * f * f + Vector3(0, h * f, 0)
+			var ww := w * (1.0 - f * 0.85)
+			pts.append([c - side * ww, c + side * ww, f])
+		for s in segs:
+			var p0 = pts[s]
+			var p1 = pts[s + 1]
+			for v in [[p0[0], p0[2]], [p0[1], p0[2]], [p1[1], p1[2]], [p0[0], p0[2]], [p1[1], p1[2]], [p1[0], p1[2]]]:
+				st.set_color(Color(v[1], 0, 0))
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v[0])
+	var mesh := st.commit()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/grass.gdshader")
+	var g: Dictionary = GRASS_LOOK[grass_style]
+	var pal: Dictionary = g.dry if dry else g.lush
+	for k in pal:
+		var c: Color = pal[k]
+		mat.set_shader_parameter(k, Vector3(c.r, c.g, c.b))
+	mat.set_shader_parameter("map_tiles", Vector2(MW, MH))
+	if flatten_tex == null:
+		flatten_img = Image.create(MW, MH, false, Image.FORMAT_L8)
+		flatten_tex = ImageTexture.create_from_image(flatten_img)
+	mat.set_shader_parameter("flatten_map", flatten_tex)
+	mesh.surface_set_material(0, mat)
+	_grass[kind] = mesh
+	return mesh
+
+const GRASS_LOOK := [{}, {
+		"lush": {"root_col": Color(0.08, 0.14, 0.04), "tip_a": Color(0.34, 0.45, 0.14), "tip_b": Color(0.50, 0.50, 0.19)},
+		"dry": {"root_col": Color(0.16, 0.15, 0.07), "tip_a": Color(0.50, 0.46, 0.24), "tip_b": Color(0.42, 0.44, 0.20)},
+	}, {
+		"lush": {"root_col": Color(0.07, 0.09, 0.04), "tip_a": Color(0.32, 0.37, 0.15), "tip_b": Color(0.44, 0.42, 0.20)},
+		"dry": {"root_col": Color(0.12, 0.11, 0.07), "tip_a": Color(0.42, 0.38, 0.22), "tip_b": Color(0.34, 0.34, 0.20)},
+	}]
+
+
+## Grass flattens under buildings and walls.
+func _update_flatten() -> void:
+	if flatten_img == null:
+		return
+	flatten_img.fill(Color.BLACK)
+	for b in sim.buildings:
+		for yy in b.d.h:
+			for xx in b.d.w:
+				var px: int = b.tx + xx
+				var py: int = b.ty + yy
+				if px >= 0 and py >= 0 and px < MW and py < MH:
+					flatten_img.set_pixel(px, py, Color.WHITE)
+	flatten_tex.update(flatten_img)
 
 
 var _tuft: Mesh
@@ -489,17 +625,22 @@ func _update_lighting() -> void:
 
 func _sync_buildings() -> void:
 	var alive := {}
+	var changed := false
 	for b in sim.buildings:
 		alive[b.id] = true
 		if not bnodes.has(b.id):
 			_add_building(b)
+			changed = true
 	for id in bnodes.keys():
 		if not alive.has(id):
+			changed = true
 			if Defs.BUILDINGS.get(bnodes[id].get_meta("type"), {}).has("wall"):
 				walls_dirty = true
 			bnodes[id].queue_free()
 			bnodes.erase(id)
 			blights.erase(id)
+	if changed:
+		_update_flatten()
 	if walls_dirty:
 		walls_dirty = false
 		for b in sim.buildings:
