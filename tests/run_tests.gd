@@ -29,6 +29,7 @@ func _init() -> void:
 	test_hero()
 	test_fisher()
 	test_noise()
+	test_admin()
 	test_siege_and_sleepers()
 	test_repair()
 	test_waypoints()
@@ -506,6 +507,16 @@ func test_gate() -> void:
 			t_stop = i / 30.0
 			break
 	check(t_stop >= 0.0 and t_stop < 8.0, "a troop sent into a walled-in spot stops instead of pushing (%.1f s)" % t_stop)
+
+
+func test_admin() -> void:
+	var sim := Sim.new()
+	sim.new_game(5, "vale", "admin")
+	for i in 90:
+		sim.update(1.0 / 30.0)
+	var s := sim.stats()
+	check(sim.res.gold == Defs.ADMIN_RES and s.food > 9000 and s.workers > 9000, "Admin tops up resources, food and workers")
+	check(sim.fog_vis.count(0) == 0 and sim.fog_seen.count(0) == 0, "Admin sees the whole map")
 
 
 func test_noise() -> void:

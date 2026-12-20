@@ -559,6 +559,9 @@ func stats() -> Dictionary:
 	for b in buildings:  # units in training already count against food
 		for q in b.queue:
 			s.eat += Defs.UNITS[q].get("food", 0)
+	if diff.get("admin", false):   # sandbox: food and hands to spare
+		s.workers += 9999
+		s.food += 9999
 	return s
 
 
