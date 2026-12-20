@@ -57,6 +57,8 @@ const RALLY := {"mana": 40, "cd": 45.0, "radius": 6 * T, "heal": 0.4, "buff": 8.
 ## chance to wake every sleeping Gloam within noise_radius(n) tiles, and they come to look.
 const NOISE := {"cottage": 1, "farm": 1, "fisher": 1, "woodcut": 3, "quarry": 4, "barracks": 3, "lorehall": 2,
 	"tower": 2, "manawell": 2, "sanctum": 3}
+const NOISE_RAMP := 240.0   # seconds before a noisy colony draws the Gloam at full strength
+
 static func noise_radius(n: int) -> float:
 	return 3.0 + 2.0 * n
 
@@ -220,12 +222,13 @@ const TECH_ORDER := ["age2", "age3", "steel", "walls", "longbow", "masonry", "ru
 
 ## Hordes: time in seconds and how many of each Gloam. The last one is the Gloamtide from every side.
 const WAVES := [
-	{"t": 150, "n": {"husk": 16, "skitter": 4}},
-	{"t": 300, "n": {"husk": 32, "skitter": 14}},
-	{"t": 450, "n": {"husk": 44, "skitter": 20, "brute": 2, "bloater": 3}},
-	{"t": 600, "n": {"husk": 62, "skitter": 30, "brute": 4, "bloater": 5, "thornback": 4}},
-	{"t": 750, "n": {"husk": 84, "skitter": 40, "brute": 7, "bloater": 8, "thornback": 8}},
-	{"t": 960, "n": {"husk": 360, "skitter": 150, "brute": 22, "bloater": 24, "thornback": 30, "behemoth": 1}, "final": true},
+	# a calm opening: six minutes to settle in before the first, small horde
+	{"t": 360, "n": {"husk": 12, "skitter": 2}},
+	{"t": 600, "n": {"husk": 28, "skitter": 10}},
+	{"t": 810, "n": {"husk": 44, "skitter": 20, "brute": 2, "bloater": 3}},
+	{"t": 1020, "n": {"husk": 62, "skitter": 30, "brute": 4, "bloater": 5, "thornback": 4}},
+	{"t": 1230, "n": {"husk": 84, "skitter": 40, "brute": 7, "bloater": 8, "thornback": 8}},
+	{"t": 1500, "n": {"husk": 360, "skitter": 150, "brute": 22, "bloater": 24, "thornback": 30, "behemoth": 1}, "final": true},
 ]
 
 const START_ARMY := [["warden", 0.5, 2], ["swordsman", -2, 3], ["swordsman", 3, 3], ["archer", -2, -2], ["archer", 3, -2]]

@@ -1533,10 +1533,12 @@ func colony_noise() -> int:
 
 
 ## Busy buildings draw the Gloam: now and then the sleepers within earshot wake and come to look.
+## The first minutes are quiet: the noise only grows into its full pull over NOISE_RAMP seconds.
 func _update_noise() -> void:
+	var ramp := clampf(game_time / Defs.NOISE_RAMP, 0.0, 1.0)
 	for b in buildings:
 		var n: int = Defs.NOISE.get(b.type, 0) if b.built() else 0
-		if n > 0 and rng.randf() < n * 0.1:
+		if n > 0 and rng.randf() < n * 0.1 * ramp:
 			wake_gloam(b.pos, Defs.noise_radius(n) * T, 0)
 
 

@@ -514,6 +514,7 @@ func test_noise() -> void:
 	var c := sim.map.center
 	var n0 := sim.colony_noise()
 	var q := sim.place_building("quarry", c.x + 3, c.y + 3, true)
+	sim.game_time = Defs.NOISE_RAMP   # past the quiet opening
 	check(sim.colony_noise() == n0 + Defs.NOISE.quarry, "a Quarry makes the colony louder")
 	var e := sim.spawn_unit("husk", q.pos + Vector2(4 * Defs.T, 0))
 	e.state = Sim.STATE_IDLE
@@ -793,13 +794,13 @@ func test_full_game_without_defence() -> void:
 	sim.new_game(11)
 	var t0 := Time.get_ticks_msec()
 	var steps := 0
-	while not sim.over and sim.game_time < 1100:
+	while not sim.over and sim.game_time < 1700:
 		sim.update(1.0 / 30.0)
 		steps += 1
 	var ms := Time.get_ticks_msec() - t0
 	print("    game ended=%s won=%s at %.0fs, wave %d, %d units, %.2f ms/step" % [sim.over, sim.won, sim.game_time, sim.wave_idx, sim.units.size(), float(ms) / steps])
 	check(sim.over and not sim.won, "an undefended colony eventually falls")
-	check(sim.game_time > 150, "it survives until at least the first horde")
+	check(sim.game_time > Defs.WAVES[0].t, "it survives until at least the first horde")
 
 
 func _find_spot(sim: Sim, type: String, c: Vector2i, r: int) -> Vector2i:
