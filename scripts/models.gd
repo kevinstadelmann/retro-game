@@ -187,14 +187,81 @@ func torch(parent: Node3D, pos: Vector3) -> void:
 	# no light: every extra light is another pass in the OpenGL renderer; the glow sells the flame
 
 
+## A cluster of hard, faceted boulders, half sunk into the ground, with moss on the tops
+## and a scatter of loose stones around the foot.
 func rock(pos: Vector3, s: float) -> void:
 	var n := node_at(pos, rng.randf() * 360)
 	var m := mat("rock", Color("#6d6a63"))
-	var mm := mat("moss", Color("#4d5a30"))
-	sphere(n, 0.8 * s, Vector3(0, 0.2, 0), m, Vector3(1.2, 0.7, 1.0))
-	sphere(n, 0.5 * s, Vector3(0.6 * s, 0.1, 0.3), m, Vector3(1.0, 0.8, 1.1))
-	sphere(n, 0.62 * s, Vector3(-0.1, 0.42 * s, 0), mm, Vector3(1.1, 0.35, 0.9))
-	sphere(n, 0.3 * s, Vector3(-0.8 * s, 0.05, -0.3), m)
+	var m2 := mat("rock_dark", Color("#57544f"))
+	var mm := mat("moss", Color("#4a5530"))
+	boulder(n, 0.8 * s, Vector3(0, 0.0, 0), m, Vector3(1.2, 1.05, 1.0), mm)
+	boulder(n, 0.55 * s, Vector3(0.75 * s, 0.0, 0.35 * s), m2, Vector3(1.0, 1.1, 1.15), mm)
+	if s > 1.0:
+		boulder(n, 0.45 * s, Vector3(-0.7 * s, 0.0, 0.45 * s), m, Vector3(1.2, 0.7, 0.9), null)
+	for k in 5:
+		var a := rng.randf() * TAU
+		var d := rng.randf_range(0.9, 1.4) * s
+		boulder(n, rng.randf_range(0.08, 0.16) * s, Vector3(cos(a) * d, 0.0, sin(a) * d * 0.8), m2, Vector3(1.2, 0.7, 1.0), null)
+
+
+## One faceted stone: a low-poly sphere pushed in and out at random, flat-shaded, its base
+## sunk below the ground. A moss cap follows the top when given.
+func boulder(parent: Node3D, r: float, pos: Vector3, m: Material, sc: Vector3, moss: Material) -> void:
+	var seed_v := Vector3(rng.randf() * 50.0, rng.randf() * 50.0, rng.randf() * 50.0)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _facet_mesh(r, sc, seed_v, 1.0)
+	mi.material_override = m
+	mi.position = pos + Vector3(0, -r * sc.y * 0.12, 0)
+	mi.rotation.y = rng.randf() * TAU
+	parent.add_child(mi)
+	if moss != null:
+		var cap := MeshInstance3D.new()
+		cap.mesh = _facet_mesh(r * 1.02, sc, seed_v, 0.0)
+		cap.material_override = moss
+		cap.position = mi.position
+		cap.rotation.y = mi.rotation.y
+		parent.add_child(cap)
+
+
+func _facet_mesh(r: float, sc: Vector3, seed_v: Vector3, full: float) -> ArrayMesh:
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 9
+	sm.rings = 6
+	var arr := sm.get_mesh_arrays()
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var out := PackedVector3Array()
+	for i in verts.size():
+		var v: Vector3 = verts[i]
+		# the same bump for the same point, so the seam stays closed
+		var k := v.snapped(Vector3.ONE * 0.001) + seed_v
+		var bump := 0.78 + 0.3 * absf(sin(k.x * 3.1 + k.y * 1.7) * cos(k.z * 2.3 - k.x * 1.1))
+		bump += 0.12 * sin(k.x * 7.0 + k.z * 5.0)
+		v *= bump
+		if v.y > 0.75:   # flatter, chiselled top faces
+			v.y = 0.75 + (v.y - 0.75) * 0.4
+		out.append(Vector3(v.x * sc.x, v.y * sc.y, v.z * sc.z) * r)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for t in range(0, idx.size(), 3):
+		var a := out[idx[t]]
+		var b := out[idx[t + 1]]
+		var c := out[idx[t + 2]]
+		if full == 0.0:
+			# moss: only the faces that look up, pulled out a hair so they sit on the stone
+			var nrm := (c - a).cross(b - a).normalized()
+			if absf(nrm.y) < 0.8 or minf(a.y, minf(b.y, c.y)) < r * sc.y * 0.5 or hash(a.snapped(Vector3.ONE * 0.01)) % 3 == 0:
+				continue
+		for v in [a, b, c]:
+			st.set_uv(Vector2(v.x + v.y, v.z))   # same vertex format as the primitive meshes, so they merge
+			st.add_vertex(v)
+	st.generate_normals()
+	st.generate_tangents()
+	st.index()   # indexed like the primitive meshes, or a merge with them drops these faces
+	return st.commit()
 
 
 func barrel(parent: Node3D, pos: Vector3) -> void:
@@ -1158,11 +1225,21 @@ func deco(kind: String) -> void:
 				box(n, Vector3(0.018, h, 0.018), p + Vector3(0, h / 2, 0), stem)
 				sphere(n, 0.05, p + Vector3(0, h, 0), pet, Vector3(1, 0.55, 1))
 		"deco_bush":
-			var leaf := mat("bushleaf", Color("#3c5a26"))
-			var leaf2 := mat("bushleaf2", Color("#4e6e30"))
-			sphere(n, 0.2, Vector3(0, 0.12, 0), leaf, Vector3(1.2, 0.8, 1.1))
-			sphere(n, 0.14, Vector3(0.14, 0.1, 0.06), leaf2)
-			sphere(n, 0.13, Vector3(-0.12, 0.09, -0.05), leaf2)
+			# a low, ragged shrub: several faceted leaf lumps of two greens around a few twigs
+			var leaf := mat("bushleaf", Color("#34502a"))
+			var leaf2 := mat("bushleaf2", Color("#465f2c"))
+			for k in 3:
+				var a := k * TAU / 3.0 + rng.randf()
+				box(n, Vector3(0.015, 0.2, 0.015), Vector3(cos(a) * 0.06, 0.1, sin(a) * 0.06), bark, Vector3(cos(a) * 25, 0, sin(a) * 25))
+			for k in 6:
+				var a := rng.randf() * TAU
+				var d := rng.randf_range(0.0, 0.16)
+				var r := rng.randf_range(0.09, 0.15)
+				var lm := MeshInstance3D.new()
+				lm.mesh = _facet_mesh(r, Vector3(1.1, 0.8, 1.0), Vector3(rng.randf() * 40, k, rng.randf() * 40), 1.0)
+				lm.material_override = leaf if k % 2 == 0 else leaf2
+				lm.position = Vector3(cos(a) * d, r * 0.8 + rng.randf_range(0.0, 0.08), sin(a) * d)
+				n.add_child(lm)
 			if rng.randf() < 0.5:   # berries
 				for k in 4:
 					sphere(n, 0.022, Vector3(rng.randf_range(-0.15, 0.15), rng.randf_range(0.12, 0.24), rng.randf_range(0.05, 0.18)), mat("berry", Color("#a02a2a"), 0.4))
@@ -1255,13 +1332,26 @@ func stalag(kind: int) -> void:
 func willow(kind: int) -> void:
 	var n := node_at(Vector3.ZERO)
 	var bark := mat("bark", Color("#3d2a1c"))
-	cyl(n, 0.14, 0.24, 1.6, Vector3(0, 0.8, 0), bark, 6)
-	var lc: Color = [Color("#5a7a3a"), Color("#6a843e")][kind]
-	var lm := mat("willow" + str(kind), lc)
-	sphere(n, 1.1, Vector3(0, 2.2, 0), lm, Vector3(1.1, 0.7, 1.1))
-	for k in 8:   # hanging curtains of leaves
-		var a := TAU * k / 8.0
-		box(n, Vector3(0.35, 1.4, 0.08), Vector3(cos(a) * 1.0, 1.5, sin(a) * 1.0), lm, Vector3(0, -rad_to_deg(a) + 90, 0))
+	cyl(n, 0.12, 0.26, 1.7, Vector3(0, 0.85, 0), bark, 6)
+	for k in 3:   # a few heavy limbs fanning out
+		var a := TAU * k / 3.0 + kind
+		box(n, Vector3(0.08, 0.9, 0.08), Vector3(cos(a) * 0.3, 1.8, sin(a) * 0.3), bark, Vector3(sin(a) * 35, 0, -cos(a) * 35))
+	var lm := mat("willow" + str(kind), [Color("#3e5a2a"), Color("#4a6230")][kind])
+	var lm2 := mat("willow_d", Color("#33482a"))
+	# a lumpy, faceted crown instead of one round ball
+	for k in 7:
+		var a := TAU * k / 7.0 + rng.randf() * 0.5
+		var d := 0.0 if k == 0 else rng.randf_range(0.55, 0.85)
+		var lump := MeshInstance3D.new()
+		lump.mesh = _facet_mesh(rng.randf_range(0.5, 0.7), Vector3(1.1, 0.65, 1.1), Vector3(rng.randf() * 40, k, kind * 9.0), 1.0)
+		lump.material_override = lm if k % 2 == 0 else lm2
+		lump.position = Vector3(cos(a) * d, 2.3 + (0.25 if k == 0 else rng.randf_range(-0.15, 0.1)), sin(a) * d)
+		n.add_child(lump)
+	for k in 22:   # hanging strands of leaves, of uneven length, all round the crown
+		var a := TAU * k / 22.0 + rng.randf() * 0.2
+		var ln := rng.randf_range(0.8, 1.5)
+		var r := rng.randf_range(0.95, 1.2)
+		box(n, Vector3(0.14, ln, 0.05), Vector3(cos(a) * r, 2.15 - ln / 2.0, sin(a) * r), lm if k % 3 else lm2, Vector3(rng.randf_range(-6, 6), -rad_to_deg(a) + 90, 0))
 
 
 # ---------------------------------------------------------------- baking

@@ -187,7 +187,7 @@ const LOOKS := {
 	"vale": {"ground": {}, "bg": Color("#0b0c0d"), "amb": Color("#8a90a8"), "amb_e": 0.55,
 		"sun": Color("#ffd9a8"), "sun_e": 1.1, "sun_rot": Vector3(-50, -35, 0)},
 	"desert": {"ground": {
-			"meadow_a": Color(0.30, 0.36, 0.14), "meadow_b": Color(0.40, 0.44, 0.18),
+			"meadow_a": Color(0.26, 0.31, 0.13), "meadow_b": Color(0.35, 0.38, 0.17),
 			"bare_a": Color(0.66, 0.52, 0.32), "bare_b": Color(0.76, 0.62, 0.40), "bare_c": Color(0.70, 0.50, 0.30),
 			"forest_a": Color(0.55, 0.42, 0.26), "forest_b": Color(0.62, 0.50, 0.30),
 			"rock_a": Color(0.55, 0.32, 0.20), "rock_b": Color(0.66, 0.40, 0.26),
@@ -205,7 +205,7 @@ const LOOKS := {
 		"bg": Color("#050506"), "amb": Color("#6070a0"), "amb_e": 0.42,
 		"sun": Color("#9ab0e0"), "sun_e": 0.45, "sun_rot": Vector3(-75, -10, 0)},
 	"lakes": {"ground": {
-			"meadow_a": Color(0.22, 0.36, 0.16), "meadow_b": Color(0.30, 0.46, 0.20),
+			"meadow_a": Color(0.18, 0.27, 0.13), "meadow_b": Color(0.25, 0.34, 0.16),
 			"bare_a": Color(0.34, 0.34, 0.24), "bare_b": Color(0.40, 0.40, 0.28),
 			"water_a": Color(0.06, 0.13, 0.17), "water_b": Color(0.12, 0.24, 0.30), "shore_c": Color(0.40, 0.38, 0.28)},
 		"bg": Color("#0a0c0e"), "amb": Color("#8a98b0"), "amb_e": 0.58,
@@ -213,8 +213,8 @@ const LOOKS := {
 }
 var look: Dictionary = LOOKS.vale
 const GROUND_DEFAULTS := {
-	"meadow_a": Color(0.24, 0.33, 0.14), "meadow_b": Color(0.34, 0.42, 0.18),
-	"bare_a": Color(0.36, 0.32, 0.22), "bare_b": Color(0.42, 0.38, 0.26), "bare_c": Color(0.33, 0.34, 0.21),
+	"meadow_a": Color(0.20, 0.25, 0.12), "meadow_b": Color(0.28, 0.31, 0.15),
+	"bare_a": Color(0.30, 0.27, 0.20), "bare_b": Color(0.36, 0.32, 0.24), "bare_c": Color(0.33, 0.34, 0.21),
 	"forest_a": Color(0.11, 0.14, 0.09), "forest_b": Color(0.17, 0.19, 0.12),
 	"rock_a": Color(0.30, 0.29, 0.27), "rock_b": Color(0.41, 0.39, 0.36),
 	"dirt_a": Color(0.31, 0.24, 0.16), "dirt_b": Color(0.40, 0.32, 0.22),
@@ -238,6 +238,10 @@ func apply_look(world_id: String) -> void:
 	for k in GROUND_DEFAULTS:
 		var c: Color = look.ground.get(k, GROUND_DEFAULTS[k])
 		ground_mat.set_shader_parameter(k, Vector3(c.r, c.g, c.b))
+	var ma: Color = look.ground.get("meadow_a", GROUND_DEFAULTS.meadow_a)
+	var bb: Color = look.ground.get("bare_b", GROUND_DEFAULTS.bare_b)
+	ground_mat.set_shader_parameter("lush_c", Vector3(ma.r * 0.75, ma.g * 0.9, ma.b * 1.0))
+	ground_mat.set_shader_parameter("dry_c", Vector3(bb.r * 1.05, bb.g * 1.05, bb.b * 0.85))
 	env.background_color = look.bg
 	env.fog_light_color = look.amb.darkened(0.6).lerp(look.bg, 0.3)
 	sun.rotation_degrees = look.sun_rot
@@ -398,7 +402,7 @@ func _ground_detail(lists: Dictionary, rng: RandomNumberGenerator, x: int, y: in
 
 ## Grass: several clumps per meadow tile, a few short dry ones on bare ground, thinner on trails
 ## and around the Hearth where the colony treads.
-var grass_style := 0   # 0 the old flat look; 1 and 2 are the new looks being compared
+var grass_style := 2   # 0 the old flat ground without grass; 2 the full grass (1 a lighter variant)
 func _scatter_grass(lists: Dictionary, rng: RandomNumberGenerator, x: int, y: int, t: int) -> void:
 	var m := sim.map
 	var dist := Vector2(x, y).distance_to(Vector2(m.center))
@@ -417,7 +421,8 @@ func _scatter_grass(lists: Dictionary, rng: RandomNumberGenerator, x: int, y: in
 	else:
 		kind = "grass_dry"
 		var patch := _gnoise(x, y)
-		n = int(round(rng.randf_range(0.0, 3.0) * patch * GRASS_DENSITY[grass_style] * trod))
+		var thin: float = {"desert": 0.35, "mountain": 0.6}.get(m.world, 1.0)
+		n = int(round(rng.randf_range(0.0, 3.0) * patch * GRASS_DENSITY[grass_style] * trod * thin))
 		# a few lush clumps spill over from a neighbouring meadow, on the side that faces it
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			if m.in_map(x + d.x, y + d.y) and m.terr[(y + d.y) * MW + x + d.x] == Defs.Terrain.MEADOW:
@@ -480,8 +485,15 @@ func _grass_mesh(kind: String) -> Mesh:
 	var mesh := st.commit()
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/grass.gdshader")
-	var g: Dictionary = GRASS_LOOK[grass_style]
-	var pal: Dictionary = g.dry if dry else g.lush
+	# blade colours follow the world's own ground: lush from its meadow, dry from its bare soil
+	var gp := func(k: String) -> Color: return look.ground.get(k, GROUND_DEFAULTS[k])
+	var pal := {}
+	if dry:
+		pal = {"root_col": gp.call("bare_a") * 0.38, "tip_a": gp.call("bare_b") * 1.15,
+			"tip_b": gp.call("bare_b").lerp(gp.call("meadow_b"), 0.4) * 1.1}
+	else:
+		pal = {"root_col": gp.call("meadow_a") * 0.32, "tip_a": gp.call("meadow_a") * 1.55,
+			"tip_b": gp.call("meadow_b") * 1.4}
 	for k in pal:
 		var c: Color = pal[k]
 		mat.set_shader_parameter(k, Vector3(c.r, c.g, c.b))
@@ -494,13 +506,6 @@ func _grass_mesh(kind: String) -> Mesh:
 	_grass[kind] = mesh
 	return mesh
 
-const GRASS_LOOK := [{}, {
-		"lush": {"root_col": Color(0.08, 0.14, 0.04), "tip_a": Color(0.34, 0.45, 0.14), "tip_b": Color(0.50, 0.50, 0.19)},
-		"dry": {"root_col": Color(0.16, 0.15, 0.07), "tip_a": Color(0.50, 0.46, 0.24), "tip_b": Color(0.42, 0.44, 0.20)},
-	}, {
-		"lush": {"root_col": Color(0.07, 0.09, 0.04), "tip_a": Color(0.32, 0.37, 0.15), "tip_b": Color(0.44, 0.42, 0.20)},
-		"dry": {"root_col": Color(0.12, 0.11, 0.07), "tip_a": Color(0.42, 0.38, 0.22), "tip_b": Color(0.34, 0.34, 0.20)},
-	}]
 
 
 ## Grass flattens under buildings and walls.

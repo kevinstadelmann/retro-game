@@ -138,6 +138,20 @@ void fragment() {
 		// ragged meadow edges: grass gives way to soil in tongues and holes, not a soft blob
 		float edge_n = (fbm(tile * 1.3 + 5.0) - 0.5) * 1.1 + (noise(tile * 4.0) - 0.5) * 0.25;
 		float r_m = smoothstep(0.38, 0.62, t.r + edge_n * (1.0 - t.r * 0.35));
+		// water: a wavier shoreline, a shallow rim where the bed shows through, deep teal further out
+		float raw_a = t.a;
+		t.a = smoothstep(0.32, 0.62, t.a + (fbm(tile * 1.5 + 80.0) - 0.5) * 0.4);
+		float shallow = 1.0 - smoothstep(0.55, 0.95, raw_a);
+		vec3 bed = mix(bare_a, shore_c, 0.5) * 0.55;
+		water = mix(water_a, water_b, 0.4 + ripple * 0.4) * mix(1.15, 0.8, smoothstep(0.8, 1.0, raw_a));
+		// the sky in the water: brighter toward the screen's top, where we look across it
+		float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+		water += vec3(0.09, 0.13, 0.17) * (0.35 + fres * 1.5);
+		water = mix(water, bed, shallow * 0.55);
+		float caust = smoothstep(0.55, 0.75, fbm(tile * 3.0 + vec2(TIME * 0.2, TIME * 0.27))) * shallow;
+		water += vec3(0.07, 0.08, 0.06) * caust;
+		float glint2 = smoothstep(0.7, 0.76, fbm(tile * 9.0 + vec2(TIME * 0.5, -TIME * 0.3))) * fine_fade;
+		water += vec3(0.45, 0.45, 0.38) * glint2 * 0.15;
 		t.r = r_m * (1.0 - t.g - t.b - t.a);
 		// litter spills out of the woods onto the ground around them
 		float near_wood = smoothstep(0.02, 0.4, texture(terrain_map, tile / map_tiles).g + (fbm(tile * 2.0) - 0.5) * 0.3);
@@ -148,11 +162,17 @@ void fragment() {
 	float sum = max(t.r + t.g + t.b + t.a + plain, 0.001);
 	vec3 col = (meadow * t.r + forest * t.g + rock * t.b + water * t.a + bare * plain) / sum;
 	float shore = smoothstep(0.15, 0.5, t.a) * (1.0 - smoothstep(0.5, 0.85, t.a));
+	if (style > 0) {
+		// wet, darker ground right at the water's edge instead of a pale band
+		float wet = smoothstep(0.0, 0.3, t.a) * (1.0 - smoothstep(0.35, 0.6, t.a));
+		col = mix(col, col * 0.55 + shore_c * 0.1, wet * 0.8);
+		shore = 0.0;
+	}
 	col = mix(col, shore_c, shore * 0.7);
 	// a thin, slowly breathing line of foam where land meets water
 	float foam_band = smoothstep(0.42, 0.55, t.a) * (1.0 - smoothstep(0.6, 0.72, t.a));
 	float foam = foam_band * smoothstep(0.35, 0.65, fbm(tile * 2.5 + vec2(TIME * 0.3, TIME * 0.12)) + 0.15 * sin(TIME * 1.3 + tile.x * 0.7));
-	col = mix(col, vec3(0.72, 0.74, 0.7), foam * 0.45);
+	col = mix(col, vec3(0.72, 0.74, 0.7), foam * (style > 0 ? 0.22 : 0.45));
 	// soft shade under the forest canopy edge
 	col *= 1.0 - smoothstep(0.1, 0.6, t.g) * 0.12;
 	if (style > 0) {
