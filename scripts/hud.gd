@@ -854,7 +854,11 @@ func _refresh_info() -> void:
 		elif id.begins_with("__tech:"):
 			btn.pressed.connect(func(): research_pressed.emit(id.substr(7)))
 		else:
-			btn.pressed.connect(func(): demolish_pressed.emit() if id == "__demolish" else train_pressed.emit(id))
+			btn.pressed.connect(func():
+				if id == "__demolish":
+					demolish_pressed.emit()
+				else:
+					train_pressed.emit(id))
 		info_buttons.add_child(btn)
 	_layout.call_deferred()
 
