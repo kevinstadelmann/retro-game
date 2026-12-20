@@ -821,13 +821,24 @@ func start_placing(t: String) -> void:
 	selected.clear()
 
 
-func _unhandled_input(e: InputEvent) -> void:
-	if not started or sim.over:
+## While placing a gate, Tab or R (or a middle click) turns it. Caught here, before the
+## interface can take Tab for itself.
+func _input(e: InputEvent) -> void:
+	if not started or placing not in ["gate", "gate_v"]:
 		return
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_TAB and placing in ["gate", "gate_v"]:
+	var turn := false
+	if e is InputEventKey and e.pressed and not e.echo:
+		turn = e.keycode == KEY_TAB or e.keycode == KEY_R or Keybinds.action_for(e.keycode) == "repair"
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_MIDDLE:
+		turn = true
+	if turn:
 		gate_turn = 0 if placing == "gate_v" else 1
 		placing = "gate" if gate_turn == 0 else "gate_v"
 		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not started or sim.over:
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		_on_key(e)

@@ -720,6 +720,8 @@ func _refresh_info() -> void:
 		var d: Dictionary = Defs.BUILDINGS[main.placing]
 		var why := sim.why_not(main.placing)
 		html = "[color=#ffcf6a][b]%s[/b][/color]\n%s\n[i]%s[/i]" % [d.name, d.desc, why if why != "" else "Click inside the warm glow."]
+		if d.has("gate"):
+			html += "\n[color=#9fd0ff]Tab, R or middle click: turn the gate[/color]"
 		var nz: int = Defs.NOISE.get(main.placing, 0)
 		if nz > 0:
 			html += "\n[color=#ff8a6a]Noise %d: draws Gloam from %d tiles[/color]" % [nz, int(Defs.noise_radius(nz))]

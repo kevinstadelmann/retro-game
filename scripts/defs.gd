@@ -75,7 +75,7 @@ const BUILDINGS := {
 		"desc": "+5 colonists, +4 workers, +3 gold. Eats 3 food. Falls = its people rise as Gloam."},
 	"farm": {"name": "Farm", "key": "J", "w": 2, "h": 2, "hp": 180, "cost": {"wood": 15, "gold": 25},
 		"need_workers": 1, "field": Terrain.MEADOW, "vision": 3, "flat": true,
-		"desc": "Grows food only on fertile grass: up to +10 food from the grass under and around it. Needs 1 worker."},
+		"desc": "Grows food only on fertile grass: up to +16 food from the grass under and around it. Needs 1 worker."},
 	"woodcut": {"name": "Woodcutter", "key": "X", "w": 1, "h": 1, "hp": 150, "cost": {"wood": 8, "gold": 20},
 		"need_workers": 1, "gather": Terrain.TREE, "res": "wood", "vision": 4,
 		"desc": "Cuts nearby trees (radius 3) for wood."},
@@ -93,7 +93,7 @@ const BUILDINGS := {
 		"wall": true, "flat": true, "vision": 1, "desc": "Cheap timber wall. The Gloam has to chew through it."},
 	"gate": {"name": "Gate", "key": "G", "w": 2, "h": 1, "hp": 900, "cost": {"wood": 28, "stone": 4},
 		"wall": true, "gate": true, "flat": true, "vision": 1,
-		"desc": "A two-tile gap in the wall your troops walk through. The doors open for them; the Gloam have to break it. Turns to fit the wall (Tab turns it by hand)."},
+		"desc": "A two-tile gap in the wall your troops walk through. The doors open for them; the Gloam have to break it. Turns to fit the wall; Tab or R turns it while you place it."},
 	# one-tile gates from saves made before gates grew to two tiles (never offered for building)
 	"gate_small": {"name": "Gate", "key": "G", "w": 1, "h": 1, "hp": 600, "cost": {"wood": 14, "stone": 2},
 		"wall": true, "gate": true, "flat": true, "vision": 1, "turned_of": "gate",
@@ -101,7 +101,7 @@ const BUILDINGS := {
 	# the same gate turned to sit in a north-south wall: picked automatically while placing
 	"gate_v": {"name": "Gate", "key": "G", "w": 1, "h": 2, "hp": 900, "cost": {"wood": 28, "stone": 4},
 		"wall": true, "gate": true, "flat": true, "vision": 1, "turned_of": "gate",
-		"desc": "A two-tile gap in the wall your troops walk through. The doors open for them; the Gloam have to break it. Turns to fit the wall (Tab turns it by hand)."},
+		"desc": "A two-tile gap in the wall your troops walk through. The doors open for them; the Gloam have to break it. Turns to fit the wall; Tab or R turns it while you place it."},
 	"stonewall": {"age": 2, "name": "Stone Wall", "key": "Z", "w": 1, "h": 1, "hp": 900, "cost": {"stone": 6},
 		"wall": true, "flat": true, "vision": 1, "desc": "Heavy wall. Holds a long time."},
 	"tower": {"age": 2, "name": "Watchtower", "key": "T", "w": 1, "h": 1, "hp": 400, "cost": {"wood": 20, "stone": 10, "gold": 40},

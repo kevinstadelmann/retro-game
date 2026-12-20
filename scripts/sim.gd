@@ -415,7 +415,7 @@ func _claimable(d: Dictionary, tx: int, ty: int) -> Array:
 
 func _yield_of(d: Dictionary, tiles: int) -> int:
 	if d.has("field"):
-		return mini(10, int(round(tiles * 10.0 / 16.0)))
+		return mini(16, tiles)   # one food per fertile tile it works, 16 for a farm in a meadow
 	if d.res == "food":   # fisher: food from water tiles
 		return mini(5, int(tiles / 3.0))
 	return mini(6, int(tiles / 2.5))
