@@ -1118,7 +1118,98 @@ def _warden_variant(b, v, armor, team, team_d, gold, leather, dsteel, skin):
             _box(b, (0.03, 1.0, 0.05), (x, 0.62, -0.23), gold, rot=(-8, 0, 0), bevel=0.005)
 
 
+def _tbox(b, size, at, m, rot=(0, 0, 0), taper=(1, 1), bevel=0.008):
+    """A game-space box whose top (game +y) is scaled by taper (x, z): for wedge-shaped plates."""
+    return box((size[0] * b.sc, size[2] * b.sc, size[1] * b.sc), b.p(*at), m, rot=(rot[0], -rot[2], rot[1]),
+               bevel=bevel * b.sc, taper=taper)
+
+
+def warden_knight():
+    """The Ember Warden as a hard-edged knight: lean heroic proportions, faceted plate, a pointed
+    great helm with a burning visor, layered pauldrons and a long ember-edged sword."""
+    import math
+    from mathutils import Vector
+    b = Body(0.6 * 1.42, 0.0)
+    plate = mat("wk_plate", "metal", "#b8873a")
+    dark = mat("wk_dark", "metal", "#3a332c")
+    gold = mat("gold", "metal", "#d8b46a")
+    cloth = mat("wk_red", "cloth", "#8e2a22")
+    cloth_d = mat("wk_redd", "cloth", "#4e1612")
+    leather = mat("leather", "cloth", "#4a3a26")
+    mail = mat("wk_mail", "metal", "#5a5650")
+    ember = mat("ember", "glow", "#ff8a30", energy=2.4)
+    hip, sh = 0.64, 1.12
+    # legs: sabaton, greave, knee cop, cuisse (pivot at the hip)
+    for code, x in ((1, -0.12), (2, 0.12)):
+        parts = [
+            _tbox(b, (0.12, 0.07, 0.25), (x, 0.035, 0.05), dark, taper=(0.8, 0.6)),
+            _tbox(b, (0.115, 0.3, 0.13), (x, 0.22, 0.0), plate, taper=(1.15, 1.1)),
+            _tbox(b, (0.025, 0.28, 0.04), (x, 0.22, 0.068), gold, taper=(1, 1), bevel=0.003),
+            _tbox(b, (0.1, 0.1, 0.1), (x, 0.39, 0.05), dark, rot=(45, 0, 0)),
+            _tbox(b, (0.14, 0.26, 0.15), (x, 0.52, 0.0), plate, taper=(1.15, 1.1)),
+        ]
+        for ob in parts:
+            _rg(ob, b, code, hip)
+    # hips: mail skirt, front tassets, a red tabard between them
+    _tbox(b, (0.34, 0.16, 0.22), (0, 0.66, 0), mail, taper=(0.9, 0.9))
+    for sx in (-1, 1):
+        _tbox(b, (0.15, 0.2, 0.03), (sx * 0.1, 0.6, 0.12), plate, rot=(0, 0, sx * 8), taper=(1.2, 1))
+        _tbox(b, (0.15, 0.03, 0.035), (sx * 0.1, 0.51, 0.122), gold, rot=(0, 0, sx * 8), bevel=0.003)
+    _tbox(b, (0.12, 0.42, 0.02), (0, 0.5, 0.14), cloth, taper=(1.2, 1))
+    # torso: belt, a breastplate wider at the chest with a keel ridge, plackart, gorget
+    _tbox(b, (0.34, 0.07, 0.22), (0, 0.76, 0), dark)
+    _tbox(b, (0.08, 0.07, 0.02), (0, 0.76, 0.115), gold, bevel=0.004)
+    _tbox(b, (0.32, 0.36, 0.22), (0, 0.97, 0), plate, taper=(1.32, 1.1))
+    _tbox(b, (0.05, 0.34, 0.05), (0, 0.97, 0.11), plate, rot=(-8, 45, 0))      # keel
+    for k in range(3):                                                            # lames on the belly
+        _tbox(b, (0.3 - k * 0.02, 0.04, 0.02), (0, 0.82 + k * 0.045, 0.115), dark, bevel=0.003)
+    _tbox(b, (0.05, 0.05, 0.02), (0, 1.02, 0.135), ember, rot=(0, 0, 45), bevel=0)  # ember heart
+    for sx in (-1, 1):                                                            # gold edge on the chest
+        _tbox(b, (0.025, 0.36, 0.02), (sx * 0.19, 0.98, 0.1), gold, rot=(0, 0, -sx * 12), bevel=0.003)
+    _cyl(b, 0.12, 0.15, 0.1, (0, 1.17, 0), dark, seg=6)                          # gorget
+    # arms: layered pauldron, rerebrace, pointed couter, vambrace, gauntlet (pivot at the shoulder)
+    for code, sx in ((3, -1), (4, 1)):
+        x = sx * 0.29
+        parts = [
+            _tbox(b, (0.24, 0.07, 0.24), (sx * 0.3, 1.2, 0), plate, rot=(0, 0, -sx * 22), taper=(0.6, 0.8)),
+            _tbox(b, (0.22, 0.05, 0.22), (sx * 0.34, 1.12, 0), plate, rot=(0, 0, -sx * 32), taper=(0.9, 0.95)),
+            _tbox(b, (0.2, 0.04, 0.2), (sx * 0.37, 1.05, 0), dark, rot=(0, 0, -sx * 40), taper=(0.9, 0.95)),
+            _tbox(b, (0.2, 0.02, 0.21), (sx * 0.38, 1.025, 0), gold, rot=(0, 0, -sx * 40), bevel=0.003),
+            _tbox(b, (0.1, 0.24, 0.1), (x, 0.92, 0.0), plate, taper=(1.1, 1.1)),
+            _tbox(b, (0.09, 0.09, 0.09), (x, 0.78, -0.02), dark, rot=(45, 0, 0)),
+            _tbox(b, (0.085, 0.2, 0.09), (x, 0.67, 0.02), plate, taper=(1.25, 1.2)),
+            _tbox(b, (0.1, 0.1, 0.11), (x, 0.53, 0.04), dark, taper=(1.1, 1.0)),
+        ]
+        for ob in parts:
+            _rg(ob, b, code, sh)
+    # pointed great helm: faceted skull, a beaked visor, a burning slit, a flame crest
+    _tbox(b, (0.21, 0.24, 0.23), (0, 1.36, -0.01), plate, taper=(0.8, 0.85))
+    _tbox(b, (0.15, 0.2, 0.15), (0, 1.33, 0.07), plate, rot=(0, 45, 0), taper=(0.7, 0.7))   # beak
+    _tbox(b, (0.2, 0.025, 0.03), (0, 1.38, 0.12), ember, bevel=0)
+    _tbox(b, (0.22, 0.03, 0.24), (0, 1.25, -0.01), gold, bevel=0.004)                   # rim
+    for k in range(5):
+        hgt = 0.14 + 0.05 * (2 - abs(k - 2))
+        _tbox(b, (0.03, hgt, 0.06), (0, 1.48 + hgt / 2, -0.12 + k * 0.055), ember if k % 2 == 0 else gold,
+              rot=(-25 + k * 12, 0, 0), taper=(0.4, 0.2), bevel=0)
+    # cape: narrow at the shoulders, flaring to the ground
+    _tbox(b, (0.6, 1.0, 0.03), (0, 0.6, -0.2), cloth_d, rot=(-6, 0, 0), taper=(0.62, 1), bevel=0.004)
+    # longsword with an ember edge, held forward from the right hand
+    tilt = 42
+    c, sn = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+    base = Vector((0.3, 0.52, 0.14))
+    al = lambda d: tuple(base + Vector((0, c * d, sn * d)))
+    for ob in (_tbox(b, (0.075, 1.0, 0.02), al(0.62), mat("blade_k", "metal", "#d8d4cc"), rot=(tilt, 0, 0), taper=(1, 1)),
+               _tbox(b, (0.075, 0.14, 0.02), al(1.19), mat("blade_k", "metal", "#d8d4cc"), rot=(tilt, 0, 0), taper=(0.05, 1)),
+               _tbox(b, (0.02, 1.0, 0.024), al(0.62), ember, rot=(tilt, 0, 0), bevel=0),
+               _tbox(b, (0.36, 0.05, 0.06), al(0.1), gold, rot=(tilt, 0, 0)),
+               _tbox(b, (0.045, 0.2, 0.045), al(-0.02), leather, rot=(tilt, 0, 0)),
+               _tbox(b, (0.07, 0.07, 0.07), al(-0.15), gold, rot=(tilt + 45, 0, 0))):
+        _rg(ob, b, 4, sh)
+
+
 TROOPS = {k: (lambda k=k: troop(k)) for k in ("swordsman", "archer", "paladin", "mage", "cleric", "warden")}
+KINDS["warden_k"] = warden_knight
+SIZES["warden_k"] = 512
 for _v in ("a", "b", "c"):
     KINDS["warden_" + _v] = (lambda v=_v: troop("warden_" + v))
     SIZES["warden_" + _v] = 512
