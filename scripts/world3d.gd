@@ -291,6 +291,7 @@ func build_map() -> void:
 		nest_nodes[id].queue_free()
 	nest_nodes.clear()
 	facing.clear()
+	smooth.clear()
 	walls_dirty = true
 	fog_version = -1
 	update_fog()
@@ -836,12 +837,13 @@ func _face(u: Sim.Unit, dt_hint: float, ip: Vector2) -> Array:
 	if u.target != null and u.target.alive and (u.pos.distance_to(u.target.pos) < 40 or (archer and aim > 0.05)):
 		var d: Vector2 = u.target.pos - u.pos
 		want = atan2(d.x, d.y) + (1.2 * aim if archer else 0.0)   # archers stand side-on to shoot
-	elif moved.length() > 0.02:
+	var spd: float = smooth[u.id][1] if smooth.has(u.id) else moved.length() / maxf(dt_hint, 0.001)
+	if moved.length() > 0.02 and spd > 3.0:
 		want = atan2(moved.x, moved.y)
-	yaw = lerp_angle(yaw, want, clampf(dt_hint * 12.0, 0.0, 1.0))
+	yaw = lerp_angle(yaw, want, clampf(dt_hint * 9.0, 0.0, 1.0))
 	var step := moved.length()
 	# a troop trading blows stands its ground: the crowd nudging it doesn't start a walk cycle
-	var walking := step > (0.06 if u.planted else 0.02)
+	var walking := spd > (7.0 if u.planted else 3.0)
 	# stride: one full step cycle per STRIDE world units, scaled with the body
 	var stride: float = STRIDE * STRIDE_SCALE.get(u.type, 1.0)
 	var phase: float = fmod(f[2] + step * K * TAU / stride, TAU * 8.0)
@@ -891,8 +893,27 @@ func _walk_of(u: Sim.Unit) -> Color:
 
 ## Where to draw a unit this frame: between its last two sim steps (the sim ticks at a
 ## fixed rate, the screen as fast as it can), so motion stays smooth at any frame rate.
+## Drawn positions glide after the simulated ones: sleepy Gloam that think only every few
+## ticks, tile-to-tile steering and crowd nudges would otherwise read as jerks and twitches.
+var smooth := {}   # unit id -> [drawn position, smoothed speed in px/s]
+const GLIDE := 12.0
+func _glide(u: Sim.Unit, dt: float, ip: Vector2) -> Vector2:
+	var sm: Array = smooth.get(u.id, [ip, 0.0])
+	var sp: Vector2 = sm[0]
+	if sp.distance_to(ip) > 3.0 * Defs.T or dt <= 0.0:
+		sp = ip   # a jump (spawn, load, teleport): don't slide across the map
+	else:
+		var np := sp.lerp(ip, 1.0 - exp(-dt * GLIDE))
+		var spd := lerpf(float(sm[1]), np.distance_to(sp) / dt, 1.0 - exp(-dt * 6.0))
+		sm[1] = spd
+		sp = np
+	sm[0] = sp
+	smooth[u.id] = sm
+	return sp
+
+
 func _unit_xform(u: Sim.Unit, dt: float) -> Transform3D:
-	var ip: Vector2 = u.prev.lerp(u.pos, main.sim_alpha)
+	var ip: Vector2 = _glide(u, dt, u.prev.lerp(u.pos, main.sim_alpha))
 	var fw := _face(u, dt, ip)
 	var yaw: float = fw[0]
 	var p := w(ip)
@@ -964,10 +985,14 @@ func _sync_units() -> void:
 	if _prune_t <= 0.0:   # forget the walk state of the dead now and then
 		_prune_t = 5.0
 		var keep := {}
+		var keep_s := {}
 		for u in sim.units:
 			if u.alive and facing.has(u.id):
 				keep[u.id] = facing[u.id]
+			if u.alive and smooth.has(u.id):
+				keep_s[u.id] = smooth[u.id]
 		facing = keep
+		smooth = keep_s
 
 
 ## The Gloam are drawn with one MultiMesh per kind, only where your people can see them.

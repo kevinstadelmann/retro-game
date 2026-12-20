@@ -798,13 +798,27 @@ func _refresh_info() -> void:
 		info_hp_fill.bg_color = Color("#7bea5a") if hp_f > 0.5 else (Color("#ffcf6a") if hp_f > 0.25 else Color("#ff4a3a"))
 	var qb: Sim.Building = sel[0] if sel.size() == 1 and sel[0] is Sim.Building and sel[0].d.has("trains") and sel[0].built() and main.placing == "" else null
 	_refresh_queue(qb)
-	var key := html + str(buttons) + str(hp_f >= 0.0)
+	# Only rebuild the buttons when the set of buttons changes. A research percentage or a
+	# tooltip that ticks along just updates in place, so the panel doesn't jump up and down.
+	var bkey := []
+	for bt in buttons:
+		bkey.append([bt[0], bt[1], bt.size() > 3 and bt[3]])
+	var key := str(bkey) + str(hp_f >= 0.0)
+	if info_text.text != html:
+		var relayout := info_text.text.count("\n") != html.count("\n") or (info_text.text == "") != (html == "")
+		info_text.text = html
+		info_text.visible = html != ""
+		if relayout:
+			_layout.call_deferred()
 	if key == _last_info:
+		var kids := info_buttons.get_children()
+		for i in mini(kids.size(), buttons.size()):
+			if kids[i].tooltip_text != buttons[i][2]:
+				kids[i].tooltip_text = buttons[i][2]
 		return
 	_last_info = key
-	info_text.text = html
-	info_text.visible = html != ""
 	for c in info_buttons.get_children():
+		info_buttons.remove_child(c)   # out at once, so old and new buttons never stack for a frame
 		c.queue_free()
 	for bt in buttons:
 		var btn := Button.new()

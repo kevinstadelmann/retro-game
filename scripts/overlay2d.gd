@@ -57,7 +57,7 @@ func _draw() -> void:
 				continue
 			var big: bool = u.type in ["brute", "nest", "behemoth", "thornback", "bloater"]
 			var h: float = 2.0 if u.type == "nest" else (2.6 if u.type == "behemoth" else (1.4 if big else 1.0))
-			var ip: Vector2 = u.prev.lerp(u.pos, main.sim_alpha)
+			var ip: Vector2 = main.world.smooth[u.id][0] if main.world.smooth.has(u.id) else u.prev.lerp(u.pos, main.sim_alpha)
 			var sp = _screen(Vector3(ip.x / T, h, ip.y / T))
 			if sp != null:
 				if u.hp < u.max_hp or sel:

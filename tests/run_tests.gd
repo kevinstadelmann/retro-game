@@ -30,6 +30,8 @@ func _init() -> void:
 	test_fisher()
 	test_noise()
 	test_admin()
+	test_gate_over_wall()
+	test_gloam_on_land()
 	test_siege_and_sleepers()
 	test_repair()
 	test_waypoints()
@@ -507,6 +509,48 @@ func test_gate() -> void:
 			t_stop = i / 30.0
 			break
 	check(t_stop >= 0.0 and t_stop < 8.0, "a troop sent into a walled-in spot stops instead of pushing (%.1f s)" % t_stop)
+
+
+func test_gate_over_wall() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	sim.build_mult = 0.0
+	sim.res.wood = 999; sim.res.stone = 999; sim.res.gold = 999
+	var c := sim.map.center
+	var row := -1
+	var x0 := -1
+	for y in range(c.y + 3, c.y + 8):
+		for x in range(c.x - 6, c.x + 2):
+			var ok := true
+			for k in 4:
+				ok = ok and sim.can_place("palisade", x + k, y)
+			if ok and x0 < 0:
+				x0 = x; row = y
+	check(x0 >= 0, "found a spot for a wall line")
+	if x0 < 0:
+		return
+	for k in 4:
+		sim.try_build("palisade", x0 + k, row)
+	var walls := sim.buildings.filter(func(b): return b.type == "palisade").size()
+	check(not sim.can_place("cottage", x0 + 1, row), "other buildings still can't go on a wall")
+	check(sim.can_place("gate", x0 + 1, row), "a gate can be placed over a wall")
+	check(sim.try_build("gate", x0 + 1, row), "the gate goes in")
+	check(sim.buildings.filter(func(b): return b.type == "palisade").size() == walls - 2, "the two wall pieces under it are gone")
+	check(sim.map.occ_at(x0 + 1, row) == sim.map.occ_at(x0 + 2, row) and sim.by_id.get(sim.map.occ_at(x0 + 1, row)).type == "gate", "the gate holds both tiles")
+
+
+func test_gloam_on_land() -> void:
+	var sim := Sim.new()
+	sim.new_game(3, "lakes")
+	var wet := 0
+	for u in sim.units:
+		if u.team == Defs.Team.GLOAM and not sim.map.open_t(int(u.pos.x / Defs.T), int(u.pos.y / Defs.T)):
+			wet += 1
+	for cell in sim.sleep_cells:
+		for u in cell:
+			if not sim.map.open_t(int(u.pos.x / Defs.T), int(u.pos.y / Defs.T)):
+				wet += 1
+	check(wet == 0, "no Gloam starts in water, forest or rock (%d did)" % wet)
 
 
 func test_admin() -> void:

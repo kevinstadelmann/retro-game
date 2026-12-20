@@ -356,12 +356,33 @@ func _raze_nest(n: Unit) -> void:
 
 # ---------------------------------------------------------------- entities
 
+## A spawn point scattered into water, a forest or rock is moved to the nearest open ground.
+func _onto_land(p: Vector2) -> Vector2:
+	var tx := int(p.x / T)
+	var ty := int(p.y / T)
+	if map.open_t(tx, ty):
+		return p
+	for r in range(1, 8):
+		var best := Vector2.INF
+		for y in range(ty - r, ty + r + 1):
+			for x in range(tx - r, tx + r + 1):
+				if maxi(absi(x - tx), absi(y - ty)) == r and map.open_t(x, y):
+					var c := Vector2(x * T + T / 2.0, y * T + T / 2.0)
+					if c.distance_to(p) < best.distance_to(p):
+						best = c
+		if best != Vector2.INF:
+			return best
+	return p
+
+
 func spawn_unit(type: String, p: Vector2) -> Unit:
 	var u := Unit.new()
 	u.id = next_id; next_id += 1
 	u.type = type
 	u.d = Defs.UNITS[type]
 	u.team = u.d.team
+	if u.team == GLOAM:
+		p = _onto_land(p)
 	u.pos = p
 	u.prev = p
 	u.post = p
@@ -595,9 +616,13 @@ func why_not(type: String) -> String:
 
 func can_place(type: String, tx: int, ty: int) -> bool:
 	var d: Dictionary = Defs.BUILDINGS[type]
+	var is_gate := d.has("gate")
 	for y in range(ty, ty + d.h):
 		for x in range(tx, tx + d.w):
-			if not map.in_map(x, y) or map.blocked_t(x, y) or map.occ_at(x, y) != 0:
+			if not map.in_map(x, y) or map.blocked_t(x, y):
+				return false
+			var oid := map.occ_at(x, y)
+			if oid != 0 and not (is_gate and _replaceable_wall(by_id.get(oid))):
 				return false
 	var r := Rect2(tx * T - 4, ty * T - 4, d.w * T + 8, d.h * T + 8)
 	for u in units:   # your own troops step aside; the Gloam don't
@@ -617,10 +642,27 @@ func try_build(type: String, tx: int, ty: int) -> bool:
 		return false
 	if not can_place(type, tx, ty):
 		return false
+	if Defs.BUILDINGS[type].has("gate"):
+		_clear_walls_for_gate(type, tx, ty)
 	var b := place_building(type, tx, ty)
 	_clear_site(b)
 	sound.emit("build")
 	return true
+
+
+## A gate can go straight into a wall line: the wall pieces under it are taken down
+## (no refund, the timber goes into the gate).
+func _replaceable_wall(b) -> bool:
+	return b != null and b is Building and b.alive and b.d.has("wall") and not b.d.has("gate")
+
+
+func _clear_walls_for_gate(type: String, tx: int, ty: int) -> void:
+	var d: Dictionary = Defs.BUILDINGS[type]
+	for y in range(ty, ty + d.h):
+		for x in range(tx, tx + d.w):
+			var w = by_id.get(map.occ_at(x, y))
+			if _replaceable_wall(w):
+				remove_building(w)
 
 
 ## Your troops standing where a building goes up step just outside it.
@@ -1967,7 +2009,13 @@ func _update_gloam(u: Unit, dt: float) -> void:
 		if bid != 0:
 			u.target = by_id.get(bid)
 			return
-		var r := step_toward(u, Vector2(nxt.x * T + 8, nxt.y * T + 8), spd, dt)
+		# aim between the next two steps of the route, so marchers cut corners smoothly
+		# instead of zigzagging from tile centre to tile centre
+		var aim := Vector2(nxt.x * T + 8, nxt.y * T + 8)
+		var nn := map.flow_step(nxt.x, nxt.y)
+		if nn.x >= 0 and map.occ_at(nn.x, nn.y) == 0 and map.open_t(nn.x, nn.y) and map.open_t(nxt.x, ty) and map.open_t(tx, nxt.y):
+			aim = aim.lerp(Vector2(nn.x * T + 8, nn.y * T + 8), 0.5)
+		var r := step_toward(u, aim, spd, dt)
 		if r.blocker != null:
 			u.target = r.blocker
 	elif hearth.alive:
@@ -2148,6 +2196,8 @@ func load_state(d: Dictionary) -> bool:
 		by_id[u.id] = u
 		u.hp = ud.hp; u.max_hp = ud.max_hp; u.state = int(ud.state)
 		u.home = Vector2(ud.home[0], ud.home[1]); u.hunt = Vector2(ud.hunt[0], ud.hunt[1])
+		if u.team == GLOAM and not map.open_t(int(u.home.x / T), int(u.home.y / T)):
+			u.home = u.pos   # older saves could leave a pack's home in the water
 		u.amove = ud.amove; u.kills = int(ud.kills); u.rank = int(ud.rank); u.brood = int(ud.brood)
 		u.cd = ud.cd; u.buff_t = ud.buff_t
 		if ud.order != null:
