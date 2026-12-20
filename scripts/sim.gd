@@ -182,6 +182,7 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal") -> void:
 	res = Defs.START_RES.duplicate()
 	for k in res:
 		res[k] = int(res[k] * diff.res)
+	_fog_all = false
 	objective = 0; trained = 0
 	hero = null; hero_lvl = 1; hero_xp = 0; hero_dead_t = 0.0; burst_cd = 0.0; rally_cd = 0.0
 	trained_types.clear(); built_types.clear(); units_lost = 0; best_streak = 0; max_pop = 0
@@ -1567,6 +1568,9 @@ func update(dt: float) -> void:
 		return
 	game_time += dt
 	sfx_budget = 0
+	if diff.get("admin", false):   # sandbox: the stock never runs dry
+		for k in res:
+			res[k] = Defs.ADMIN_RES
 	for u in units:
 		u.prev = u.pos
 	_update_hero(dt)
@@ -2187,11 +2191,20 @@ func update_fog_if_due(dt: float) -> void:
 		update_fog()
 
 
+var _fog_all := false
 func update_fog() -> void:
 	if fog_vis.size() != MW * MH:
 		fog_vis.resize(MW * MH)
 		fog_seen.resize(MW * MH)
 		fog_seen.fill(0)
+		_fog_all = false
+	if diff.get("admin", false):   # sandbox: the whole map stays in view
+		if not _fog_all:
+			fog_vis.fill(255)
+			fog_seen.fill(255)
+			_fog_all = true
+			fog_version += 1
+		return
 	fog_vis.fill(0)
 	for b in buildings:
 		_reveal(b.pos, b.d.vision + b.d.w / 2.0)

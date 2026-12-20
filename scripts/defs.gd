@@ -43,8 +43,11 @@ const DIFFICULTY := {
 		"desc": "The intended challenge."},
 	"brutal": {"name": "Brutal", "gloam_hp": 1.25, "gloam_dmg": 1.2, "packs": 1.3, "waves": 1.4, "res": 0.8, "score": 2.0,
 		"desc": "More Gloam, hitting harder. Double score."},
+	"admin": {"name": "Admin", "gloam_hp": 1.0, "gloam_dmg": 1.0, "packs": 1.0, "waves": 1.0, "res": 1.0, "score": 0.0, "admin": true,
+		"desc": "Sandbox: the whole map is revealed and resources never run out. No scores, records or achievements."},
 }
-const DIFF_ORDER := ["story", "normal", "brutal"]
+const DIFF_ORDER := ["story", "normal", "brutal", "admin"]
+const ADMIN_RES := 99999   # what Admin tops every resource up to
 
 ## Hero tuning
 const HERO_XP := [0, 10, 30, 60, 100, 150, 220, 300, 400, 520]   # xp needed for levels 1..10

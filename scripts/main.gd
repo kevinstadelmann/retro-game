@@ -430,6 +430,10 @@ func new_game() -> void:
 func _on_game_over() -> void:
 	delete_save()
 	hud.has_save = false
+	if sim.diff.get("admin", false):   # a sandbox run counts for nothing
+		hud.show_end(sim.won, {"bonus": sim.chapter_bonus(), "score": 0, "best": 0, "new_best": false, "marks": [false, false, false],
+			"new_marks": 0, "unlocked": "", "achievements": []})
+		return
 	var unlocked_now := ""
 	var i := Defs.WORLD_ORDER.find(world_id)
 	if sim.won and i + 1 < Defs.WORLD_ORDER.size() and i + 1 >= int(settings.worlds_unlocked):
@@ -568,6 +572,8 @@ func _resume() -> void:
 
 ## Checks achievements now and then during play, and at the end of a game.
 func _check_achievements(at_end := false) -> Array:
+	if sim.diff.get("admin", false):
+		return []
 	var b: Dictionary = settings.best   # personal bests, for the progress bars on the achievements page
 	b.kills = maxi(int(b.get("kills", 0)), sim.kills)
 	b.streak = maxi(int(b.get("streak", 0)), sim.best_streak)

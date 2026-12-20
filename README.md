@@ -34,6 +34,7 @@ Buildings, walls, troops, Gloam and trees are modeled and textured in Blender by
 | Pause / speed / music | Space / F (1x, 2x, 3x) / M |
 | Tile grid | G, or Settings (top right): always show it, or only while building |
 | Window or fullscreen | F11 or Alt+Enter (remembered; the game starts in a window you can drag between screens) |
+| Admin (sandbox) | Pick "Admin" as the difficulty: whole map revealed, endless resources, no records or achievements |
 
 ## Windows build
 
