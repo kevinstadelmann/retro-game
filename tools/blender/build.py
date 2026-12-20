@@ -1593,6 +1593,166 @@ KINDS.update({"gate_frame": gate_frame, "gate_door": gate_door})
 SIZES.update({"gate_frame": 512, "gate_door": 256})
 
 
+# ---------------------------------------------------------------- building studies (role colours, silhouettes)
+
+ROLE = {
+    "mil_roof": ("shingle", "#7a2a22"), "mil_cloth": ("cloth", "#9c2a22"),
+    "holy_roof": ("shingle", "#d8d0bc"), "holy_stone": ("stone", "#c8c0ae"),
+    "mana_glow": ("glow", "#2ad6d0"), "lore_dome": ("metal", "#4f8a6e"),
+}
+
+
+def _alias(old, new, **kw):
+    kind, col = ROLE[new]
+    kit.MATS[old] = mat(new, kind, col, **kw)
+
+
+def _drop(material_name):
+    """Remove the parts made with one material (to swap a roof for something else)."""
+    import bpy
+    for lst in (kit.PARTS, kit.GLOW):
+        keep = []
+        for ob in lst:
+            if ob.active_material is not None and ob.active_material.name == material_name:
+                bpy.data.objects.remove(ob, do_unlink=True)
+            else:
+                keep.append(ob)
+        lst[:] = keep
+
+
+def barracks_a():
+    _alias("blueroof", "mil_roof", axes=("x", "z"), tile=(0.14, 0.08))
+    _alias("banner_#2f56a8", "mil_cloth")
+    barracks()
+
+
+def tower_a():
+    _alias("blueroof", "mil_roof", axes=("x", "z"), tile=(0.12, 0.07))
+    _alias("banner_#2f56a8", "mil_cloth")
+    tower()
+
+
+def sanctum_a():
+    _alias("violetroof", "holy_roof", axes=("x+y", "z"), tile=(0.1, 0.07))
+    kit.MATS["manawin"] = mat("holywin", "glow", "#ffd88a", energy=1.6)
+    kit.MATS["crystal"] = mat("holycrystal", "glow", "#fff0b0", energy=2.2)
+    sanctum()
+
+
+def manawell_a():
+    kit.MATS["manapool"] = mat("mana_glow", "glow", "#1fb8b4", energy=1.4)
+    kit.MATS["rune"] = mat("manarune", "glow", "#4ff0e6", energy=1.8)
+    kit.MATS["manaorb"] = mat("manaorb2", "glow", "#a0fff8", energy=2.2)
+    manawell()
+
+
+def lorehall_a():
+    kit.MATS["dome"] = mat("lore_dome", "metal", "#4f8a6e")
+    kit.MATS["slate"] = mat("loreslate", "shingle", "#3c5a4a", axes=("x", "z"), tile=(0.12, 0.07))
+    lorehall()
+
+
+def barracks_b():
+    """Military: a fortified hall with two squat crenellated towers at the gate and war banners."""
+    import math
+    barracks_a()
+    st = mat("bstone", "stone", "#6f6a60", brick=(0.24, 0.12))
+    st3 = mat("tstone3", "stone", "#6e695f", brick=(0.3, 0.14))
+    red = kit.MATS["banner_#2f56a8"]
+    m = M()
+    for sx in (-1, 1):
+        x = sx * 0.86
+        box((0.42, 0.42, 1.5), (x, -0.38, 0.75), st, bevel=0.012)
+        box((0.5, 0.5, 0.08), (x, -0.38, 1.52), st3, bevel=0.01)
+        for dx in (-0.17, 0.0, 0.17):
+            for dy in (-0.17, 0.17):
+                box((0.1, 0.1, 0.14), (x + dx, -0.38 + dy, 1.63), st3, bevel=0.008)
+        box((0.06, 0.03, 0.22), (x, -0.6, 1.0), mat("slit", "plain", "#14100c"), bevel=0)
+        cyl(0.02, 0.02, 1.2, (x, -0.38, 2.15), m["beam_z"], seg=6, bevel=0)
+        box((0.5, 0.014, 0.3), (x + sx * 0.25, -0.38, 2.55), red, bevel=0.003)
+    # crossed swords over the gate
+    steel = mat("steel", "metal", "#a0a6ae")
+    for a in (-35, 35):
+        box((0.04, 0.02, 0.6), (-0.05, -0.47, 1.2), steel, rot=(0, a, 0), bevel=0)
+
+
+def tower_b():
+    """Defence: a square stone watch tower with an open, crenellated fighting top and a brazier."""
+    m = M()
+    st = mat("tstone", "stone", "#8a8478", brick=(0.2, 0.1))
+    st3 = mat("tstone3", "stone", "#6e695f", brick=(0.3, 0.14))
+    red = mat("mil_cloth", "cloth", "#9c2a22")
+    box((0.9, 0.9, 0.3), (0, 0, 0.15), st3, bevel=0.02)
+    box((0.7, 0.7, 2.1), (0, 0, 0.3 + 1.05), st, bevel=0.012, taper=(0.86, 0.86))
+    box((0.86, 0.86, 0.12), (0, 0, 2.42), st3, bevel=0.01)
+    for i in range(4):
+        for j in range(4):
+            if i in (0, 3) or j in (0, 3):
+                if (i + j) % 2 == 0:
+                    box((0.16, 0.16, 0.2), (-0.32 + i * 0.213, -0.32 + j * 0.213, 2.58), st3, bevel=0.01)
+    for a in (0, 90, 180, 270):
+        import math
+        r = math.radians(a - 90)
+        box((0.06, 0.05, 0.24), (math.cos(r) * 0.34, math.sin(r) * 0.34, 1.6), mat("slit", "plain", "#14100c"), rot=(0, 0, a), bevel=0)
+    door(0, -0.36, 0.3, 0.2, 0.32)
+    cyl(0.14, 0.1, 0.16, (0, 0, 2.56), m["iron"], seg=10)
+    sphere(0.12, (0, 0, 2.72), mat("brazier", "glow", "#ff8a2a", energy=3.0), scale=(1, 1, 1.4), sub=1)
+    mark("light", (0, 0, 2.8))
+    for sx in (-1, 1):
+        box((0.22, 0.014, 0.6), (sx * 0.2, -0.37, 2.0), red, bevel=0.003)
+    scatter_stones(0, 0, 0.7, 0.7, 7)
+
+
+def sanctum_b():
+    """Holy: white stone chapel with a tall gilded spire and a ring of light."""
+    import math
+    sanctum_a()
+    _drop("tstone")
+    _drop("holy_roof")
+    white = mat("holy_stone", "stone", "#c8c0ae", brick=(0.2, 0.1))
+    roof = mat("holy_roof", "shingle", "#d8d0bc", axes=("x+y", "z"), tile=(0.1, 0.07))
+    gold = mat("gold", "metal", "#c9a868")
+    cyl(0.66, 0.72, 0.7, (0, 0, 0.53), white, seg=8, bevel=0.015)
+    cyl(0.0, 0.78, 0.62, (0, 0, 1.23), roof, seg=8, bevel=0)
+    cyl(0.18, 0.22, 1.3, (0, 0, 1.9), white, seg=8)
+    cyl(0.24, 0.24, 0.03, (0, 0, 2.55), gold, seg=8, bevel=0)
+    cyl(0.0, 0.24, 1.0, (0, 0, 3.07), gold, seg=8, bevel=0)
+    halo = mat("halo", "glow", "#ffe7a0", energy=2.4)
+    cyl(0.5, 0.5, 0.025, (0, 0, 2.9), halo, seg=24, bevel=0, caps=False)
+
+
+def manawell_b():
+    """Mana: a big floating cyan crystal over the pool, held by three stone arches."""
+    import math
+    manawell_a()
+    _drop("monolith")
+    _drop("manarune")
+    st = mat("mstone", "stone", "#6e695f", brick=(0.22, 0.11))
+    for x, y, a in _ring(3, 0.78, math.radians(90)):
+        box((0.2, 0.2, 1.5), (x, y, 0.75), st, rot=(0, 0, a), bevel=0.02, taper=(0.75, 0.75))
+        box((0.06, 0.22, 0.5), (x * 0.9, y * 0.9, 0.9), mat("manarune", "glow", "#4ff0e6", energy=1.8), rot=(0, 0, a), bevel=0)
+        box((0.14, 0.14, 0.9), (x * 0.5, y * 0.5, 1.6), st, rot=(0, -math.copysign(50, 1) * 0, a), bevel=0.02)
+    sphere(0.3, (0, 0, 1.45), mat("manacrystal", "glow", "#3ff2ea", energy=2.6), scale=(0.7, 0.7, 1.7), sub=1, rough=0.25)
+    mark("light", (0, 0, 1.6))
+
+
+def lorehall_b():
+    """Research: the star tower grows a big green-copper observatory dome."""
+    lorehall_a()
+    _drop("lore_dome")
+    import bmesh
+    from kit import _obj
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=18, v_segments=10, radius=0.5)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.01], context="VERTS")
+    _obj("dome", bm, mat("lore_dome", "metal", "#4f8a6e"), (0.62, 0.28, 1.56), (0, 0, 0), 0, 1, 60)
+    box((0.1, 0.5, 0.06), (0.62, 0.28, 2.0), mat("slit", "plain", "#14100c"), rot=(0, 30, 0), bevel=0)
+
+
+KINDS.update({k: globals()[k] for k in ["barracks_a", "tower_a", "sanctum_a", "manawell_a", "lorehall_a",
+                                       "barracks_b", "tower_b", "sanctum_b", "manawell_b", "lorehall_b"]})
+
+
 if __name__ == "__main__":
     want = [a for a in sys.argv[1:] if a in KINDS] or list(KINDS)
     os.makedirs(OUT, exist_ok=True)

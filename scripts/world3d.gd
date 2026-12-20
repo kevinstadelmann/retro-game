@@ -629,9 +629,9 @@ func _reveal_chunks() -> void:
 func _update_lighting() -> void:
 	var night: float = main.night
 	# a bright, cold moonlit night: the mood shifts to blue, but you can still read the field
-	sun.light_energy = lerpf(look.sun_e, look.sun_e * 0.7, night)
+	sun.light_energy = lerpf(look.sun_e, look.sun_e * 0.55, night)
 	sun.light_color = (look.sun as Color).lerp(Color("#a8b8f0"), night)
-	env.ambient_light_energy = lerpf(look.amb_e, look.amb_e * 1.1, night)
+	env.ambient_light_energy = lerpf(look.amb_e, look.amb_e * 0.85, night)
 	env.ambient_light_color = (look.amb as Color).lerp(Color("#7a8cc4"), night)
 	var t := Time.get_ticks_msec() / 1000.0
 	# Every light costs an extra pass in this renderer, so only the few nearest the
