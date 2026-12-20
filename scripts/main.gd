@@ -18,7 +18,7 @@ var night := 0.0            # 0 = golden day, 1 = horde night
 var show_fps := false
 var world_id := "vale"
 var _ach_t := 2.0
-var settings := {"always_grid": false, "soft_shadows": true, "msaa": 1, "worlds_unlocked": 1, "records": {}, "difficulty": "normal", "achievements": {}, "best": {}}   # worlds open in WORLD_ORDER; winning one opens the next
+var settings := {"fullscreen": false, "always_grid": false, "soft_shadows": true, "msaa": 1, "worlds_unlocked": 1, "records": {}, "difficulty": "normal", "achievements": {}, "best": {}}   # worlds open in WORLD_ORDER; winning one opens the next
 const SETTINGS_PATH := "user://settings.cfg"
 const SAVE_PATH := "user://run.save"
 const AUTOSAVE_EVERY := 60.0   # seconds of play between autosaves
@@ -87,6 +87,7 @@ func _ready() -> void:
 		started = false
 		new_game())
 	_load_settings()
+	apply_window_mode()
 	world.set_quality(settings.soft_shadows, int(settings.msaa))
 	hud.set_settings(settings)
 	hud.setting_changed.connect(_on_setting_changed)
@@ -823,7 +824,25 @@ func start_placing(t: String) -> void:
 
 ## While placing a gate, Tab or R (or a middle click) turns it. Caught here, before the
 ## interface can take Tab for itself.
+## F11 or Alt+Enter switches between a movable window and fullscreen, and remembers it.
+func apply_window_mode() -> void:
+	if OS.has_feature("headless") or DisplayServer.get_name() == "headless":
+		return
+	if settings.fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, false)
+
+
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and (e.keycode == KEY_F11 or (e.keycode == KEY_ENTER and e.alt_pressed)):
+		settings.fullscreen = not settings.fullscreen
+		apply_window_mode()
+		_save_settings()
+		get_viewport().set_input_as_handled()
+		return
 	if not started or placing not in ["gate", "gate_v"]:
 		return
 	var turn := false

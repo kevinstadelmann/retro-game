@@ -1119,7 +1119,7 @@ func help_refresh() -> void:
 		return
 	var k := func(a): return Keybinds.key_name(Keybinds.key_of(a))
 	var pan: String = k.call("pan_up") + k.call("pan_left") + k.call("pan_down") + k.call("pan_right")
-	help.text = "[color=#b9a888]%s/arrows/edges: pan · wheel: zoom\nL-drag: select (shift adds) · double-click: all of a type\nR-click: move / attack · Alt+R-click: attack-move\nCtrl/Shift+R-click: add a waypoint\nCtrl+1–9: set group · 1–9: select · twice: jump\nBuild keys on each button · shift: keep building\n%s: all troops · %s: repair · %s: demolish · %s: cancel\n%s: pause · %s: speed · %s: music · %s: grid · %s: fps\n%s: hero · %s / %s: hero abilities · %s: idle troops[/color]" % [
+	help.text = "[color=#b9a888]%s/arrows/edges: pan · wheel: zoom\nL-drag: select (shift adds) · double-click: all of a type\nR-click: move / attack · Alt+R-click: attack-move\nCtrl/Shift+R-click: add a waypoint\nCtrl+1–9: set group · 1–9: select · twice: jump\nBuild keys on each button · shift: keep building\n%s: all troops · %s: repair · %s: demolish · %s: cancel\n%s: pause · %s: speed · %s: music · %s: grid · %s: fps · F11: window/fullscreen\n%s: hero · %s / %s: hero abilities · %s: idle troops[/color]" % [
 		pan, k.call("all_troops"), k.call("repair"), k.call("demolish"), k.call("cancel"), k.call("pause"),
 		k.call("speed"), k.call("music"), k.call("grid"), k.call("fps"),
 		k.call("hero"), k.call("hero_burst"), k.call("hero_rally"), k.call("idle")]
