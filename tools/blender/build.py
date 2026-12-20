@@ -872,6 +872,8 @@ def _cyl(b, top, bot, h, at, m, rot=(0, 0, 0), seg=10):
 
 def troop(kind):
     import math
+    variant = kind[7:] if kind.startswith("warden_") else ""   # Warden design studies: warden_a/b/c
+    kind = "warden" if variant else kind
     s = {"paladin": 1.28, "warden": 1.42}.get(kind, 1.0)
     b = Body(0.6 * s, 0.0)
     team = mat("team", "cloth", "#2f56a8")
@@ -890,6 +892,14 @@ def troop(kind):
         armor = mat("wardarmor", "metal", "#b8873a")
         team = mat("wardteam", "cloth", "#8e2a22")
         team_d = mat("wardteamd", "cloth", "#5e1a16")
+        if variant == "b":     # blackened steel, ember-red cloth
+            armor = mat("wardarmor_b", "metal", "#3e3a38")
+            team = mat("wardteam_b", "cloth", "#a8301e")
+            team_d = mat("wardteamd_b", "cloth", "#4a1610")
+        elif variant == "c":   # burnished bronze and gold, deep crimson cloak
+            armor = mat("wardarmor_c", "metal", "#9a6a34")
+            team = mat("wardteam_c", "cloth", "#6e1a22")
+            team_d = mat("wardteamd_c", "cloth", "#3e0e14")
     robe = mat("robe", "cloth", "#4a3a7a")
     if kind == "cleric":
         robe = mat("clrobe", "cloth", "#d8cfb8")
@@ -971,6 +981,8 @@ def troop(kind):
             return tuple(hb + Vector((0, c * d, sn * d)))
         _rg(_cyl(b, 0.03, 0.03, 0.95, h_along(0.3), leather, rot=(tilt, 0, 0), seg=6), b, 4, 1.0)
         _rg(_box(b, (0.28, 0.16, 0.16), h_along(0.74), gold, rot=(tilt, 0, 0), bevel=0.02), b, 4, 1.0)
+    elif kind == "warden" and variant:
+        _warden_variant(b, variant, armor, team, team_d, gold, leather, dsteel, skin)
     elif kind == "warden":
         _sph(b, 0.215, (0, 1.4, -0.06), armor, scale=(1, 0.85, 0.95))
         _box(b, (0.05, 0.14, 0.05), (0, 1.3, 0.18), armor, bevel=0.01)
@@ -1021,7 +1033,95 @@ def troop(kind):
         _sph(b, 0.085, (0.36, 1.78, 0.09), mat("holy", "glow", "#ffe08a", energy=2.2), sub=1)
 
 
+def _warden_variant(b, v, armor, team, team_d, gold, leather, dsteel, skin):
+    """Three looks for the Ember Warden, all on the same body and rig."""
+    import math
+    from mathutils import Vector
+    ember = mat("ember", "glow", "#ff8a30", energy=2.4)
+    if v == "a":
+        # Ember Knight: closed great helm with a burning visor slit and a flame crest, broad gold-
+        # trimmed pauldrons, a glowing sun sigil on the chest, a longsword with a burning edge
+        _sph(b, 0.22, (0, 1.37, 0), armor, scale=(1, 1.12, 1.02))
+        _box(b, (0.26, 0.035, 0.04), (0, 1.36, 0.2), ember, bevel=0.0)              # visor slit
+        _box(b, (0.04, 0.2, 0.05), (0, 1.27, 0.2), armor, bevel=0.01)              # nasal ridge
+        for k in range(5):                                                         # flame crest
+            _box(b, (0.04, 0.16 + 0.05 * (2 - abs(k - 2)), 0.06), (0, 1.62 + 0.02 * (2 - abs(k - 2)), -0.16 + k * 0.07), ember if k % 2 == 0 else gold, rot=(-10 + k * 6, 0, 0), bevel=0.0)
+        for code, x in ((3, -0.36), (4, 0.36)):
+            _rg(_sph(b, 0.2, (x, 1.04, 0), armor, scale=(1.2, 0.75, 1.15), sub=2), b, code, 1.0)
+            _rg(_cyl(b, 0.2, 0.2, 0.03, (x, 0.98, 0), gold, seg=14), b, code, 1.0)
+        _sph(b, 0.07, (0, 0.88, 0.22), ember, scale=(1, 1, 0.4), sub=1)            # sun sigil
+        for k in range(8):
+            a = k * math.pi / 4
+            _box(b, (0.02, 0.07, 0.02), (math.sin(a) * 0.1, 0.88 + math.cos(a) * 0.1, 0.225), gold, rot=(0, 0, -math.degrees(a)), bevel=0)
+        tilt = 42
+        c, sn = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+        base = Vector((0.4, 0.55, 0.16))
+        al = lambda d: tuple(base + Vector((0, c * d, sn * d)))
+        for ob in (_box(b, (0.08, 1.05, 0.025), al(0.66), mat("blade_a", "metal", "#d8d4cc"), rot=(tilt, 0, 0), bevel=0.0),
+                   _box(b, (0.11, 1.0, 0.012), al(0.68), ember, rot=(tilt, 0, 0), bevel=0.0),
+                   _box(b, (0.42, 0.06, 0.07), al(0.12), gold, rot=(tilt, 0, 0), bevel=0.01),
+                   _box(b, (0.06, 0.22, 0.06), al(-0.03), leather, rot=(tilt, 0, 0), bevel=0.01),
+                   _sph(b, 0.05, al(-0.16), gold, sub=1)):
+            _rg(ob, b, 4, 1.0)
+        _box(b, (0.55, 1.0, 0.04), (0, 0.6, -0.25), team_d, rot=(-10, 0, 0), bevel=0.01)   # long cape
+    elif v == "b":
+        # Ashen Lord: horned helm, a heavy fur mantle, ember cracks in black plate, and a two-handed
+        # greatsword resting on the shoulder
+        _sph(b, 0.215, (0, 1.38, 0), armor, scale=(1, 1.0, 1.05))
+        _box(b, (0.24, 0.03, 0.03), (0, 1.36, 0.2), ember, bevel=0.0)
+        horn = mat("horn", "beam", "#d8ccb0", axes=("z", "x+y"))
+        for sx in (-1, 1):
+            for k in range(3):
+                _cyl(b, 0.045 - k * 0.013, 0.06 - k * 0.013, 0.16, (sx * (0.2 + k * 0.08), 1.5 + k * 0.08, -0.02 - k * 0.03), horn, rot=(0, 0, -sx * (60 - k * 25)), seg=6)
+        fur = mat("fur", "cloth", "#4a3a2a", scale=20.0)
+        _sph(b, 0.34, (0, 1.06, -0.04), fur, scale=(1.25, 0.5, 0.95), sub=2, rough=0.12)
+        for k, (x, y) in enumerate(((-0.12, 0.92), (0.1, 0.78), (-0.05, 0.66), (0.14, 0.95))):
+            _box(b, (0.015, 0.12, 0.01), (x, y, 0.21), ember, rot=(0, 0, 25 * (1 if k % 2 else -1)), bevel=0)
+        for code, x in ((3, -0.35), (4, 0.35)):
+            _rg(_sph(b, 0.18, (x, 1.03, 0), armor, scale=(1.15, 0.8, 1.1), sub=2), b, code, 1.0)
+            for k in range(3):
+                _rg(_cyl(b, 0.0, 0.035, 0.12, (x * 1.1, 1.14, -0.08 + k * 0.08), dsteel, seg=5), b, code, 1.0)   # spikes
+        tilt = 160   # blade up over the right shoulder
+        c, sn = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+        base = Vector((0.36, 0.55, 0.14))
+        al = lambda d: tuple(base + Vector((0, -c * d, -sn * d)))
+        for ob in (_box(b, (0.13, 1.4, 0.03), al(0.86), mat("blade_b", "metal", "#6a6a70"), rot=(-tilt + 180 + 0, 0, 0), bevel=0.0),
+                   _box(b, (0.03, 1.3, 0.035), al(0.86), ember, rot=(-tilt + 180, 0, 0), bevel=0.0),
+                   _box(b, (0.5, 0.07, 0.08), al(0.14), dsteel, rot=(-tilt + 180, 0, 0), bevel=0.01),
+                   _box(b, (0.06, 0.3, 0.06), al(-0.04), leather, rot=(-tilt + 180, 0, 0), bevel=0.01)):
+            _rg(ob, b, 4, 1.0)
+    else:
+        # Lanternbearer: a deep hood over a gilded half-mask, a lantern of living ember on a hooked
+        # staff in the left hand, a short flame-blade in the right, a gold-edged cloak
+        _sph(b, 0.24, (0, 1.38, -0.04), team, scale=(1, 1.05, 1.15))              # hood
+        _sph(b, 0.15, (0, 1.32, 0.09), gold, scale=(1, 0.8, 0.7), sub=2)          # half-mask
+        for x in (-0.06, 0.06):
+            _sph(b, 0.028, (x, 1.35, 0.19), ember, sub=1)
+        _box(b, (0.5, 0.06, 0.04), (0, 1.12, 0.06), gold, rot=(-20, 0, 0), bevel=0.01)   # collar
+        staff = mat("staff_c", "beam", "#3d2a1c", axes=("z", "x+y"))
+        for ob in (_cyl(b, 0.03, 0.035, 1.5, (-0.4, 0.82, 0.16), staff, seg=6),
+                   _cyl(b, 0.02, 0.02, 0.2, (-0.4, 1.6, 0.24), mat("iron_c", "metal", "#4a4a4e"), rot=(40, 0, 0), seg=5),
+                   _cyl(b, 0.09, 0.11, 0.2, (-0.4, 1.44, 0.34), mat("lanterncage", "metal", "#3a3430"), seg=6),
+                   _sph(b, 0.075, (-0.4, 1.44, 0.34), mat("lanternfire", "glow", "#ffb040", energy=3.0), sub=1),
+                   _cyl(b, 0.0, 0.11, 0.08, (-0.4, 1.58, 0.34), gold, seg=6)):
+            _rg(ob, b, 3, 1.0)
+        tilt = 55
+        c, sn = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+        base = Vector((0.38, 0.55, 0.15))
+        al = lambda d: tuple(base + Vector((0, c * d, sn * d)))
+        for ob in (_box(b, (0.08, 0.6, 0.02), al(0.42), ember, rot=(tilt, 0, 0), bevel=0.0),
+                   _box(b, (0.26, 0.05, 0.06), al(0.1), gold, rot=(tilt, 0, 0), bevel=0.01),
+                   _box(b, (0.05, 0.16, 0.05), al(0.0), leather, rot=(tilt, 0, 0), bevel=0.01)):
+            _rg(ob, b, 4, 1.0)
+        _box(b, (0.6, 1.0, 0.04), (0, 0.62, -0.24), team_d, rot=(-8, 0, 0), bevel=0.01)
+        for x in (-0.3, 0.3):
+            _box(b, (0.03, 1.0, 0.05), (x, 0.62, -0.23), gold, rot=(-8, 0, 0), bevel=0.005)
+
+
 TROOPS = {k: (lambda k=k: troop(k)) for k in ("swordsman", "archer", "paladin", "mage", "cleric", "warden")}
+for _v in ("a", "b", "c"):
+    KINDS["warden_" + _v] = (lambda v=_v: troop("warden_" + v))
+    SIZES["warden_" + _v] = 512
 KINDS.update(TROOPS)
 SIZES.update({k: 512 for k in TROOPS})
 
