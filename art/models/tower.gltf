@@ -20,9 +20,9 @@
 		{
 			"name":"light",
 			"translation":[
-				0.30000001192092896,
-				2.4000000953674316,
-				0.20000000298023224
+				0,
+				2.799999952316284,
+				0
 			]
 		},
 		{
@@ -51,20 +51,20 @@
 			"doubleSided":true,
 			"emissiveFactor":[
 				1,
-				0.632042646408081,
-				0.2195197194814682
+				0.2590273320674896,
+				0.018912984058260918
 			],
 			"extensions":{
 				"KHR_materials_emissive_strength":{
-					"emissiveStrength":2.5
+					"emissiveStrength":3
 				}
 			},
-			"name":"lampglass",
+			"name":"brazier",
 			"pbrMetallicRoughness":{
 				"baseColorFactor":[
 					1,
-					0.632042646408081,
-					0.2195197194814682,
+					0.2590273320674896,
+					0.018912984058260918,
 					1
 				],
 				"metallicFactor":0,
@@ -74,7 +74,7 @@
 	],
 	"meshes":[
 		{
-			"name":"cyl.018",
+			"name":"box.022",
 			"primitives":[
 				{
 					"attributes":{
@@ -134,143 +134,143 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":4521,
+			"count":2345,
 			"max":[
-				0.7799999713897705,
-				3.875,
-				0.7799999713897705
+				0.7587108612060547,
+				2.679999828338623,
+				0.6721747517585754
 			],
 			"min":[
-				-0.7799999713897705,
+				-0.7226890325546265,
 				-0.014659792184829712,
-				-0.7799999713897705
+				-0.6614676117897034
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":4521,
+			"count":2345,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":4521,
+			"count":2345,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":4521,
+			"count":2345,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
 			"componentType":5123,
-			"count":10554,
+			"count":5562,
 			"type":"SCALAR"
 		},
 		{
 			"bufferView":5,
 			"componentType":5126,
-			"count":24,
+			"count":32,
 			"max":[
-				0.4599999785423279,
-				2.375,
-				0.28999999165534973
+				0.10733099281787872,
+				2.888000011444092,
+				0.10207679867744446
 			],
 			"min":[
-				0.3799999952316284,
-				2.2649998664855957,
-				0.21000000834465027
+				-0.10733099281787872,
+				2.552000045776367,
+				-0.10207679867744446
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":6,
 			"componentType":5126,
-			"count":24,
+			"count":32,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":7,
 			"componentType":5126,
-			"count":24,
+			"count":32,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":8,
 			"componentType":5126,
-			"count":24,
+			"count":32,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":9,
 			"componentType":5123,
-			"count":36,
+			"count":60,
 			"type":"SCALAR"
 		}
 	],
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":54252,
+			"byteLength":28140,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":54252,
-			"byteOffset":54252,
+			"byteLength":28140,
+			"byteOffset":28140,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":36168,
-			"byteOffset":108504,
+			"byteLength":18760,
+			"byteOffset":56280,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":36168,
-			"byteOffset":144672,
+			"byteLength":18760,
+			"byteOffset":75040,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":21108,
-			"byteOffset":180840,
+			"byteLength":11124,
+			"byteOffset":93800,
 			"target":34963
 		},
 		{
 			"buffer":0,
-			"byteLength":288,
-			"byteOffset":201948,
+			"byteLength":384,
+			"byteOffset":104924,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":288,
-			"byteOffset":202236,
+			"byteLength":384,
+			"byteOffset":105308,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":192,
-			"byteOffset":202524,
+			"byteLength":256,
+			"byteOffset":105692,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":192,
-			"byteOffset":202716,
+			"byteLength":256,
+			"byteOffset":105948,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":72,
-			"byteOffset":202908,
+			"byteLength":120,
+			"byteOffset":106204,
 			"target":34963
 		}
 	],
@@ -282,7 +282,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":202980,
+			"byteLength":106324,
 			"uri":"tower.bin"
 		}
 	]

@@ -65,7 +65,7 @@
 	],
 	"meshes":[
 		{
-			"name":"box.119",
+			"name":"box.141",
 			"primitives":[
 				{
 					"attributes":{
@@ -125,14 +125,14 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":12246,
+			"count":13990,
 			"max":[
-				1.0562931299209595,
+				1.3600000143051147,
 				3,
 				0.9099999666213989
 			],
 			"min":[
-				-0.9800000190734863,
+				-1.3600000143051147,
 				0,
 				-0.8149999976158142
 			],
@@ -141,25 +141,25 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":12246,
+			"count":13990,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":12246,
+			"count":13990,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":12246,
+			"count":13990,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
 			"componentType":5123,
-			"count":29880,
+			"count":33660,
 			"type":"SCALAR"
 		},
 		{
@@ -206,62 +206,62 @@
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":146952,
+			"byteLength":167880,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":146952,
-			"byteOffset":146952,
+			"byteLength":167880,
+			"byteOffset":167880,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":97968,
-			"byteOffset":293904,
+			"byteLength":111920,
+			"byteOffset":335760,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":97968,
-			"byteOffset":391872,
+			"byteLength":111920,
+			"byteOffset":447680,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":59760,
-			"byteOffset":489840,
+			"byteLength":67320,
+			"byteOffset":559600,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":864,
-			"byteOffset":549600,
+			"byteOffset":626920,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":864,
-			"byteOffset":550464,
+			"byteOffset":627784,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":576,
-			"byteOffset":551328,
+			"byteOffset":628648,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":576,
-			"byteOffset":551904,
+			"byteOffset":629224,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":216,
-			"byteOffset":552480,
+			"byteOffset":629800,
 			"target":34963
 		}
 	],
@@ -273,7 +273,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":552696,
+			"byteLength":630016,
 			"uri":"barracks.bin"
 		}
 	]

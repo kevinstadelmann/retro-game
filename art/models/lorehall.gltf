@@ -74,7 +74,7 @@
 	],
 	"meshes":[
 		{
-			"name":"box.035",
+			"name":"box.036",
 			"primitives":[
 				{
 					"attributes":{
@@ -134,41 +134,41 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":4181,
+			"count":4245,
 			"max":[
-				0.9709740281105042,
+				1.1124038696289062,
 				2.121683359146118,
 				0.7656517028808594
 			],
 			"min":[
 				-0.9900000095367432,
 				-0.005000010132789612,
-				-0.7200000286102295
+				-0.7799999713897705
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":4181,
+			"count":4245,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":4181,
+			"count":4245,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5126,
-			"count":4181,
+			"count":4245,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":4,
 			"componentType":5123,
-			"count":10632,
+			"count":10860,
 			"type":"SCALAR"
 		},
 		{
@@ -215,62 +215,62 @@
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":50172,
+			"byteLength":50940,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":50172,
-			"byteOffset":50172,
+			"byteLength":50940,
+			"byteOffset":50940,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":33448,
-			"byteOffset":100344,
+			"byteLength":33960,
+			"byteOffset":101880,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":33448,
-			"byteOffset":133792,
+			"byteLength":33960,
+			"byteOffset":135840,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":21264,
-			"byteOffset":167240,
+			"byteLength":21720,
+			"byteOffset":169800,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":2304,
-			"byteOffset":188504,
+			"byteOffset":191520,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":2304,
-			"byteOffset":190808,
+			"byteOffset":193824,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":1536,
-			"byteOffset":193112,
+			"byteOffset":196128,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":1536,
-			"byteOffset":194648,
+			"byteOffset":197664,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":648,
-			"byteOffset":196184,
+			"byteOffset":199200,
 			"target":34963
 		}
 	],
@@ -282,7 +282,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":196832,
+			"byteLength":199848,
 			"uri":"lorehall.bin"
 		}
 	]

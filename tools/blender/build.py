@@ -1708,31 +1708,42 @@ def sanctum_b():
     import math
     sanctum_a()
     _drop("tstone")
+    _drop("tstone3")
     _drop("holy_roof")
-    white = mat("holy_stone", "stone", "#c8c0ae", brick=(0.2, 0.1))
-    roof = mat("holy_roof", "shingle", "#d8d0bc", axes=("x+y", "z"), tile=(0.1, 0.07))
+    white = mat("holy_stone", "stone", "#e2dac8", brick=(0.2, 0.1))
+    white2 = mat("holy_stone2", "stone", "#cfc6b2", brick=(0.3, 0.14))
+    roof = mat("holy_roof", "shingle", "#ece6d6", axes=("x+y", "z"), tile=(0.1, 0.07))
     gold = mat("gold", "metal", "#c9a868")
+    cyl(0.84, 0.9, 0.18, (0, 0, 0.09), white2, seg=8, bevel=0.02)
     cyl(0.66, 0.72, 0.7, (0, 0, 0.53), white, seg=8, bevel=0.015)
+    for x, y, a in _ring(8, 0.72, math.radians(22.5)):
+        box((0.1, 0.16, 0.6), (x, y, 0.45), white2, rot=(0, 0, a), bevel=0.012, taper=(0.6, 1.0))
     cyl(0.0, 0.78, 0.62, (0, 0, 1.23), roof, seg=8, bevel=0)
     cyl(0.18, 0.22, 1.3, (0, 0, 1.9), white, seg=8)
     cyl(0.24, 0.24, 0.03, (0, 0, 2.55), gold, seg=8, bevel=0)
     cyl(0.0, 0.24, 1.0, (0, 0, 3.07), gold, seg=8, bevel=0)
     halo = mat("halo", "glow", "#ffe7a0", energy=2.4)
     cyl(0.5, 0.5, 0.025, (0, 0, 2.9), halo, seg=24, bevel=0, caps=False)
+    for x, y, a in _ring(3, 0.98, 0.5):     # the rune stones turn to white way-stones
+        box((0.1, 0.06, 0.36), (x, y, 0.18), white2, rot=(0, 3, a + 90), bevel=0.012, taper=(0.8, 0.8))
 
 
 def manawell_b():
-    """Mana: a big floating cyan crystal over the pool, held by three stone arches."""
+    """Mana: a big floating cyan crystal over the pool, cradled by three leaning stone horns."""
     import math
     manawell_a()
     _drop("monolith")
     _drop("manarune")
-    st = mat("mstone", "stone", "#6e695f", brick=(0.22, 0.11))
-    for x, y, a in _ring(3, 0.78, math.radians(90)):
-        box((0.2, 0.2, 1.5), (x, y, 0.75), st, rot=(0, 0, a), bevel=0.02, taper=(0.75, 0.75))
-        box((0.06, 0.22, 0.5), (x * 0.9, y * 0.9, 0.9), mat("manarune", "glow", "#4ff0e6", energy=1.8), rot=(0, 0, a), bevel=0)
-        box((0.14, 0.14, 0.9), (x * 0.5, y * 0.5, 1.6), st, rot=(0, -math.copysign(50, 1) * 0, a), bevel=0.02)
-    sphere(0.3, (0, 0, 1.45), mat("manacrystal", "glow", "#3ff2ea", energy=2.6), scale=(0.7, 0.7, 1.7), sub=1, rough=0.25)
+    mono = mat("monolith", "rock", "#5a5862")
+    rune = mat("manarune", "glow", "#4ff0e6", energy=1.8)
+    lean = 16.0
+    for x, y, a in _ring(3, 0.86, math.radians(90)):
+        ux, uy = x / 0.86, y / 0.86
+        # tip the top toward the centre: rotate about the tangent
+        rot = (lean * uy, -lean * ux, 0)
+        box((0.2, 0.2, 1.7), (x - ux * 0.22, y - uy * 0.22, 0.85), mono, rot=rot, bevel=0.02, taper=(0.55, 0.55))
+        box((0.05, 0.05, 0.9), (x * 0.9 - ux * 0.2, y * 0.9 - uy * 0.2, 0.95), rune, rot=rot, bevel=0)
+    sphere(0.3, (0, 0, 1.5), mat("manacrystal", "glow", "#3ff2ea", energy=2.6), scale=(0.7, 0.7, 1.7), sub=1, rough=0.25)
     mark("light", (0, 0, 1.6))
 
 
@@ -1749,6 +1760,8 @@ def lorehall_b():
     box((0.1, 0.5, 0.06), (0.62, 0.28, 2.0), mat("slit", "plain", "#14100c"), rot=(0, 30, 0), bevel=0)
 
 
+# direction B is the game's look now (ke's pick): the base kinds build the reworked versions
+KINDS.update({"barracks": barracks_b, "tower": tower_b, "sanctum": sanctum_b, "manawell": manawell_b, "lorehall": lorehall_b})
 KINDS.update({k: globals()[k] for k in ["barracks_a", "tower_a", "sanctum_a", "manawell_a", "lorehall_a",
                                        "barracks_b", "tower_b", "sanctum_b", "manawell_b", "lorehall_b"]})
 
