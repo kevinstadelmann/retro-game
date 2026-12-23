@@ -82,6 +82,7 @@ func _ready() -> void:
 		if b is Sim.Building:
 			sim.cancel_train(b, idx))
 	hud.research_pressed.connect(func(id): sim.research(selected_building(), id))
+	hud.tech_cancel_pressed.connect(func(idx): sim.cancel_tech(selected_building(), idx))
 	hud.minimap_clicked.connect(func(p): focus = Vector3(p.x / T, 0, p.y / T))
 	hud.start_pressed.connect(_on_start)
 	hud.world_selected.connect(func(id):
@@ -992,7 +993,10 @@ func _on_key(e: InputEventKey) -> void:
 	if e.keycode == KEY_BACKSPACE and action == "":
 		action = "demolish"
 	if hud.overlay.visible:   # pause menu open: only Cancel works, and it resumes
-		if action == "cancel" and hud.page == "pause":
+		if action == "cancel" and hud.page == "pause" and hud.quit_confirm:   # Esc backs out of "really quit?"
+			hud.quit_confirm = false
+			hud.show_pause()
+		elif action == "cancel" and hud.page == "pause":
 			_resume()
 		return
 	if action == "cancel" and placing == "" and selected.is_empty():

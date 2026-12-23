@@ -85,6 +85,7 @@ class Building:
 	var has_rally := false
 	var tech := ""      # what a Lorehall is researching
 	var tech_t := 0.0
+	var tech_queue: Array[String] = []   # research waiting its turn (already paid for)
 	var repairing := false
 	var repair_debt := {}   # fractions of resources owed while repairing
 	var build_left := 0.0   # seconds of construction still to go (0: finished)
@@ -768,9 +769,19 @@ func heal_of(u: Unit) -> float:
 
 func researching(id: String) -> bool:
 	for b in buildings:
-		if b.tech == id:
+		if b.tech == id or id in b.tech_queue:
 			return true
 	return false
+
+
+## The age the colony will be in once everything already researching or queued is done.
+func planned_age() -> int:
+	var a := age
+	for b in buildings:
+		for id in [b.tech] + Array(b.tech_queue):
+			if id != "" and Defs.TECHS[id].has("to_age"):
+				a = maxi(a, Defs.TECHS[id].to_age)
+	return a
 
 
 ## Why this tech can't be started right now, or "" if it can.
@@ -782,11 +793,11 @@ func why_not_tech(b: Building, id: String) -> String:
 		return "Already known."
 	if researching(id):
 		return "Already being researched."
-	if b != null and b.tech != "":
-		return "This Lorehall is busy."
-	if age < t.needs_age:
+	if b != null and b.tech != "" and b.tech_queue.size() >= Defs.TECH_QUEUE_MAX:
+		return "The research queue is full (%d)." % (Defs.TECH_QUEUE_MAX + 1)
+	if planned_age() < t.needs_age:
 		return "Needs the %s first." % Defs.AGE_NAMES[t.needs_age]
-	if t.has("to_age") and t.to_age != age + 1:
+	if t.has("to_age") and t.to_age != planned_age() + 1:
 		return "Not yet."
 	if not affordable(t.cost):
 		var missing := []
@@ -806,14 +817,53 @@ func research(b: Building, id: String) -> bool:
 		return false
 	for k in Defs.TECHS[id].cost:
 		res[k] -= Defs.TECHS[id].cost[k]
-	b.tech = id
-	b.tech_t = 0.0
+	if b.tech == "":
+		b.tech = id
+		b.tech_t = 0.0
+	else:
+		b.tech_queue.append(id)   # paid now, starts when the current one is done
+	sound.emit("click")
+	return true
+
+
+## Cancel research for a full refund: idx 0 is the one in progress, then the queue.
+## Anything queued that needed the cancelled tech's age goes too (and is refunded).
+func cancel_tech(b: Building, idx: int) -> bool:
+	if b == null or not b.alive:
+		return false
+	var all: Array = ([b.tech] if b.tech != "" else []) + Array(b.tech_queue)
+	if idx < 0 or idx >= all.size():
+		return false
+	all.remove_at(idx)
+	var keep: Array[String] = []
+	var plan := age
+	for id in all:
+		var t: Dictionary = Defs.TECHS[id]
+		if plan >= t.needs_age and (not t.has("to_age") or t.to_age == plan + 1):
+			keep.append(id)
+			plan = maxi(plan, t.get("to_age", plan))
+	var gone := ([b.tech] if b.tech != "" else []) + Array(b.tech_queue)
+	for id in keep:
+		gone.erase(id)
+	for id in gone:
+		for k in Defs.TECHS[id].cost:
+			res[k] += Defs.TECHS[id].cost[k]
+	if keep.is_empty() or b.tech != keep[0]:
+		b.tech_t = 0.0
+	b.tech = keep.pop_front() if not keep.is_empty() else ""
+	b.tech_queue = keep
 	sound.emit("click")
 	return true
 
 
 func _update_research(dt: float) -> void:
 	for b in buildings:
+		if b.tech == "" and not b.tech_queue.is_empty():
+			var nt: Dictionary = Defs.TECHS[b.tech_queue[0]]
+			# wait for an age another Lorehall is still working on
+			if age >= nt.needs_age and (not nt.has("to_age") or nt.to_age == age + 1):
+				b.tech = b.tech_queue.pop_front()
+				b.tech_t = 0.0
 		if b.tech == "":
 			continue
 		b.tech_t += dt
@@ -910,7 +960,7 @@ func _stand_ok(x: int, y: int) -> bool:
 	if not map.open_t(x, y):
 		return false
 	var b = by_id.get(map.occ_at(x, y))
-	return b == null or (b.d.has("gate") and b.built())
+	return b == null or walk_through(b)
 
 
 ## Where each unit of a group stands at p: a block facing the way the group is heading,
@@ -1032,7 +1082,7 @@ func clear_walk(a: Vector2, b: Vector2, r: float) -> bool:
 		var q0 := a + dv * (float(i) / steps)
 		for o in [Vector2.ZERO, side, -side]:
 			var sol = solid_at(q0 + o)
-			if not (sol is bool and not sol) and not (sol is Building and sol.d.has("gate") and sol.built()):
+			if not (sol is bool and not sol) and not walk_through(sol):
 				return false
 	return true
 
@@ -1143,16 +1193,21 @@ func clear_line(a: Vector2, b: Vector2, r: float) -> bool:
 ## Gates stay walkable in the route grid, so your troops plan through them; the Gloam
 ## follow the same routes but bump into the doors and have to break them.
 func _open_gate(b: Building) -> void:
-	if b.d.has("gate") and b.built():   # a gate still being built stays shut
+	if walk_through(b):   # a gate still being built stays shut
 		for y in b.d.h:
 			for x in b.d.w:
 				map.astar.set_point_solid(Vector2i(b.tx + x, b.ty + y), false)
 
 
+## Your troops walk through finished gates and across farm fields.
+func walk_through(b) -> bool:
+	return b is Building and (b.d.has("gate") or b.d.get("walkover", false)) and b.built()
+
+
 func _passable(sol, u: Unit) -> bool:
 	if sol is bool:
 		return not sol
-	return u.team == PLAYER and sol is Building and sol.d.has("gate") and sol.built()
+	return u.team == PLAYER and walk_through(sol)
 
 
 func step_toward(u: Unit, to: Vector2, spd: float, dt: float) -> Dictionary:
@@ -1615,7 +1670,7 @@ func score() -> int:
 func shoot(from: Vector2, to, dmg: float, col: Color, splash := 0.0, src = null) -> void:
 	var tp: Vector2 = to.pos
 	shots.append({"from": from + Vector2(0, -6), "to_pos": tp + Vector2(0, -4), "t": 0.0,
-		"dur": maxf(0.08, from.distance_to(tp) / (220.0 if splash > 0 else 420.0)),
+		"dur": maxf(0.15, from.distance_to(tp) / (220.0 if splash > 0 else 170.0)),   # arrows fly in a visible arc
 		"col": col, "target": to, "dmg": dmg, "splash": splash, "src": src})
 	var nm := "fire" if splash > 0 else "shot"
 	if src is Unit:
@@ -1837,7 +1892,7 @@ func _update_training(dt: float) -> void:
 		if b.qt >= Defs.TRAIN_TIME:
 			b.qt = 0.0
 			var t: String = b.queue.pop_front()
-			var u := spawn_unit(t, Vector2(b.pos.x, (b.ty + b.d.h) * T + 8))
+			var u := spawn_unit(t, _exit_spot(b))
 			if b.has_rally:
 				u.has_order = true; u.order_pos = b.rally; u.amove = true
 				_order_seq += 1
@@ -1846,6 +1901,25 @@ func _update_training(dt: float) -> void:
 			trained += 1
 			trained_types[t] = trained_types.get(t, 0) + 1
 			message.emit(u.d.name + " ready.", Color("#a8d0ff"))
+
+
+## Where a freshly trained troop steps out: the free tile around the building closest to its
+## rally point (or the front door), never inside a wall, another building or water.
+func _exit_spot(b: Building) -> Vector2:
+	var want := b.rally if b.has_rally else Vector2(b.pos.x, (b.ty + b.d.h) * T + 8)
+	for ring in range(1, 6):
+		var best := Vector2.INF
+		for y in range(b.ty - ring, b.ty + b.d.h + ring):
+			for x in range(b.tx - ring, b.tx + b.d.w + ring):
+				var edge: bool = x == b.tx - ring or x == b.tx + b.d.w + ring - 1 or y == b.ty - ring or y == b.ty + b.d.h + ring - 1
+				if not edge or not _stand_ok(x, y):
+					continue
+				var c := Vector2(x * T + T / 2.0, y * T + T / 2.0)
+				if c.distance_to(want) < best.distance_to(want):
+					best = c
+		if best != Vector2.INF:
+			return best + Vector2(rng.randf_range(-4, 4), rng.randf_range(-4, 4))
+	return Vector2(b.pos.x, (b.ty + b.d.h) * T + 8)
 
 
 func _update_towers(dt: float) -> void:
@@ -2113,9 +2187,9 @@ func _separate() -> void:
 						push *= 2.0
 					elif b.state == STATE_NEST and b.team == GLOAM:
 						push *= -2.0
-					if a.state != STATE_NEST and solid_at(a.pos - push) is bool and not solid_at(a.pos - push):
+					if a.state != STATE_NEST and _passable(solid_at(a.pos - push), a):
 						a.pos -= push
-					if b.state != STATE_NEST and solid_at(b.pos + push) is bool and not solid_at(b.pos + push):
+					if b.state != STATE_NEST and _passable(solid_at(b.pos + push), b):
 						b.pos += push
 
 
@@ -2173,7 +2247,7 @@ func save_state() -> Dictionary:
 		if b.alive:
 			d.buildings.append({"id": b.id, "type": b.type, "tx": b.tx, "ty": b.ty, "hp": b.hp, "max_hp": b.max_hp,
 				"queue": Array(b.queue), "qt": b.qt, "rally": [b.rally.x, b.rally.y], "has_rally": b.has_rally,
-				"tech": b.tech, "tech_t": b.tech_t, "repairing": b.repairing,
+				"tech": b.tech, "tech_t": b.tech_t, "tech_queue": Array(b.tech_queue), "repairing": b.repairing,
 				"build_left": b.build_left, "build_time": b.build_time})
 	for u in units + sleeping():
 		if u.alive:
@@ -2234,8 +2308,9 @@ func load_state(d: Dictionary) -> bool:
 		b.queue.assign(bd.queue)
 		b.qt = bd.qt; b.rally = Vector2(bd.rally[0], bd.rally[1]); b.has_rally = bd.has_rally
 		b.tech = bd.tech; b.tech_t = bd.tech_t; b.repairing = bd.repairing
+		b.tech_queue.assign(bd.get("tech_queue", []))
 		b.build_left = float(bd.get("build_left", 0.0)); b.build_time = float(bd.get("build_time", 0.0))
-		if b.d.has("gate") and not b.built():   # a gate still being built stays shut to routes
+		if (b.d.has("gate") or b.d.get("walkover", false)) and not b.built():   # still being built: shut to routes
 			for gy in b.d.h:
 				for gx in b.d.w:
 					map.astar.set_point_solid(Vector2i(b.tx + gx, b.ty + gy), true)

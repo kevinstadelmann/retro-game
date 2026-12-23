@@ -4,6 +4,7 @@ extends CanvasLayer
 signal build_pressed(type: String)
 signal train_pressed(type: String)
 signal research_pressed(id: String)
+signal tech_cancel_pressed(idx: int)
 signal keys_changed
 signal resume_pressed
 signal menu_requested
@@ -49,6 +50,7 @@ var build_buttons := {}
 var build_grid: GridContainer
 var tab_buttons: Array[Button] = []
 var build_tab := 0
+var _last_placing := ""
 var sel_grid: HFlowContainer
 var _sel_key := ""
 const SEL_MAX := 36   # portraits shown for a big selection; the rest is a "+N" cell
@@ -463,7 +465,10 @@ func _big_button(text: String, cb: Callable) -> Button:
 
 
 ## Shows one overlay page: "menu" (main menu), "play" (world picker), "pause", "end".
+var quit_confirm := false   # the pause menu is asking "really quit?"
 func _show_page(p: String) -> void:
+	if p != "pause":
+		quit_confirm = false
 	page = p
 	overlay.visible = true
 	overlay_body.visible = p != "menu" and p != "pause"
@@ -483,11 +488,17 @@ func _show_page(p: String) -> void:
 		items = [["Continue", func(): continue_pressed.emit()]] if has_save else []
 		items += [["New run" if has_save else "Play", func(): show_play()], ["Achievements", func(): show_achievements()],
 			["Settings", func(): settings_panel.visible = not settings_panel.visible], ["Quit", func(): quit_pressed.emit()]]
+	elif p == "pause" and quit_confirm:
+		overlay_title.text = "Quit Emberhold?"
+		overlay_body.text = "Your run is saved first: pick Continue in the main menu to carry on."
+		overlay_body.visible = true
+		items = [["Save and quit", func(): quit_confirm = false; quit_pressed.emit()],
+			["Back", func(): quit_confirm = false; show_pause()]]
 	elif p == "pause":
 		items = [["Resume", func(): resume_pressed.emit()], ["Achievements", func(): show_achievements()],
 			["Settings", func(): settings_panel.visible = not settings_panel.visible], ["Save and quit to menu", func(): save_quit_pressed.emit()],
 			["Abandon run", func(): abandon_pressed.emit()],
-			["Quit", func(): quit_pressed.emit()]]
+			["Quit game", func(): quit_confirm = true; _show_page("pause")]]
 	for it in items:
 		menu_box.add_child(_big_button(it[0], it[1]))
 	_set_game_hud(p == "pause")
@@ -660,9 +671,11 @@ func refresh() -> void:
 		var b: Button = build_buttons[t]
 		b.modulate = Color(1, 1, 1, 0.45) if sim.why_not(t) != "" else Color.WHITE
 		b.button_pressed = main.placing == t or Defs.BUILDINGS[main.placing].get("turned_of", "") == t if main.placing != "" else false
+	# picking a building (hotkey) shows its tab once; after that the player may browse other tabs
 	var pl: String = Defs.BUILDINGS[main.placing].get("turned_of", main.placing) if main.placing != "" else ""
-	if pl != "" and _tab_of(pl) not in [-1, build_tab]:
+	if pl != _last_placing and pl != "" and _tab_of(pl) not in [-1, build_tab]:
 		show_build_tab(_tab_of(pl))
+	_last_placing = pl
 	_refresh_info()
 	_mini_tick += 1
 	if _mini_tick % 3 == 0:   # the minimap walks every unit: every 0.6 s is plenty
@@ -754,14 +767,20 @@ func _refresh_info() -> void:
 			if b.tech != "":
 				var t: Dictionary = Defs.TECHS[b.tech]
 				html += "\nResearching: %s (%d%%)" % [t.name, int(b.tech_t / t.time * 100)]
+				if not b.tech_queue.is_empty():
+					html += "\n[color=#b9a888]Next: %s[/color]" % ", ".join(b.tech_queue.map(func(q): return Defs.TECHS[q].name))
 			else:
 				html += "\nNow in the %s." % Defs.AGE_NAMES[sim.age]
+			var plan: int = sim.planned_age()
 			for id in Defs.TECH_ORDER:
 				var t: Dictionary = Defs.TECHS[id]
-				if sim.techs.has(id) or (t.has("to_age") and t.to_age != sim.age + 1):
+				if sim.techs.has(id) or sim.researching(id) or (t.has("to_age") and t.to_age != plan + 1):
 					continue
 				var why := sim.why_not_tech(b, id)
 				buttons.append(["%s %s" % [t.name, _cost_str(t.cost)], "__tech:" + id, t.desc + ("\n" + why if why != "" else "")])
+			var all: Array = ([b.tech] if b.tech != "" else []) + Array(b.tech_queue)
+			for i in all.size():
+				buttons.append(["Cancel %s" % Defs.TECHS[all[i]].name, "__tcancel:%d" % i, "Cancel this research for a full refund."])
 		if not b.built():
 			pass
 		elif b.repairing:
@@ -853,6 +872,8 @@ func _refresh_info() -> void:
 			btn.pressed.connect(func(): ability_pressed.emit(id.substr(5)))
 		elif id.begins_with("__tech:"):
 			btn.pressed.connect(func(): research_pressed.emit(id.substr(7)))
+		elif id.begins_with("__tcancel:"):
+			btn.pressed.connect(func(): tech_cancel_pressed.emit(int(id.substr(10))))
 		else:
 			btn.pressed.connect(func():
 				if id == "__demolish":

@@ -114,9 +114,11 @@ func _ready() -> void:
 	add_child(unit_root)
 
 	ring_mm = _make_mm(_ring_mesh(), _flat_mat(Color("#ffd36b")), false)
-	var arrow := BoxMesh.new()
-	arrow.size = Vector3(0.03, 0.03, 0.4)
-	arrow_mm = _make_mm(arrow, _flat_mat(Color("#e8dcc0")), false)
+	var arrow_mat := StandardMaterial3D.new()
+	arrow_mat.vertex_color_use_as_albedo = true
+	arrow_mat.roughness = 0.8
+	arrow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	arrow_mm = _make_mm(_arrow_mesh(), arrow_mat, false)
 	var fb := SphereMesh.new()
 	fb.radius = 0.14
 	fb.height = 0.28
@@ -167,6 +169,27 @@ func _flat_mat(c: Color, glow := 1.0) -> StandardMaterial3D:
 	m.albedo_color = c * glow
 	m.albedo_color.a = 1.0
 	return m
+
+
+## A wooden arrow: thin shaft, dark iron head (pointing -Z, the way looking_at faces) and
+## pale fletching, so it reads as an arrow in flight instead of a glowing streak.
+func _arrow_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var box := func(c: Vector3, h: Vector3, col: Color) -> void:
+		st.set_color(col)
+		var v := []
+		for i in 8:
+			v.append(c + Vector3(h.x * (1 if i & 1 else -1), h.y * (1 if i & 2 else -1), h.z * (1 if i & 4 else -1)))
+		for q in [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]:
+			for k in [0, 1, 2, 0, 2, 3]:
+				st.add_vertex(v[q[k]])
+	box.call(Vector3(0, 0, 0.02), Vector3(0.012, 0.012, 0.24), Color("#6e4c2c"))    # shaft
+	box.call(Vector3(0, 0, -0.25), Vector3(0.026, 0.01, 0.04), Color("#3a3a3e"))    # head
+	box.call(Vector3(0, 0, 0.21), Vector3(0.004, 0.035, 0.055), Color("#d8d0bc"))   # fletching
+	box.call(Vector3(0, 0, 0.21), Vector3(0.035, 0.004, 0.055), Color("#a83a2a"))
+	st.generate_normals()
+	return st.commit()
 
 
 func _ring_mesh() -> Mesh:
@@ -1064,7 +1087,7 @@ func _sync_fx() -> void:
 			p.y += sin(f * PI) * 1.2
 			fires.append(Transform3D(Basis(), p))
 		else:
-			var arc := 0.25 + a.distance_to(b) * 0.04   # longer shots fly higher
+			var arc := 0.35 + a.distance_to(b) * 0.12   # longer shots fly higher
 			p.y += sin(f * PI) * arc
 			var dir := (b - a) + Vector3(0, arc * PI * cos(f * PI), 0)   # nose follows the arc
 			if dir.length() > 0.01 and absf(dir.normalized().y) < 0.99:

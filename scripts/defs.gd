@@ -79,7 +79,7 @@ const BUILDINGS := {
 		"need_food": 3, "workers": 4, "pop": 5, "gold": 3, "vision": 4,
 		"desc": "+5 colonists, +4 workers, +3 gold. Eats 3 food. Falls = its people rise as Gloam."},
 	"farm": {"name": "Farm", "key": "J", "w": 2, "h": 2, "hp": 180, "cost": {"wood": 15, "gold": 25},
-		"need_workers": 1, "field": Terrain.MEADOW, "vision": 3, "flat": true,
+		"need_workers": 1, "field": Terrain.MEADOW, "vision": 3, "flat": true, "walkover": true,
 		"desc": "Grows food only on fertile grass: up to +16 food from the grass under and around it. Needs 1 worker."},
 	"woodcut": {"name": "Woodcutter", "key": "X", "w": 1, "h": 1, "hp": 150, "cost": {"wood": 8, "gold": 20},
 		"need_workers": 1, "gather": Terrain.TREE, "res": "wood", "vision": 4,
@@ -149,7 +149,7 @@ const UNITS := {
 		"dmg": 12, "rate": 1.0, "armor": 0.5, "regen": 4.0, "taunt": 3.5 * T,
 		"cost": {"gold": 90, "stone": 15}, "food": 2, "vision": 6, "r": 6,
 		"desc": "Tank. Takes half damage, regenerates, and draws nearby Gloam onto himself."},
-	"archer": {"sfx": "bow", "age": 1, "name": "Archer", "team": Team.PLAYER, "hp": 52, "speed": 48, "range": 6 * T, "dmg": 14, "rate": 1.0,
+	"archer": {"sfx": "bow", "age": 1, "name": "Archer", "team": Team.PLAYER, "hp": 52, "speed": 48, "range": 6 * T, "dmg": 20, "rate": 1.5,
 		"cost": {"gold": 35, "wood": 10}, "food": 1, "vision": 8, "r": 5, "desc": "Long-range single-target damage."},
 	"mage": {"sfx": "fireball", "age": 3, "name": "Mage", "team": Team.PLAYER, "hp": 45, "speed": 36, "range": 5 * T, "dmg": 16, "splash": 1.6 * T, "rate": 2.2,
 		"cost": {"gold": 60, "mana": 30}, "food": 1, "vision": 7, "r": 5, "desc": "Fireballs that hit everything in an area."},
@@ -236,6 +236,7 @@ const WAVES := [
 
 const START_ARMY := [["warden", 0.5, 2], ["swordsman", -2, 3], ["swordsman", 3, 3], ["archer", -2, -2], ["archer", 3, -2]]
 const QUEUE_MAX := 5
+const TECH_QUEUE_MAX := 3   # research waiting behind the one in progress
 
 ## The campaign: one chapter per world, in WORLD_ORDER. Each has an intro, a bonus objective
 ## on top of surviving the Gloamtide, and a closing line when you win it.

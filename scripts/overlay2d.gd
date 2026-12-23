@@ -44,6 +44,8 @@ func _draw() -> void:
 				if not b.built():   # construction progress under the health bar
 					draw_rect(Rect2(sp.x - wd / 2 - 1, sp.y + 6, wd + 2, 5), Color(0.05, 0.03, 0.06, 0.85))
 					draw_rect(Rect2(sp.x - wd / 2, sp.y + 7, wd * b.progress(), 3), Color("#7fc4ff"))
+		if b.built() and (not b.queue.is_empty() or b.tech != "") and view.has_point(b.pos):
+			_work_bar(b, font)
 		if sel and Defs.NOISE.get(b.type, 0) > 0:
 			_circle(Vector3(b.tx + b.d.w / 2.0, 0.05, b.ty + b.d.h / 2.0), Defs.noise_radius(Defs.NOISE[b.type]), Color(1.0, 0.35, 0.25, 0.4))
 		if sel and b.d.has("range"):
@@ -192,6 +194,35 @@ func _hint(p: Vector2, text: String) -> void:
 	var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 	draw_rect(Rect2(sp - Vector2(sz.x / 2 + 6, 16), Vector2(sz.x + 12, 21)), Color(0.06, 0.05, 0.04, 0.7))
 	draw_string(font, sp - Vector2(sz.x / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#e6d6b4"))
+
+
+## Training or research under way: a labelled bar over the building, shown without selecting it.
+func _work_bar(b, font: Font) -> void:
+	var sp = _screen(Vector3(b.tx + b.d.w / 2.0, _height(b.type) + 0.9, b.ty + b.d.h / 2.0))
+	if sp == null:
+		return
+	var label := ""
+	var f := 0.0
+	var col := Color("#ffcf6a")
+	if b.tech != "":
+		var t: Dictionary = Defs.TECHS[b.tech]
+		label = t.name + ((" +%d" % b.tech_queue.size()) if not b.tech_queue.is_empty() else "")
+		f = b.tech_t / t.time
+		col = Color("#8fc4ff")
+	elif not b.tech_queue.is_empty():
+		label = Defs.TECHS[b.tech_queue[0]].name + " (waiting)"
+		col = Color("#8fc4ff")
+	else:
+		label = Defs.UNITS[b.queue[0]].name + ((" +%d" % (b.queue.size() - 1)) if b.queue.size() > 1 else "")
+		f = b.qt / Defs.TRAIN_TIME
+	var wd := clampf(b.d.w * 900.0 / main.cam_dist, 60, 140)
+	var fs := 13
+	var sz := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	var top: float = sp.y - 18
+	draw_rect(Rect2(sp.x - maxf(wd, sz.x + 8) / 2, top - 2, maxf(wd, sz.x + 8), 26), Color(0.05, 0.04, 0.03, 0.72))
+	draw_string(font, Vector2(sp.x - sz.x / 2, top + 12), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#efe2c2"))
+	draw_rect(Rect2(sp.x - wd / 2, top + 16, wd, 5), Color(0.15, 0.12, 0.1, 0.9))
+	draw_rect(Rect2(sp.x - wd / 2, top + 16, wd * clampf(f, 0, 1), 5), col)
 
 
 func _height(type: String) -> float:

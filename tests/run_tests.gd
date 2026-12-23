@@ -40,6 +40,7 @@ func _init() -> void:
 	test_gate()
 	test_gate_saves()
 	test_train_queue()
+	test_walk_over_farms()
 	test_save_load()
 	test_new_gloam()
 	test_campaign()
@@ -245,6 +246,31 @@ func test_train_queue() -> void:
 	sim.cancel_train(b, 1)
 	check(b.queue.size() == Defs.QUEUE_MAX - 2, "cancel removes the slot")
 	check(sim.res.gold == gold0 - Defs.UNITS.archer.cost.gold * (Defs.QUEUE_MAX - 2), "cancelled troops are fully refunded")
+	# wall off the barracks' front: the new troop must step out on a free side, not into the wall
+	for x in range(p.x - 1, p.x + b.d.w + 1):
+		if sim.can_place("palisade", x, p.y + b.d.h):
+			sim.place_building("palisade", x, p.y + b.d.h, true)
+	b.queue.clear(); b.qt = 0.0
+	sim.train(b, "swordsman")
+	var n0 := sim.units.size()
+	b.qt = Defs.TRAIN_TIME
+	sim.update(1.0 / 60.0)
+	var nu: Sim.Unit = sim.units[sim.units.size() - 1] if sim.units.size() > n0 else null
+	check(nu != null and sim._passable(sim.solid_at(nu.pos), nu), "a trained troop steps out onto free ground")
+
+
+func test_walk_over_farms() -> void:
+	var sim := Sim.new()
+	sim.new_game(9)
+	sim.build_mult = 0.0
+	var c := sim.map.center
+	var p := _find_spot(sim, "farm", c, 10)
+	var f := sim.place_building("farm", p.x, p.y)
+	var u := sim.spawn_unit("swordsman", Vector2((p.x - 1) * Defs.T + 8, (p.y + 1) * Defs.T))
+	check(sim.clear_walk(u.pos, Vector2((p.x + 3) * Defs.T, (p.y + 1) * Defs.T), u.d.r), "troops see a straight walk across a farm")
+	check(sim._stand_ok(p.x, p.y), "troops may stand on a farm field")
+	check(not sim.map.astar.is_point_solid(Vector2i(p.x, p.y)), "routes cross farms")
+	check(f.alive, "the farm stays")
 
 
 func test_save_load() -> void:
@@ -803,14 +829,18 @@ func test_ages_and_research() -> void:
 	var wall_hp := wall.max_hp
 	check(sim.research(lore, "age3") == false, "can't skip straight to the third age")
 	check(sim.research(lore, "age2"), "research the Age of Stone")
-	check(sim.research(lore, "walls") == false, "a Lorehall researches one thing at a time")
+	var gold0: int = sim.res.gold
+	check(sim.research(lore, "steel") and lore.tech_queue == ["steel"], "research can be queued behind the age")
+	check(sim.research(lore, "steel") == false, "the same tech can't be queued twice")
+	check(sim.cancel_tech(lore, 1) and lore.tech_queue.is_empty() and sim.res.gold == gold0, "cancelling queued research refunds it")
+	check(sim.research(lore, "walls") and lore.tech == "age2", "queue Reinforced Walls after the Age of Stone")
 	for i in 60 * 41:
 		sim.update(1.0 / 60.0)
 		if sim.over:
 			break
 	check(sim.age == 2, "the colony reaches the Age of Stone")
 	check(sim.why_not("stonewall") == "" and sim.why_not("paladin") == "", "stone walls and paladins unlock")
-	check(sim.research(lore, "walls"), "research Reinforced Walls")
+	check(lore.tech == "walls" and lore.tech_queue.is_empty(), "the queued research starts by itself")
 	for i in 60 * 31:
 		sim.update(1.0 / 60.0)
 	check(wall.alive and wall.max_hp > wall_hp * 1.5, "existing walls get stronger (%d -> %d)" % [wall_hp, wall.max_hp])
