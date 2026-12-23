@@ -8,6 +8,7 @@ signal tech_cancel_pressed(idx: int)
 signal keys_changed
 signal resume_pressed
 signal menu_requested
+signal god_pressed
 signal hero_clicked
 signal ability_pressed(id: String)
 signal abandon_pressed
@@ -387,6 +388,7 @@ func _layout() -> void:
 			"overlay_box": p.position = (vs - sz) / 2
 			"ach": p.position = (vs - sz) / 2
 			"menu_btn": p.position = Vector2(vs.x - sz.x - 6, 6 + panels.clock.get_combined_minimum_size().y + 6)
+			"god_btn": p.position = Vector2(vs.x - sz.x - 6 - panels.menu_btn.get_combined_minimum_size().x - 6, 6 + panels.clock.get_combined_minimum_size().y + 6)
 	# the selection panel fills the bottom left, between the hero portrait and the build menu
 	var ip: Control = panels.info
 	var left: float = 6 + panels.hero.get_combined_minimum_size().x + 6
@@ -608,11 +610,12 @@ func hide_overlay() -> void:
 	_set_game_hud(true)
 
 
-const GAME_PANELS := ["top", "clock", "help", "goal", "bar", "info", "mini", "hero", "menu_btn"]
+const GAME_PANELS := ["top", "clock", "help", "goal", "bar", "info", "mini", "hero", "menu_btn", "god_btn"]
 
 
 ## The in-game panels hide behind the main menu, world picker and end screen (not the pause menu).
 var _game_hud := false
+var god_btn: Button
 
 
 func started_hud() -> bool:
@@ -664,6 +667,9 @@ func _process(dt: float) -> void:
 
 
 func refresh() -> void:
+	if god_btn != null:
+		god_btn.set_pressed_no_signal(sim.sees_all())
+		god_btn.tooltip_text = "God mode: show the whole map (%s). Click again to bring the fog back." % Keybinds.key_name(Keybinds.key_of("god"))
 	_refresh_boss()
 	var s := sim.stats()
 	var r := sim.res
@@ -1281,6 +1287,16 @@ func _build_settings(parent: Control) -> void:
 	mh.custom_minimum_size = mb.get_combined_minimum_size()
 	parent.add_child(mh)
 	panels["menu_btn"] = mh
+	var gh := Control.new()
+	god_btn = Button.new()
+	god_btn.text = "Admin"
+	god_btn.toggle_mode = true
+	god_btn.focus_mode = Control.FOCUS_NONE
+	god_btn.pressed.connect(func(): god_pressed.emit())
+	gh.add_child(god_btn)
+	gh.custom_minimum_size = god_btn.get_combined_minimum_size()
+	parent.add_child(gh)
+	panels["god_btn"] = gh
 	settings_panel = _panel(parent, "settings")
 	var v := VBoxContainer.new()
 	settings_panel.add_child(v)

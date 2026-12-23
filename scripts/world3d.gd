@@ -1040,8 +1040,8 @@ func _sync_gloam() -> void:
 		var l: Array = lists[u.type]
 		l[0].append(_unit_xform(u, dt))
 		l[1].append(_walk_of(u))
-	if sim.diff.get("admin", false) and sim.sleep_cells.size() == Sim.AW * Sim.AW:
-		# Admin sees everything, sleepers parked in the quiet wilds included
+	if sim.sees_all() and sim.sleep_cells.size() == Sim.AW * Sim.AW:
+		# Admin and god mode see everything, sleepers parked in the quiet wilds included
 		var cs := float(Sim.ACT * T)
 		for cy in range(maxi(int(view.position.y / cs), 0), mini(int(view.end.y / cs) + 1, Sim.AW)):
 			for cx in range(maxi(int(view.position.x / cs), 0), mini(int(view.end.x / cs) + 1, Sim.AW)):

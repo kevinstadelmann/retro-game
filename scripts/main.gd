@@ -98,6 +98,7 @@ func _ready() -> void:
 	hud.keys_changed.connect(_save_settings)
 	hud.resume_pressed.connect(_resume)
 	hud.menu_requested.connect(_open_menu)
+	hud.god_pressed.connect(toggle_god)
 	hud.hero_clicked.connect(select_hero)
 	hud.ability_pressed.connect(func(id):
 		var why: String = sim.cast(id)
@@ -567,6 +568,18 @@ func _open_menu() -> void:
 		hud.show_pause()
 
 
+## The Admin button: lifts the fog off the whole map, and lays it back down.
+func toggle_god() -> void:
+	if not started or sim.over:
+		return
+	if sim.diff.get("admin", false):
+		hud.say("The Admin difficulty already shows the whole map.")
+		return
+	sim.set_god(not sim.god)
+	hud.say("God mode on: the whole map is in view" if sim.god else "God mode off")
+	hud.refresh()
+
+
 func _resume() -> void:
 	paused = false
 	hud.settings_panel.visible = false
@@ -1019,6 +1032,7 @@ func _on_key(e: InputEventKey) -> void:
 				hud.say("Select troops first.")
 		"speed": speed = 1 if speed >= 3 else speed + 1
 		"music": hud.say("Music on" if audio.toggle_music() else "Music off")
+		"god": toggle_god()
 		"fps": show_fps = not show_fps
 		"grid":
 			_on_setting_changed("always_grid", not settings.always_grid)

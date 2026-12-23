@@ -30,6 +30,7 @@ func _init() -> void:
 	test_fisher()
 	test_noise()
 	test_admin()
+	test_god_mode()
 	test_fight_back()
 	test_gate_over_wall()
 	test_gloam_on_land()
@@ -703,6 +704,27 @@ func test_admin() -> void:
 	var s := sim.stats()
 	check(sim.res.gold == Defs.ADMIN_RES and s.food > 9000 and s.workers > 9000, "Admin tops up resources, food and workers")
 	check(sim.fog_vis.count(0) == 0 and sim.fog_seen.count(0) == 0, "Admin sees the whole map")
+
+
+func test_god_mode() -> void:
+	var sim := Sim.new()
+	sim.new_game(5)
+	sim.update_fog()
+	var seen := sim.fog_seen.duplicate()
+	sim.set_god(true)
+	check(sim.fog_vis.count(0) == 0 and sim.fog_seen.count(0) == 0, "god mode shows the whole map")
+	for i in 30:
+		sim.update(1.0 / 30.0)
+		sim.update_fog_if_due(1.0 / 30.0)
+	check(sim.fog_vis.count(0) == 0, "and keeps showing it")
+	var copy := Sim.new()
+	check(copy.load_state(JSON.parse_string(JSON.stringify(sim.save_state()))) and copy.fog_seen.count(0) > 1000, "a save keeps only what was really explored")
+	var u: Sim.Unit = sim.hero
+	u.pos += Vector2(12 * Defs.T, 0)
+	sim.update_fog()
+	sim.set_god(false)
+	check(sim.fog_seen.count(0) > 1000 and sim.fog_vis.count(0) > 1000, "switching it off brings the fog back")
+	check(sim.fog_seen.count(255) > seen.count(255), "ground explored in the meantime stays explored")
 
 
 func test_noise() -> void:

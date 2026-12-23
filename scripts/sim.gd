@@ -188,6 +188,7 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal", map_v :=
 	for k in res:
 		res[k] = int(res[k] * diff.res)
 	_fog_all = false
+	god = false; _seen_real = PackedByteArray()
 	objective = 0; trained = 0
 	hero = null; hero_lvl = 1; hero_xp = 0; hero_dead_t = 0.0; burst_cd = 0.0; rally_cd = 0.0
 	trained_types.clear(); built_types.clear(); units_lost = 0; best_streak = 0; max_pop = 0
@@ -2538,7 +2539,7 @@ func save_state() -> Dictionary:
 	var d := {"version": SAVE_VERSION, "seed": game_seed, "world": map.world, "difficulty": difficulty, "map_v": map.gen_v,
 		"res": res.duplicate(), "techs": techs.keys(), "trained_types": trained_types.duplicate(),
 		"built_types": built_types.duplicate(), "wave_warned": Array(wave_warned), "wave_side": Array(wave_side),
-		"fog_seen": Marshalls.raw_to_base64(fog_seen.compress(FileAccess.COMPRESSION_DEFLATE)),
+		"fog_seen": Marshalls.raw_to_base64(explored().compress(FileAccess.COMPRESSION_DEFLATE)),
 		"hero": hero.id if hero != null else -1, "hero_max_hp": hero.max_hp if hero != null else 0.0,
 		"units": [], "buildings": [], "nests": [], "boss": boss.id if boss != null and boss.alive else -1}
 	for k in _SIM_VARS:
@@ -2677,13 +2678,49 @@ func update_fog_if_due(dt: float) -> void:
 
 
 var _fog_all := false
+var god := false                      # god mode: the whole map in view, switched on and off mid-game
+var _seen_real := PackedByteArray()   # what has really been explored, kept while god mode shows everything
+
+
+func set_god(on: bool) -> void:
+	if on == god or sees_all() and not god:
+		return
+	if on:
+		update_fog()   # make sure the fog exists before it is set aside
+		_seen_real = fog_seen.duplicate()
+	else:
+		fog_seen = _seen_real
+	god = on
+	_fog_all = false
+	update_fog()
+
+
+func sees_all() -> bool:
+	return god or diff.get("admin", false)
+
+
+## What the colony has really explored (this is what a save keeps).
+func explored() -> PackedByteArray:
+	return _seen_real if god else fog_seen
+
+
 func update_fog() -> void:
 	if fog_vis.size() != MW * MH:
 		fog_vis.resize(MW * MH)
 		fog_seen.resize(MW * MH)
 		fog_seen.fill(0)
 		_fog_all = false
-	if diff.get("admin", false):   # sandbox: the whole map stays in view
+	if god:   # the troops keep exploring underneath
+		fog_seen = _seen_real
+		for b in buildings:
+			_reveal(b.pos, b.d.vision + b.d.w / 2.0)
+		for u in units:
+			if u.team == PLAYER:
+				_reveal(u.pos, u.d.vision)
+		_seen_real = fog_seen
+		fog_seen = fog_vis.duplicate()
+		fog_seen.fill(255)
+	if sees_all():   # the whole map stays in view
 		if not _fog_all:
 			fog_vis.fill(255)
 			fog_seen.fill(255)
