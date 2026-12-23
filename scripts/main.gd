@@ -76,6 +76,7 @@ func _ready() -> void:
 	hud.train_pressed.connect(_train)
 	hud.demolish_pressed.connect(_demolish)
 	hud.repair_pressed.connect(_repair)
+	hud.revive_pressed.connect(func(): sim.revive_hero())
 	hud.selection_cell_clicked.connect(_on_selection_cell)
 	hud.cancel_pressed.connect(func(bid, idx):
 		var b = sim.by_id.get(bid)

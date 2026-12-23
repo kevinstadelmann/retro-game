@@ -41,6 +41,8 @@ func _init() -> void:
 	test_gate_saves()
 	test_train_queue()
 	test_walk_over_farms()
+	test_no_sealed_pockets()
+	test_revive_and_spread_fire()
 	test_save_load()
 	test_new_gloam()
 	test_campaign()
@@ -259,12 +261,102 @@ func test_train_queue() -> void:
 	check(nu != null and sim._passable(sim.solid_at(nu.pos), nu), "a trained troop steps out onto free ground")
 
 
+func test_no_sealed_pockets() -> void:
+	var sim := Sim.new()
+	sim.new_game(9)
+	sim.build_mult = 0.0
+	sim.res.gold = 9999; sim.res.wood = 9999; sim.res.stone = 9999
+	var c := sim.map.center
+	# a 1x1 hole between four cottages: the last one that would close it is refused
+	var o := Vector2i(-1, -1)
+	for y in range(c.y - 12, c.y + 8):
+		for x in range(c.x - 12, c.x + 8):
+			if o.x >= 0:
+				continue
+			var ok := true
+			for yy in range(y, y + 5):
+				for xx in range(x, x + 5):
+					ok = ok and sim._stand_ok(xx, yy) and sim.map.occ_at(xx, yy) == 0
+			if ok and sim.can_place("cottage", x, y):
+				o = Vector2i(x, y)
+	check(o.x >= 0, "room for a block of cottages")
+	sim.place_building("cottage", o.x, o.y, true)
+	sim.place_building("cottage", o.x + 2, o.y, true)
+	sim.place_building("cottage", o.x + 3, o.y + 2, true)
+	sim.place_building("cottage", o.x, o.y + 2, true)
+	# that leaves a dead-end alley at (o.x+2, o.y+2..3), open only to the south
+	check(sim.seals_pocket("cottage", o.x + 1, o.y + 4), "a building that closes a pocket is refused")
+	check(sim.seals_pocket("palisade", o.x + 2, o.y + 4) == false, "walls may close things off (that's their job)")
+	check(sim.seals_pocket("cottage", o.x + 8, o.y + 8) == false, "open ground is fine")
+
+
+func test_revive_and_spread_fire() -> void:
+	var sim := Sim.new()
+	sim.new_game(9)
+	for cell in sim.sleep_cells:
+		cell.clear()
+	sim.units = sim.units.filter(func(x): return x.team == Defs.Team.PLAYER)
+	sim.damage(sim.hero, sim.hero.hp + 9999)
+	sim.update(1.0 / 30.0)
+	check(not sim.hero.alive and sim.why_not_revive() == "", "the fallen Warden can be revived at the Hearth")
+	var gold0: int = sim.res.gold
+	check(sim.revive_hero() and sim.hero.alive and sim.res.gold == gold0 - sim.revive_cost(), "reviving costs gold and brings him back")
+	check(sim._passable(sim.solid_at(sim.hero.pos), sim.hero), "he rises on free ground")
+	var tree := Vector2i(-1, -1)
+	for y in range(sim.map.center.y - 30, sim.map.center.y + 30):
+		for x in range(sim.map.center.x - 30, sim.map.center.x + 30):
+			if tree.x < 0 and sim.map.t_at(x, y) == Defs.Terrain.TREE:
+				tree = Vector2i(x, y)
+	var lost := sim.spawn_unit("swordsman", Vector2(tree.x * Defs.T + 8, tree.y * Defs.T + 8))
+	sim.update(1.0 / 30.0)
+	check(sim._passable(sim.solid_at(lost.pos), lost), "a troop shoved into a forest steps back out")
+	# a troop shut in on all sides (here: four cottages round one tile) is moved out
+	var o := Vector2i(-1, -1)
+	for y in range(sim.map.center.y - 14, sim.map.center.y + 10):
+		for x in range(sim.map.center.x - 14, sim.map.center.x + 10):
+			if o.x >= 0:
+				continue
+			var ok := true
+			for yy in range(y, y + 5):
+				for xx in range(x, x + 5):
+					ok = ok and sim._stand_ok(xx, yy) and sim.map.occ_at(xx, yy) == 0
+			if ok:
+				o = Vector2i(x, y)
+	for p in [Vector2i(0, 0), Vector2i(2, 0), Vector2i(4, 0), Vector2i(0, 2), Vector2i(3, 2), Vector2i(0, 4), Vector2i(2, 4), Vector2i(4, 4)]:
+		sim.place_building("woodcut" if p.x == 4 else "cottage", o.x + p.x, o.y + p.y, true) if sim.map.occ_at(o.x + p.x, o.y + p.y) == 0 else null
+	sim.build_mult = 0.0
+	var boxed := sim.spawn_unit("archer", Vector2((o.x + 2) * Defs.T + 8, (o.y + 2) * Defs.T + 8))
+	var was := boxed.pos
+	sim.free_cut_off_troops()
+	check(boxed.pos != was or sim._walkable_from_hearth()[(o.y + 2) * Defs.MW + o.x + 2] == 1, "troops shut in by buildings are moved out")
+	# twelve archers, three weak Gloam: the volley spreads instead of all hitting the first
+	var archers := []
+	for i in 12:
+		archers.append(sim.spawn_unit("archer", sim.hearth.pos + Vector2(-50 + i * 8, 60)))
+	var foes := []
+	for i in 3:
+		var e := sim.spawn_unit("husk", sim.hearth.pos + Vector2(-20 + i * 20, 110))
+		e.hp = 25.0; e.state = Sim.STATE_IDLE
+		foes.append(e)
+	sim.update_fog()
+	var aimed := {}
+	for i in 20:
+		sim.update(1.0 / 30.0)
+		for s in sim.shots:
+			aimed[s.target] = true
+	check(aimed.size() >= 2, "archers spread their shots (%d targets)" % aimed.size())
+
+
 func test_walk_over_farms() -> void:
 	var sim := Sim.new()
 	sim.new_game(9)
 	sim.build_mult = 0.0
 	var c := sim.map.center
-	var p := _find_spot(sim, "farm", c, 10)
+	var p := Vector2i(-1, -1)
+	for y in range(c.y - 10, c.y + 10):   # a farm with open ground either side of it
+		for x in range(c.x - 10, c.x + 10):
+			if p.x < 0 and sim.can_place("farm", x, y) and sim._stand_ok(x - 1, y + 1) and sim._stand_ok(x - 1, y) and sim._stand_ok(x + 2, y + 1) and sim._stand_ok(x + 2, y) and sim._stand_ok(x + 3, y + 1) and sim._stand_ok(x + 3, y):
+				p = Vector2i(x, y)
 	var f := sim.place_building("farm", p.x, p.y)
 	var u := sim.spawn_unit("swordsman", Vector2((p.x - 1) * Defs.T + 8, (p.y + 1) * Defs.T))
 	check(sim.clear_walk(u.pos, Vector2((p.x + 3) * Defs.T, (p.y + 1) * Defs.T), u.d.r), "troops see a straight walk across a farm")

@@ -55,6 +55,8 @@ class Unit:
 	var buff_t := 0.0     # Rallying Cry
 	var order_id := 0     # troops ordered together share an id (one route drawn for them)
 	var stuck_t := 0.0    # how long an ordered unit has barely moved
+	var stuck_n := 0      # fresh routes tried since it last made progress
+	var incoming := 0.0   # damage already flying at it (arrows, bolts): enough means it's as good as dead
 	var march := 0.0      # group march speed (0 = own speed), so an ordered group keeps together
 	var kills := 0        # troops: Gloam slain, for ranks
 	var rank := 0
@@ -125,6 +127,8 @@ var flow_sync := true      # build the next flow field immediately (new game)
 var flow_task := -1
 var _flow_result := PackedInt32Array()
 var econ_timer := 0.0
+var _cutoff_check := false
+var _cutoff_t := 0.0
 var path_budget := 0  # A* searches allowed this tick (keeps big fights smooth)
 var deaths := 0
 var nests: Array[Unit] = []
@@ -173,13 +177,13 @@ var grid: Array = []
 var game_seed := 0
 
 
-func new_game(seed_value: int, world_id := "vale", diff_id := "normal") -> void:
+func new_game(seed_value: int, world_id := "vale", diff_id := "normal", map_v := GameMap.GEN_V) -> void:
 	game_seed = seed_value
 	difficulty = diff_id
 	diff = Defs.DIFFICULTY[diff_id]
 	finish_background_work()
 	rng.seed = seed_value
-	map.generate(seed_value, world_id)
+	map.generate(seed_value, world_id, map_v)
 	res = Defs.START_RES.duplicate()
 	for k in res:
 		res[k] = int(res[k] * diff.res)
@@ -632,8 +636,82 @@ func can_place(type: String, tx: int, ty: int) -> bool:
 	var c := Vector2(tx + d.w / 2.0, ty + d.h / 2.0)
 	for b in buildings:
 		if b.d.has("warm") and b.built() and Vector2(b.tx + b.d.w / 2.0, b.ty + b.d.h / 2.0).distance_to(c) <= b.d.warm:
+			return not seals_pocket(type, tx, ty)
+	return false
+
+
+## True if this building would close off a patch of ground: a pocket between buildings
+## that troops could get trapped in. Walls and gates are exempt (that's what they are for,
+## and gates let troops through); farms are walked over, so they never seal anything.
+func seals_pocket(type: String, tx: int, ty: int) -> bool:
+	var d: Dictionary = Defs.BUILDINGS[type]
+	if d.has("wall") or d.get("walkover", false):
+		return false
+	const W := 8
+	var x0 := tx - W
+	var y0 := ty - W
+	var ww: int = d.w + 2 * W
+	var wh: int = d.h + 2 * W
+	var free := PackedByteArray()
+	free.resize(ww * wh)
+	for y in wh:
+		for x in ww:
+			var gx := x0 + x
+			var gy := y0 + y
+			var ok := map.open_t(gx, gy)
+			if ok:
+				var b = by_id.get(map.occ_at(gx, gy))
+				ok = b == null or b.d.has("wall") or walk_through(b)
+			free[y * ww + x] = 1 if ok else 0
+	var starts := []
+	for x in range(-1, d.w + 1):
+		starts.append(Vector2i(W + x, W - 1)); starts.append(Vector2i(W + x, W + d.h))
+	for y in d.h:
+		starts.append(Vector2i(W - 1, W + y)); starts.append(Vector2i(W + d.w, W + y))
+	# which of the tiles around the site can get out of the window now, and once it stands
+	var before := _escapes(free, ww, wh, starts)
+	for y in d.h:
+		for x in d.w:
+			free[(W + y) * ww + W + x] = 0
+	var after := _escapes(free, ww, wh, starts)
+	for i in starts.size():
+		if before[i] and not after[i]:
 			return true
 	return false
+
+
+func _escapes(free: PackedByteArray, ww: int, wh: int, starts: Array) -> Array:
+	var comp := PackedInt32Array()
+	comp.resize(ww * wh)
+	comp.fill(-1)
+	var out_of := []   # component id -> reaches the window's edge
+	var res_list := []
+	for s in starts:
+		var i: int = s.y * ww + s.x
+		if free[i] == 0:
+			res_list.append(false)
+			continue
+		if comp[i] < 0:
+			var id := out_of.size()
+			var edge := false
+			var stack := [i]
+			comp[i] = id
+			while not stack.is_empty():
+				var k: int = stack.pop_back()
+				var kx := k % ww
+				var ky := k / ww
+				if kx == 0 or ky == 0 or kx == ww - 1 or ky == wh - 1:
+					edge = true
+				for o in [-1, 1, -ww, ww]:
+					var n: int = k + o
+					if (o == -1 and kx == 0) or (o == 1 and kx == ww - 1) or n < 0 or n >= ww * wh:
+						continue
+					if free[n] == 1 and comp[n] < 0:
+						comp[n] = id
+						stack.append(n)
+			out_of.append(edge)
+		res_list.append(out_of[comp[i]])
+	return res_list
 
 
 func try_build(type: String, tx: int, ty: int) -> bool:
@@ -642,6 +720,8 @@ func try_build(type: String, tx: int, ty: int) -> bool:
 		message.emit(why, AMBER); sound.emit("no")
 		return false
 	if not can_place(type, tx, ty):
+		if seals_pocket(type, tx, ty):
+			message.emit("That would close off a pocket of ground. Leave a way through.", AMBER); sound.emit("no")
 		return false
 	if Defs.BUILDINGS[type].has("gate"):
 		_clear_walls_for_gate(type, tx, ty)
@@ -1046,6 +1126,7 @@ func plan_path_from(from: Vector2, goal: Vector2, r: float) -> PackedVector2Arra
 		return PackedVector2Array([goal])
 	var raw := map.find_path(from, goal)
 	if raw.is_empty():
+		_cutoff_check = true
 		return raw
 	# only end on the exact goal if the route really gets there: a goal that can't be reached
 	# (walled in, across water) ends at the closest reachable tile instead of pushing into a wall
@@ -1160,11 +1241,15 @@ func chase(u: Unit, goal: Vector2, spd: float, dt: float) -> Dictionary:
 		u.path = PackedVector2Array()
 		return step_toward(u, goal, spd, dt)
 	u.path_t -= dt
-	if (u.path.is_empty() or u.path_t <= 0 or u.path_goal.distance_to(goal) > 2 * T) and path_budget > 0:
-		path_budget -= 1
+	# your troops always get a route (there are few of them, and a troop walking straight into a
+	# forest looks broken); the Gloam horde shares a per-tick budget
+	var mine := u.team == PLAYER
+	if (u.path.is_empty() or u.path_t <= 0 or u.path_goal.distance_to(goal) > 2 * T) and (mine or path_budget > 0):
+		if not mine:
+			path_budget -= 1
 		u.path_t = 0.8 + rng.randf() * 0.4
 		u.path_goal = goal
-		u.path = map.find_path(u.pos, goal)
+		u.path = plan_path_from(u.pos, goal, u.d.r) if mine else map.find_path(u.pos, goal)
 	if u.path.size() > 0:
 		var r := step_toward(u, u.path[0], spd, dt)
 		if r.arrived or u.pos.distance_to(u.path[0]) < 4.0:
@@ -1219,7 +1304,9 @@ func step_toward(u: Unit, to: Vector2, spd: float, dt: float) -> Dictionary:
 	var v := delta / dl * s
 	u.face = -1 if delta.x < 0 else 1
 	u.anim += dt * spd * 0.15
-	var r: float = u.d.r
+	# probe at most ~half a tile out: big units (r over a tile) would otherwise catch on both
+	# sides of a gap the routes (planned per tile) send them through, and stand there for good
+	var r: float = minf(u.d.r, 7.0)
 	var blocker = null
 	var tx = solid_at(Vector2(u.pos.x + v.x + signf(v.x) * r, u.pos.y))
 	if _passable(tx, u):
@@ -1354,6 +1441,18 @@ func units_near(p: Vector2, radius: float) -> Array:
 		for cx in range(x0, x1 + 1):
 			out.append_array(grid[cy * GW + cx])
 	return out
+
+
+## The nearest visible Gloam in reach that the arrows already flying won't kill.
+func _uncovered_foe(u: Unit, range_px: float):
+	var best = null
+	var bd := INF
+	for e in units_near(u.pos, range_px + 12.0):
+		if e.team == GLOAM and e.alive and e.incoming < e.hp and visible_at(e.pos):
+			var dd: float = u.pos.distance_to(e.pos)
+			if dd <= range_px + e.d.r and dd < bd:
+				bd = dd; best = e
+	return best
 
 
 func nearest_foe(u: Unit, range_px: float):
@@ -1575,12 +1674,44 @@ func _update_hero(dt: float) -> void:
 	if hero != null and not hero.alive and hero_dead_t > 0.0:
 		hero_dead_t -= dt
 		if hero_dead_t <= 0.0:
-			var old := hero
-			hero = spawn_unit("warden", hearth.pos + Vector2(0, 2.5 * T))
-			hero.max_hp = old.max_hp
-			hero.hp = hero.max_hp
-			message.emit("The Ember Warden rises from the Hearth!", GOLD_C)
-			sound.emit("heal")
+			_raise_hero()
+
+
+## The Warden steps out of the Hearth onto free ground (never inside a building put up there).
+func _raise_hero() -> void:
+	var old := hero
+	hero_dead_t = 0.0
+	hero = spawn_unit("warden", _exit_spot(hearth))
+	hero.max_hp = old.max_hp
+	hero.hp = hero.max_hp
+	burst(hero.pos, GOLD_C, 16)
+	message.emit("The Ember Warden rises from the Hearth!", GOLD_C)
+	sound.emit("heal")
+
+
+func revive_cost() -> int:
+	return Defs.HERO_REVIVE_GOLD + 20 * (hero_lvl - 1)
+
+
+func why_not_revive() -> String:
+	if hero == null or hero.alive:
+		return "The Warden is alive."
+	if hearth == null or not hearth.alive:
+		return "The Hearth is gone."
+	if res.gold < revive_cost():
+		return "Not enough gold"
+	return ""
+
+
+## Pay gold at the Hearth to bring the fallen Warden back right away.
+func revive_hero() -> bool:
+	var why := why_not_revive()
+	if why != "":
+		message.emit(why, AMBER); sound.emit("no")
+		return false
+	res.gold -= revive_cost()
+	_raise_hero()
+	return true
 
 
 ## A troop's kill tally; enough kills promote it (more hp and damage, healed by the promotion).
@@ -1669,6 +1800,8 @@ func score() -> int:
 
 func shoot(from: Vector2, to, dmg: float, col: Color, splash := 0.0, src = null) -> void:
 	var tp: Vector2 = to.pos
+	if splash <= 0.0 and to is Unit:
+		to.incoming += dmg
 	shots.append({"from": from + Vector2(0, -6), "to_pos": tp + Vector2(0, -4), "t": 0.0,
 		"dur": maxf(0.15, from.distance_to(tp) / (220.0 if splash > 0 else 170.0)),   # arrows fly in a visible arc
 		"col": col, "target": to, "dmg": dmg, "splash": splash, "src": src})
@@ -1720,6 +1853,11 @@ func update(dt: float) -> void:
 	if over:
 		return
 	game_time += dt
+	_cutoff_t -= dt
+	if _cutoff_check and _cutoff_t <= 0.0:   # a troop found no route at all: is it shut in?
+		_cutoff_check = false
+		_cutoff_t = 2.0
+		free_cut_off_troops()
 	sfx_budget = 0
 	if diff.get("admin", false):   # sandbox: the stock never runs dry
 		for k in res:
@@ -1932,7 +2070,7 @@ func _update_towers(dt: float) -> void:
 		var best = null
 		var bd: float = tower_range(b)
 		for e in units_near(b.pos, bd):
-			if e.team == GLOAM and e.alive:
+			if e.team == GLOAM and e.alive and e.incoming < e.hp:   # skip ones already as good as dead
 				var dd: float = b.pos.distance_to(e.pos)
 				if dd < bd:
 					bd = dd; best = e
@@ -1943,6 +2081,9 @@ func _update_towers(dt: float) -> void:
 
 func _update_player(u: Unit, dt: float) -> void:
 	var d := u.d
+	if not _passable(solid_at(u.pos), u):
+		# shoved into a forest, rocks or a building by the crowd: step back out onto open ground
+		_rescue(u, _free_spot(u.pos, {}))
 	if u.buff_t > 0.0:
 		u.buff_t -= dt
 	if d.has("regen") and u.hp < u.max_hp:
@@ -1966,6 +2107,7 @@ func _update_player(u: Unit, dt: float) -> void:
 		return
 	if u.has_order and not u.amove:  # a plain move order always wins over fighting
 		u.target = null
+		u.planted = false
 		_move_along(u, dt)
 		return
 	if u.focus != null and not u.focus.alive:
@@ -2005,6 +2147,15 @@ func _update_player(u: Unit, dt: float) -> void:
 					wake_gloam(u.pos)
 				else:
 					var splash := splash_of(u)
+					if splash <= 0.0 and u.focus == null and u.target.incoming >= u.target.hp:
+						# enough arrows are already on their way to that one: pick another in reach,
+						# or hold the shot until one comes free (no overkill volleys)
+						var alt = _uncovered_foe(u, rng_px)
+						if alt == null:
+							u.cd = 0.0
+							return
+						u.target = alt
+						u.face = -1 if alt.pos.x < u.pos.x else 1
 					shoot(u.pos, u.target, dmg_of(u), Color("#ff9a3c") if splash > 0 else Color.WHITE, splash, u)
 			return
 		if not u.has_order or d.get("melee", false) or u.focus != null:
@@ -2034,18 +2185,104 @@ func _move_along(u: Unit, dt: float) -> void:
 		u.stuck_t += dt * 0.6   # jostling in the crowd right by its spot: close enough soon
 	else:
 		u.stuck_t = maxf(0.0, u.stuck_t - dt * 2.0)
+		if u.stuck_t == 0.0 and u.stuck_n > 0 and u.path.size() > 0 and u.pos.distance_to(before) > spd * dt * 0.8:
+			u.stuck_n = maxi(0, u.stuck_n - 1) if rng.randf() < 0.02 else u.stuck_n
 	if u.stuck_t > 0.8 and u.pos.distance_to(u.order_pos) < 2.5 * T and u.path.size() <= 1:
 		u.path = PackedVector2Array()
 		_next_stop(u)
-	elif u.stuck_t > 1.6 and u.stuck_t - dt <= 1.6:
-		u.path = plan_path(u, u.order_pos)
-	elif u.stuck_t > 4.0:
-		u.path = PackedVector2Array()
-		_next_stop(u)
+	elif u.stuck_t > 1.2:
+		# held up (a corner, a crowd in a gap): plan again from where it stands, stepping
+		# sideways first so it doesn't keep pushing into the same spot; only after several
+		# tries does it give up, and then only if it is close
+		u.stuck_n += 1
+		u.stuck_t = 0.0
+		if u.stuck_n > 4 or (u.stuck_n > 2 and u.pos.distance_to(u.order_pos) < 5 * T):
+			u.path = PackedVector2Array()
+			_next_stop(u)
+		else:
+			u.path = plan_path(u, u.order_pos)
+			var side := _side_step(u)
+			if side != Vector2.INF:
+				u.path.insert(0, side)
+
+
+func _rescue(u: Unit, out: Vector2) -> void:
+	u.pos = out; u.prev = out; u.post = out
+	u.path = PackedVector2Array()
+	u.stuck_t = 0.0
+	if u.has_order:
+		u.repath = true
+
+
+## Every tile a troop can walk to from the Hearth (open ground, gates and farms count).
+func _walkable_from_hearth() -> PackedByteArray:
+	var seen := PackedByteArray()
+	seen.resize(MW * MH)
+	if hearth == null:
+		return seen
+	var q: Array[int] = []
+	for y in range(hearth.ty - 1, hearth.ty + hearth.d.h + 1):
+		for x in range(hearth.tx - 1, hearth.tx + hearth.d.w + 1):
+			if _stand_ok(x, y):
+				seen[y * MW + x] = 1
+				q.append(y * MW + x)
+	var head := 0
+	while head < q.size():
+		var i: int = q[head]
+		head += 1
+		var x := i % MW
+		var y := i / MW
+		for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nx: int = x + o.x
+			var ny: int = y + o.y
+			if map.in_map(nx, ny) and seen[ny * MW + nx] == 0 and _stand_ok(nx, ny):
+				seen[ny * MW + nx] = 1
+				q.append(ny * MW + nx)
+	return seen
+
+
+## Troops cut off from the colony (shut in by buildings or trees, saved inside a building)
+## are moved to the nearest ground that connects to the Hearth.
+func free_cut_off_troops() -> int:
+	var ok := _walkable_from_hearth()
+	var n := 0
+	for u in units:
+		if u.team != PLAYER or not u.alive:
+			continue
+		var tx := int(u.pos.x / T)
+		var ty := int(u.pos.y / T)
+		if map.in_map(tx, ty) and ok[ty * MW + tx] == 1:
+			continue
+		for r in range(1, 40):
+			var best := Vector2.INF
+			for y in range(ty - r, ty + r + 1):
+				for x in range(tx - r, tx + r + 1):
+					if maxi(absi(x - tx), absi(y - ty)) != r or not map.in_map(x, y) or ok[y * MW + x] == 0:
+						continue
+					var c := Vector2(x * T + T / 2.0, y * T + T / 2.0)
+					if c.distance_to(u.pos) < best.distance_to(u.pos):
+						best = c
+			if best != Vector2.INF:
+				_rescue(u, best)
+				n += 1
+				break
+	return n
+
+
+## A free spot a little to one side of a held-up unit (open, walkable, reachable in a line).
+func _side_step(u: Unit) -> Vector2:
+	var fwd := (u.path[0] - u.pos).normalized() if u.path.size() > 0 else Vector2.RIGHT
+	var perp := Vector2(-fwd.y, fwd.x) * (1 if rng.randf() < 0.5 else -1)
+	for dir in [perp, -perp, -fwd + perp, -fwd - perp, -fwd]:
+		var q: Vector2 = u.pos + dir.normalized() * T * 0.9
+		if clear_walk(u.pos, q, u.d.r) and units_near(q, 5.0).filter(func(o): return o.alive and o.pos.distance_to(q) < 5.0).is_empty():
+			return q
+	return Vector2.INF
 
 
 func _next_stop(u: Unit) -> void:
 	u.stuck_t = 0.0
+	u.stuck_n = 0
 	if u.waypoints.size() > 0:
 		u.order_pos = u.waypoints[0]
 		u.waypoints.remove_at(0)
@@ -2149,6 +2386,20 @@ func _update_gloam(u: Unit, dt: float) -> void:
 		u.target = hearth
 
 
+## A shove may only land on open ground, and never squeeze a unit diagonally between two
+## blocked tiles (from there neither its own steps nor a route could get it out again).
+func _push_ok(u: Unit, to: Vector2) -> bool:
+	if not _passable(solid_at(to), u):
+		return false
+	var ax := int(floor(u.pos.x / T))
+	var ay := int(floor(u.pos.y / T))
+	var bx := int(floor(to.x / T))
+	var by := int(floor(to.y / T))
+	if ax != bx and ay != by:
+		return _passable(solid_at(Vector2(to.x, u.pos.y)), u) and _passable(solid_at(Vector2(u.pos.x, to.y)), u)
+	return true
+
+
 func _separate() -> void:
 	for cell in grid:
 		var n: int = cell.size()
@@ -2187,9 +2438,9 @@ func _separate() -> void:
 						push *= 2.0
 					elif b.state == STATE_NEST and b.team == GLOAM:
 						push *= -2.0
-					if a.state != STATE_NEST and _passable(solid_at(a.pos - push), a):
+					if a.state != STATE_NEST and _push_ok(a, a.pos - push):
 						a.pos -= push
-					if b.state != STATE_NEST and _passable(solid_at(b.pos + push), b):
+					if b.state != STATE_NEST and _push_ok(b, b.pos + push):
 						b.pos += push
 
 
@@ -2205,6 +2456,8 @@ func _update_shots(dt: float) -> void:
 				burst(s.to_pos, AMBER, 14)
 				burst(s.to_pos, Color("#ffcf6a"), 8)
 			else:
+				if s.target is Unit:
+					s.target.incoming = maxf(0.0, s.target.incoming - s.dmg)
 				damage(s.target, s.dmg, s.src)
 	shots = shots.filter(func(s): return not s.has("done"))
 	for p in bursts:
@@ -2235,7 +2488,7 @@ const _SIM_VARS := ["game_time", "wave_idx", "alarm", "econ_timer", "objective",
 
 
 func save_state() -> Dictionary:
-	var d := {"version": SAVE_VERSION, "seed": game_seed, "world": map.world, "difficulty": difficulty,
+	var d := {"version": SAVE_VERSION, "seed": game_seed, "world": map.world, "difficulty": difficulty, "map_v": map.gen_v,
 		"res": res.duplicate(), "techs": techs.keys(), "trained_types": trained_types.duplicate(),
 		"built_types": built_types.duplicate(), "wave_warned": Array(wave_warned), "wave_side": Array(wave_side),
 		"fog_seen": Marshalls.raw_to_base64(fog_seen.compress(FileAccess.COMPRESSION_DEFLATE)),
@@ -2270,7 +2523,7 @@ func _unit_data(u: Unit) -> Dictionary:
 func load_state(d: Dictionary) -> bool:
 	if int(d.get("version", 0)) != SAVE_VERSION or not Defs.WORLDS.has(d.get("world", "")):
 		return false
-	new_game(int(d.seed), d.world, d.difficulty)
+	new_game(int(d.seed), d.world, d.difficulty, int(d.get("map_v", 1)))
 	# throw away the fresh start and put the saved run in its place
 	for b in buildings.duplicate():
 		remove_building(b)
@@ -2328,6 +2581,8 @@ func load_state(d: Dictionary) -> bool:
 			u.home = u.pos   # older saves could leave a pack's home in the water
 		u.amove = ud.amove; u.kills = int(ud.kills); u.rank = int(ud.rank); u.brood = int(ud.brood)
 		u.cd = ud.cd; u.buff_t = ud.buff_t
+		if u.team == PLAYER and not _passable(solid_at(u.pos), u):   # saved standing in a building
+			u.pos = _free_spot(u.pos, {}); u.prev = u.pos; u.post = u.pos
 		if ud.order != null:
 			u.has_order = true
 			u.order_pos = Vector2(ud.order[0], ud.order[1])
@@ -2353,6 +2608,8 @@ func load_state(d: Dictionary) -> bool:
 	flow_dirty = true; flow_sync = true
 	active_timer = 0.0
 	_update_active(0.0)
+	_rebuild_grid()
+	free_cut_off_troops()   # older versions could leave troops inside buildings or shut in
 	update_fog()
 	return true
 

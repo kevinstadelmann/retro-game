@@ -14,6 +14,7 @@ signal abandon_pressed
 signal quit_pressed
 signal demolish_pressed
 signal repair_pressed
+signal revive_pressed
 signal continue_pressed
 signal begin_pressed
 signal save_quit_pressed
@@ -50,6 +51,7 @@ var build_buttons := {}
 var build_grid: GridContainer
 var tab_buttons: Array[Button] = []
 var build_tab := 0
+var boss_mark: Control
 var _last_placing := ""
 var sel_grid: HFlowContainer
 var _sel_key := ""
@@ -263,6 +265,22 @@ func _ready() -> void:
 	mini_rect.material = mm
 	mini_rect.gui_input.connect(_on_mini_input)
 	mp.add_child(mini_rect)
+	# a skull where the Gloamtide's boss is, fog or not (drawn over the map, not into it)
+	boss_mark = Control.new()
+	boss_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_mark.size = Vector2(18, 18)
+	boss_mark.visible = false
+	boss_mark.draw.connect(func():
+		var c := Vector2(9, 8)
+		boss_mark.draw_circle(c, 8.5, Color(0, 0, 0, 0.75))
+		boss_mark.draw_circle(c + Vector2(0, -1), 6.5, Color("#f2ead8"))
+		boss_mark.draw_rect(Rect2(c.x - 4, c.y + 3, 8, 4), Color("#f2ead8"))
+		boss_mark.draw_circle(c + Vector2(-2.6, -1), 1.9, Color("#1a0a0a"))
+		boss_mark.draw_circle(c + Vector2(2.6, -1), 1.9, Color("#1a0a0a"))
+		boss_mark.draw_rect(Rect2(c.x - 0.8, c.y + 2, 1.6, 1.6), Color("#1a0a0a"))
+		for k in 3:
+			boss_mark.draw_line(Vector2(c.x - 2.5 + k * 2.5, c.y + 4.5), Vector2(c.x - 2.5 + k * 2.5, c.y + 7), Color("#1a0a0a"), 1.0))
+	mini_rect.add_child(boss_mark)
 
 	# title / end overlay
 	overlay = ColorRect.new()
@@ -693,7 +711,7 @@ func _refresh_hero() -> void:
 		hero_text.text = "[color=#ffcf6a][b]Ember Warden[/b][/color]  Lv %d" % sim.hero_lvl
 		return
 	if not h.alive:
-		hero_text.text = "[color=#ffcf6a][b]Ember Warden[/b][/color]  Lv %d\n[color=#ff6a5a]Fallen. Rises in %d s[/color]" % [sim.hero_lvl, ceili(sim.hero_dead_t)]
+		hero_text.text = "[color=#ffcf6a][b]Ember Warden[/b][/color]  Lv %d\n[color=#ff6a5a]Fallen. Rises in %d s[/color] · revive now at the Hearth (%dg)" % [sim.hero_lvl, ceili(sim.hero_dead_t), sim.revive_cost()]
 		return
 	var nx := sim.hero_xp_next()
 	var xp := ("XP %d/%d" % [sim.hero_xp, nx]) if nx > 0 else "max level"
@@ -790,6 +808,10 @@ func _refresh_info() -> void:
 			var why := sim.why_not_repair(b)
 			buttons.append(["Repair (%s) %s" % [Keybinds.key_name(Keybinds.key_of("repair")), _cost_str(sim.repair_cost(b))], "__repair",
 				"Builders patch it back to full health over %ds. Pauses while it's under attack.%s" % [int(Defs.REPAIR_TIME), ("\n" + why) if why != "" else ""]])
+		if b.type == "hearth" and sim.hero != null and not sim.hero.alive:
+			var why_r := sim.why_not_revive()
+			buttons.append(["Revive Warden %dg" % sim.revive_cost(), "__revive",
+				"Bring the Ember Warden back now instead of waiting %ds.%s" % [ceili(sim.hero_dead_t), ("\n" + why_r) if why_r != "" else ""]])
 		if b.type != "hearth":
 			buttons.append(["Demolish", "__demolish", "Refunds half the cost."])
 	elif sel.size() == 1 and sel[0] is Sim.Unit:
@@ -866,6 +888,10 @@ func _refresh_info() -> void:
 				btn.modulate = Color(1, 1, 1, 0.55)
 		if id == "__repair":
 			btn.pressed.connect(func(): repair_pressed.emit())
+			info_buttons.add_child(btn)
+			continue
+		if id == "__revive":
+			btn.pressed.connect(func(): revive_pressed.emit())
 			info_buttons.add_child(btn)
 			continue
 		if id.begins_with("__ab:"):
@@ -1115,6 +1141,12 @@ func _refresh_minimap() -> void:
 		if side in ["south", "all"]: img.fill_rect(Rect2i(0, Defs.MH - 2, Defs.MW, 2), red)
 		if side in ["west", "all"]: img.fill_rect(Rect2i(0, 0, 2, Defs.MH), red)
 		if side in ["east", "all"]: img.fill_rect(Rect2i(Defs.MW - 2, 0, 2, Defs.MH), red)
+	var bo: Sim.Unit = sim.boss
+	boss_mark.visible = bo != null and bo.alive
+	if boss_mark.visible:
+		var f := Vector2(bo.pos.x / Defs.T / Defs.MW, bo.pos.y / Defs.T / Defs.MH)
+		boss_mark.position = f * mini_rect.size - boss_mark.size / 2
+		boss_mark.modulate.a = 0.75 + 0.25 * sin(Time.get_ticks_msec() / 200.0)
 	# camera frame
 	var cr: Rect2i = main.view_rect_tiles()
 	_frame(img, cr, Color(1.0, 0.81, 0.42, 0.99))

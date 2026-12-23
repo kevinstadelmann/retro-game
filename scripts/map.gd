@@ -10,6 +10,10 @@ const TREE := Defs.Terrain.TREE
 const ROCK := Defs.Terrain.ROCK
 const WATER := Defs.Terrain.WATER
 const MEADOW := Defs.Terrain.MEADOW
+## Map generator version. 2: more open land (fewer forests and rocks, a wider village clearing).
+## Saves keep the version they were made with, since their terrain is rebuilt from the seed.
+const GEN_V := 2
+var gen_v := GEN_V
 
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
@@ -29,9 +33,13 @@ var center := Vector2i(MW / 2, MH / 2)
 var world := "vale"
 
 
-func generate(seed_value: int, world_id := "vale") -> void:
+func generate(seed_value: int, world_id := "vale", version := GEN_V) -> void:
 	world = world_id
+	gen_v = version
 	var wd: Dictionary = Defs.WORLDS[world_id]
+	var open_f := 0.07 if version >= 2 else 0.0   # thresholds raised: fewer trees and rocks
+	var open_r := 0.04 if version >= 2 else 0.0
+	var clearing := 16.0 if version >= 2 else 13.0
 	rng.seed = seed_value
 	terr.resize(MW * MH)
 	trail.resize(MW * MH)
@@ -56,9 +64,9 @@ func generate(seed_value: int, world_id := "vale") -> void:
 			var t := GRASS
 			if water.get_noise_2d(x, y) > wd.water:
 				t = WATER
-			elif rock.get_noise_2d(x, y) > wd.rock:
+			elif rock.get_noise_2d(x, y) > wd.rock + open_r:
 				t = ROCK
-			elif forest.get_noise_2d(x, y) + rng.randf() * 0.15 > wd.forest:
+			elif forest.get_noise_2d(x, y) + rng.randf() * 0.15 > wd.forest + open_f:
 				t = TREE
 			if wd.cave:
 				# the cavern wall: thick rock all round the map edge (the trails tunnel through it)
@@ -66,7 +74,7 @@ func generate(seed_value: int, world_id := "vale") -> void:
 				if edge_d < 6 + int((rock.get_noise_2d(x * 2.0, y * 2.0) + 0.5) * 6.0):
 					t = ROCK
 			# a wide, open clearing for the village, ragged at its edge
-			var edge := 13.0 + forest.get_noise_2d(x * 3.0, y * 3.0) * 4.0
+			var edge := clearing + forest.get_noise_2d(x * 3.0, y * 3.0) * 4.0
 			if d < edge:
 				t = GRASS
 			elif d < 20 and t == WATER:

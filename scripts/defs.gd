@@ -53,6 +53,7 @@ const ADMIN_RES := 99999   # what Admin tops every resource up to
 const HERO_XP := [0, 10, 30, 60, 100, 150, 220, 300, 400, 520]   # xp needed for levels 1..10
 const HERO_LVL_BONUS := 0.08      # hp and damage per level
 const HERO_REVIVE := 40.0
+const HERO_REVIVE_GOLD := 60   # pay at the Hearth to bring him back at once (+20 per level)
 const BURST := {"mana": 25, "cd": 18.0, "radius": 3.5 * T, "dmg": 50, "dmg_lvl": 12}
 const RALLY := {"mana": 40, "cd": 45.0, "radius": 6 * T, "heal": 0.4, "buff": 8.0, "dmg": 1.3, "level": 3}
 
