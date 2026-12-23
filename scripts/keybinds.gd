@@ -14,15 +14,15 @@ const LABELS := {
 }
 
 static var keys := {}
-const VERSION := 4   # 2: buildings moved off the number keys; 3: G builds gates, the grid moved to F2;
-					 # 4: A is attack-move (WC3/Dota style); the camera pans with the arrows, screen edges and a held mouse wheel
+const VERSION := 5   # 2: buildings moved off the number keys; 3: G builds gates, the grid moved to F2;
+					 # 4: A is attack-move (WC3/Dota style); the camera pans with the arrows, screen edges and a held mouse wheel; 5: god mode moved off F4 (Alt+F4)
 
 
 static func defaults() -> Dictionary:
 	var d := {
 		"attack_move": KEY_A, "pan_up": KEY_NONE, "pan_down": KEY_NONE, "pan_left": KEY_NONE, "pan_right": KEY_NONE,
 		"pause": KEY_SPACE, "speed": KEY_F, "all_troops": KEY_Q, "hero": KEY_H, "hero_burst": KEY_E, "hero_rally": KEY_C, "idle": KEY_I, "repair": KEY_R, "demolish": KEY_DELETE,
-		"cancel": KEY_ESCAPE, "music": KEY_M, "grid": KEY_F2, "fps": KEY_F3, "god": KEY_F4, "bars": KEY_F5,
+		"cancel": KEY_ESCAPE, "music": KEY_M, "grid": KEY_F2, "fps": KEY_F3, "god": KEY_F6, "bars": KEY_F5,
 	}
 	for t in Defs.BUILD_ORDER:
 		d["build_" + t] = OS.find_keycode_from_string(Defs.BUILDINGS[t].key)
@@ -91,6 +91,8 @@ static func load_from(cfg: ConfigFile) -> void:
 			continue  # G now builds gates
 		if ver < 4 and (a.begins_with("pan_") or a == "attack_move"):
 			continue  # A is attack-move now; WASD no longer pan by default
+		if ver < 5 and a == "god":
+			continue  # Alt shows health bars, so F4 right next to it would close the window
 		var k := int(cfg.get_value("keys", a, keys[a]))
 		if k >= KEY_0 and k <= KEY_9:
 			continue
