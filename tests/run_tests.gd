@@ -43,6 +43,9 @@ func _init() -> void:
 	test_walk_over_farms()
 	test_no_sealed_pockets()
 	test_revive_and_spread_fire()
+	test_ley_lines()
+	test_gloam_grow_towards_the_edge()
+	test_elite_troops()
 	test_save_load()
 	test_new_gloam()
 	test_campaign()
@@ -173,7 +176,7 @@ func test_siege_and_sleepers() -> void:
 	for u in sim.units + sim.sleeping():
 		if u.team == Defs.Team.GLOAM and u.pos.distance_to(sim.hearth.pos) < Defs.SIEGE_MAX * Defs.T:
 			near += 1
-	check(near > 6000, "the siege ring is crawling with Gloam (%d within %d tiles)" % [near, int(Defs.SIEGE_MAX)])
+	check(near > 900, "the siege ring is crawling with Gloam (%d within %d tiles)" % [near, int(Defs.SIEGE_MAX)])
 	var close := 0
 	for u in sim.units + sim.sleeping():
 		if u.team == Defs.Team.GLOAM and u.pos.distance_to(sim.hearth.pos) < 20 * Defs.T:
@@ -1013,3 +1016,96 @@ func _find_spot(sim: Sim, type: String, c: Vector2i, r: int) -> Vector2i:
 			if sim.can_place(type, x, y):
 				return Vector2i(x, y)
 	return Vector2i(-1, -1)
+
+
+func test_ley_lines() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	var c := sim.map.center
+	sim.age = 3
+	var off := 0
+	for y in range(c.y - 9, c.y + 9):
+		for x in range(c.x - 9, c.x + 9):
+			off += 1 if sim.can_place("manawell", x, y) else 0
+	check(off == 0, "no Mana Well next to the Hearth: no ley line there")
+	var spot := Vector2i(-1, -1)
+	for y in range(30, Defs.MH - 30):
+		for x in range(30, Defs.MW - 30):
+			if spot.x < 0 and sim.map.ley_at(x, y) and not sim.map.blocked_t(x + 1, y) and not sim.map.blocked_t(x, y + 1) and not sim.map.blocked_t(x + 1, y + 1):
+				spot = Vector2i(x, y)
+	check(spot.x > 0, "the map has ley lines")
+	var y1 := sim.ley_yield("manawell", spot.x, spot.y)
+	check(y1 >= 2 and y1 <= 6, "a well on a ley line draws mana (%d)" % y1)
+	sim.map.ley.fill(0)
+	check(sim.ley_yield("manawell", spot.x, spot.y) == 0, "no ley line, no mana")
+	var old := Sim.new()
+	old.new_game(7, "vale", "normal", 1)
+	check(old.ley_yield("manawell", 60, 60) == Defs.BUILDINGS.manawell.mana, "old saves without ley lines keep their flat mana")
+
+
+func test_gloam_grow_towards_the_edge() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	var all: Array = sim.units.duplicate()
+	for cell in sim.sleep_cells:
+		all.append_array(cell)
+	var n := [0, 0]
+	var strong := [0, 0]
+	var tiles := [0, 0]
+	for y in Defs.MH:
+		for x in Defs.MW:
+			if sim.map.reach[y * Defs.MW + x]:
+				var d := Vector2(x - sim.map.center.x, y - sim.map.center.y).length()
+				if d > 24 and d < 60: tiles[0] += 1
+				elif d > 90: tiles[1] += 1
+	var same := true
+	for u in all:
+		if u.team != Defs.Team.GLOAM or u.type == "nest":
+			continue
+		same = same and is_equal_approx(u.max_hp, all.filter(func(o): return o.type == u.type)[0].max_hp) if n[0] + n[1] < 60 else same
+		var d: float = u.pos.distance_to(sim.hearth.pos) / Defs.T
+		var i := 0 if d < 60 else (1 if d > 90 else -1)
+		if i >= 0:
+			n[i] += 1
+			strong[i] += 1 if u.type in ["brute", "thornback", "bloater"] else 0
+	check(same, "a Gloam type has the same health everywhere")
+	check(float(n[1]) / tiles[1] > 1.5 * n[0] / tiles[0], "the Gloam stand thicker near the map edge")
+	check(float(strong[1]) / n[1] > 2.5 * strong[0] / n[0], "and more of them are the strong types")
+
+
+func test_elite_troops() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	sim.res.gold = 5000; sim.res.wood = 5000; sim.res.stone = 5000; sim.res.mana = 500
+	check(sim.why_not("vanguard").begins_with("Needs the Age of Arcana") and sim.why_not("arbalester").begins_with("Needs"), "elites need the last age")
+	for u in sim.units:
+		u.alive = false
+	sim.units.clear()
+	for i in sim.sleep_cells.size():
+		sim.sleep_cells[i] = []
+	var p: Vector2 = sim.hearth.pos + Vector2(0, 80)
+	var arb := sim.spawn_unit("arbalester", p)
+	var thorn := sim.spawn_unit("thornback", p + Vector2(20, 0))
+	var hp0: float = thorn.hp
+	sim.damage(thorn, 50.0, arb)
+	check(is_equal_approx(hp0 - thorn.hp, 50.0), "bolts ignore bone armour")
+	sim.damage(thorn, 50.0, sim.spawn_unit("archer", p))
+	check(hp0 - thorn.hp < 80.0, "arrows do not")
+	thorn.alive = false
+	arb.alive = false
+	sim.units.clear()
+	var van := sim.spawn_unit("vanguard", p)
+	var mob := [sim.spawn_unit("brute", p + Vector2(14, 0)), sim.spawn_unit("brute", p + Vector2(14, 14))]
+	for i in 60 * 3:
+		sim.update(1.0 / 60.0)
+	check(van.alive and mob[0].hp < mob[0].max_hp and mob[1].hp < mob[1].max_hp, "a Vanguard's blow sweeps through the Gloam around the target")
+	var b := sim.place_building("barracks", sim.map.center.x + 4, sim.map.center.y - 1, true)
+	sim.age = 3
+	sim.stats()
+	b.queue.append("vanguard")
+	b.qt = Defs.TRAIN_TIME
+	sim._update_training(0.1)
+	check(b.queue.size() == 1, "elites train longer than ordinary troops")
+	b.qt = Defs.train_time("vanguard")
+	sim._update_training(0.1)
+	check(b.queue.is_empty(), "and then step out")

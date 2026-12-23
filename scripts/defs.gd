@@ -12,7 +12,7 @@ enum Terrain { GRASS, TREE, ROCK, WATER, MEADOW }
 enum Team { PLAYER, GLOAM }
 
 const ECON_TICK := 3.0     # seconds between income ticks
-const TRAIN_TIME := 14.0   # seconds to train one unit
+const TRAIN_TIME := 14.0   # seconds to train one unit (elites take longer, see "train" in UNITS)
 
 ## Goals that walk a new player through a game, each with a small reward.
 const OBJECTIVES := [
@@ -91,8 +91,8 @@ const BUILDINGS := {
 	"quarry": {"name": "Quarry", "key": "U", "w": 1, "h": 1, "hp": 150, "cost": {"wood": 20, "gold": 30},
 		"need_workers": 2, "gather": Terrain.ROCK, "res": "stone", "vision": 4,
 		"desc": "Breaks nearby rock (radius 3) for stone."},
-	"manawell": {"age": 3, "name": "Mana Well", "key": "N", "w": 2, "h": 2, "hp": 220, "cost": {"wood": 20, "stone": 5, "gold": 40},
-		"need_workers": 1, "mana": 3, "vision": 4, "desc": "Draws +3 mana from the ley lines. Needs 1 worker."},
+	"manawell": {"age": 3, "ley": true, "name": "Mana Well", "key": "N", "w": 2, "h": 2, "hp": 220, "cost": {"wood": 20, "stone": 5, "gold": 40},
+		"need_workers": 1, "mana": 3, "vision": 4, "desc": "Must stand on a ley line (the glowing violet veins out in the wilds). Draws up to +6 mana from the ley under and around it. Needs 1 worker."},
 	"lantern": {"name": "Lantern Post", "key": "L", "w": 1, "h": 1, "hp": 120, "cost": {"wood": 10, "gold": 15},
 		"warm": 6, "vision": 6, "desc": "Spreads the warm glow so you can build further out."},
 	"palisade": {"name": "Palisade", "key": "P", "w": 1, "h": 1, "hp": 320, "cost": {"wood": 4},
@@ -114,8 +114,8 @@ const BUILDINGS := {
 		"need_workers": 1, "range": 6.5 * T, "dmg": 13, "rate": 0.75, "vision": 8,
 		"desc": "A crossbowman on a post. Range 6.5. Needs 1 worker."},
 	"barracks": {"name": "Barracks", "key": "K", "w": 2, "h": 2, "hp": 500, "cost": {"wood": 40, "gold": 60},
-		"need_workers": 2, "vision": 5, "trains": ["swordsman", "archer", "paladin"],
-		"desc": "Trains Swordsmen, Archers and Paladins. Needs 2 workers."},
+		"need_workers": 2, "vision": 5, "trains": ["swordsman", "archer", "paladin", "vanguard", "arbalester"],
+		"desc": "Trains Swordsmen, Archers and Paladins, later Vanguards and Arbalesters. Needs 2 workers."},
 	"lorehall": {"name": "Lorehall", "key": "O", "w": 2, "h": 2, "hp": 380, "cost": {"wood": 40, "gold": 50},
 		"need_workers": 1, "vision": 4, "research": true,
 		"desc": "Scholars research the next age and upgrades, one at a time. Needs 1 worker."},
@@ -152,6 +152,14 @@ const UNITS := {
 		"desc": "Tank. Takes half damage, regenerates, and draws nearby Gloam onto himself."},
 	"archer": {"sfx": "bow", "age": 1, "name": "Archer", "team": Team.PLAYER, "hp": 52, "speed": 48, "range": 6 * T, "dmg": 20, "rate": 1.5,
 		"cost": {"gold": 35, "wood": 10}, "food": 1, "vision": 8, "r": 5, "desc": "Long-range single-target damage."},
+	# the elites of the last age: dear, slow to train, and made for the strong Gloam at the map edge
+	"vanguard": {"sfx": "greatsword", "age": 3, "name": "Vanguard", "team": Team.PLAYER, "hp": 460, "speed": 42, "range": 16, "acq": 4 * T, "melee": true,
+		"dmg": 40, "rate": 1.2, "armor": 0.35, "cleave": 1.3 * T, "pierce": true, "train": 24.0,
+		"cost": {"gold": 140, "stone": 25, "mana": 20}, "food": 3, "vision": 6, "r": 6,
+		"desc": "Elite melee. Greatsword blows sweep through everyone around the target and ignore armour."},
+	"arbalester": {"sfx": "crossbow", "age": 3, "name": "Arbalester", "team": Team.PLAYER, "hp": 85, "speed": 42, "range": 7 * T, "dmg": 78, "rate": 2.6,
+		"pierce": true, "train": 20.0, "cost": {"gold": 95, "wood": 25, "mana": 15}, "food": 2, "vision": 9, "r": 5,
+		"desc": "Elite marksman. Slow, heavy bolts that ignore armour. Made for Brutes and Thornbacks."},
 	"mage": {"sfx": "fireball", "age": 3, "name": "Mage", "team": Team.PLAYER, "hp": 45, "speed": 36, "range": 5 * T, "dmg": 16, "splash": 1.6 * T, "rate": 2.2,
 		"cost": {"gold": 60, "mana": 30}, "food": 1, "vision": 7, "r": 5, "desc": "Fireballs that hit everything in an area."},
 	"cleric": {"age": 3, "name": "Cleric", "team": Team.PLAYER, "hp": 56, "speed": 40, "range": 4.5 * T, "dmg": 0, "heal": 18, "heal_cost": 2,
@@ -204,19 +212,23 @@ const WORLD_ORDER := ["vale", "desert", "mountain", "lakes"]
 
 const AGE_NAMES := ["", "Age of Timber", "Age of Stone", "Age of Arcana"]
 
+static func train_time(type: String) -> float:
+	return UNITS[type].get("train", TRAIN_TIME)
+
+
 ## Research at the Lorehall. "to_age" techs advance the colony; the rest are upgrades.
 ## needs_age: the age you must already be in to start it.
 const TECHS := {
 	"age2": {"name": "Age of Stone", "to_age": 2, "needs_age": 1, "cost": {"gold": 150, "wood": 80}, "time": 40.0,
 		"desc": "Unlocks Stone Walls, Watchtowers and Paladins."},
 	"age3": {"name": "Age of Arcana", "to_age": 3, "needs_age": 2, "cost": {"gold": 300, "wood": 60, "stone": 60}, "time": 60.0,
-		"desc": "Unlocks Mana Wells, the Arcane Sanctum, Mages and Clerics."},
+		"desc": "Unlocks Mana Wells, the Arcane Sanctum, Mages and Clerics, and the elite Vanguards and Arbalesters."},
 	"steel": {"name": "Tempered Steel", "needs_age": 1, "cost": {"gold": 90, "wood": 30}, "time": 30.0,
-		"desc": "Swordsmen and Paladins deal +25% damage."},
+		"desc": "Swordsmen, Paladins and Vanguards deal +25% damage."},
 	"walls": {"name": "Reinforced Walls", "needs_age": 1, "cost": {"gold": 60, "wood": 60}, "time": 30.0,
 		"desc": "Every wall, old and new, gets +60% health."},
 	"longbow": {"name": "Yew Longbows", "needs_age": 2, "cost": {"gold": 120, "wood": 60}, "time": 35.0,
-		"desc": "Archers and Watchtowers shoot 1.5 tiles further."},
+		"desc": "Archers, Arbalesters and Watchtowers shoot 1.5 tiles further."},
 	"masonry": {"name": "Masonry", "needs_age": 2, "cost": {"gold": 100, "stone": 60}, "time": 40.0,
 		"desc": "Every building gets +30% health."},
 	"runes": {"name": "Warding Runes", "needs_age": 3, "cost": {"gold": 150, "mana": 60}, "time": 45.0,
@@ -264,6 +276,7 @@ const BOSS_LOOT := {"gold": 400, "mana": 120}
 const REPAIR_COST := 0.4
 const REPAIR_TIME := 20.0
 # the siege ring: dense Gloam packs in a band just past the clearing (tiles from the hearth)
-const SIEGE_PACKS := 760
+const SIEGE_PACKS := 70
+const WILD_PACKS := 640
 const SIEGE_MIN := 24.0
-const SIEGE_MAX := 58.0
+const SIEGE_MAX := 50.0

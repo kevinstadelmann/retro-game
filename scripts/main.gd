@@ -360,7 +360,7 @@ func _world_shots(dir: String) -> void:
 		for u in sim.units.duplicate():
 			u.alive = false
 		sim.units = sim.units.filter(func(u): return u.alive)
-		var line := ["swordsman", "archer", "paladin", "mage", "cleric", "husk", "skitter", "brute"]
+		var line := ["swordsman", "archer", "paladin", "vanguard", "arbalester", "mage", "cleric", "husk", "skitter", "brute"]
 		for i in line.size():
 			var x := c.x - 5.5 + i * 1.6
 			var u := sim.spawn_unit(line[i], Vector2(x * T, (c.y + 5.5) * T))

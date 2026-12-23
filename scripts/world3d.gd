@@ -42,10 +42,10 @@ var nest_nodes := {}  # nest id -> MeshInstance3D
 var gloam_mm := {}    # gloam type -> MultiMeshInstance3D
 var troop_mm := {}
 const GLOAM_KINDS := ["husk", "skitter", "brute", "bloater", "thornback", "behemoth"]
-const ANIM_STYLE := {"swordsman": 1, "paladin": 1, "warden": 1, "archer": 2, "mage": 3, "cleric": 3, "husk": 4, "skitter": 4, "brute": 4,
+const ANIM_STYLE := {"swordsman": 1, "paladin": 1, "warden": 1, "vanguard": 1, "arbalester": 5, "archer": 2, "mage": 3, "cleric": 3, "husk": 4, "skitter": 4, "brute": 4,
 	"bloater": 4, "thornback": 4, "behemoth": 4}
 const STRIDE := 0.5          # world units per full walk cycle for a man-sized unit
-const STRIDE_SCALE := {"skitter": 0.55, "brute": 1.8, "paladin": 1.15, "warden": 1.25, "bloater": 0.7, "thornback": 1.1, "behemoth": 2.8}    # player unit type -> MultiMeshInstance3D
+const STRIDE_SCALE := {"skitter": 0.55, "brute": 1.8, "paladin": 1.15, "vanguard": 1.15, "warden": 1.25, "bloater": 0.7, "thornback": 1.1, "behemoth": 2.8}    # player unit type -> MultiMeshInstance3D
 var ring_mm: MultiMeshInstance3D
 var arrow_mm: MultiMeshInstance3D
 var fire_mm: MultiMeshInstance3D
@@ -134,7 +134,7 @@ func _ready() -> void:
 	for t in GLOAM_KINDS:
 		gloam_mm[t] = _make_mm(models.get_baked(t).mesh, null, false, true)
 		gloam_mm[t].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	for t in ["swordsman", "archer", "paladin", "mage", "cleric", "warden"]:
+	for t in ["swordsman", "archer", "paladin", "vanguard", "arbalester", "mage", "cleric", "warden"]:
 		troop_mm[t] = _make_mm(models.get_baked(t).mesh, null, false, true)
 		troop_mm[t].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
@@ -280,7 +280,7 @@ func build_map() -> void:
 	var data := PackedByteArray()
 	data.resize(MW * MH * 4)
 	var trail := PackedByteArray()
-	trail.resize(MW * MH)
+	trail.resize(MW * MH * 2)
 	mini_base = Image.create(MW, MH, false, Image.FORMAT_RGBA8)
 	var gp := func(k: String) -> Color: return look.ground.get(k, GROUND_DEFAULTS[k])
 	var mini_cols := {
@@ -294,13 +294,16 @@ func build_map() -> void:
 		data[i * 4 + 1] = 255 if t == Defs.Terrain.TREE else 0
 		data[i * 4 + 2] = 255 if t == Defs.Terrain.ROCK else 0
 		data[i * 4 + 3] = 255 if t == Defs.Terrain.WATER else 0
-		trail[i] = 255 if m.trail[i] else 0
+		trail[i * 2] = 255 if m.trail[i] else 0
+		trail[i * 2 + 1] = 255 if m.ley[i] else 0
 		var c: Color = mini_cols[t]
 		if m.trail[i]:
 			c = gp.call("dirt_b")
+		if m.ley[i]:
+			c = c.lerp(Color("#b07cff"), 0.75)
 		mini_base.set_pixel(i % MW, i / MW, c)
 	ground_mat.set_shader_parameter("terrain_map", ImageTexture.create_from_image(Image.create_from_data(MW, MH, false, Image.FORMAT_RGBA8, data)))
-	ground_mat.set_shader_parameter("trail_map", ImageTexture.create_from_image(Image.create_from_data(MW, MH, false, Image.FORMAT_L8, trail)))
+	ground_mat.set_shader_parameter("trail_map", ImageTexture.create_from_image(Image.create_from_data(MW, MH, false, Image.FORMAT_RG8, trail)))
 	overlay_img = Image.create(MW, MH, false, Image.FORMAT_RGBA8)
 	overlay_tex = ImageTexture.create_from_image(overlay_img)
 	ground_mat.set_shader_parameter("overlay_map", overlay_tex)
@@ -910,6 +913,11 @@ func _walk_of(u: Sim.Unit) -> Color:
 					r = 1.25 - since / 0.3 * 1.25
 				else:
 					r = smoothstep(0.0, 1.0, clampf(1.0 - (u.cd - 0.1) / 0.8, 0.0, 1.0))
+			5:      # crossbow: kicks on the loose, dips while it is spanned, back up in time for the shot
+				r = clampf(1.0 - since / 0.2, 0.0, 1.0) * 0.4
+				if since > 0.4:
+					r = -smoothstep(0.0, 1.0, clampf((since - 0.4) / 0.4, 0.0, 1.0)) * smoothstep(0.0, 1.0, clampf((u.cd - 0.2) / 0.5, 0.0, 1.0))
+				r = (r + 1.0) * 0.5   # 0.5 is level, below it dips, above it kicks up
 			3:
 				r = maxf(clampf(1.0 - u.cd / 0.35, 0.0, 1.0), clampf(1.0 - since / 0.3, 0.0, 1.0))
 	return Color(f[2], f[3], r, style + aim * 0.98)

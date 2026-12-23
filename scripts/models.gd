@@ -1360,14 +1360,14 @@ func willow(kind: int) -> void:
 const SCALE := {
 	"hearth": 0.5, "cottage": 0.62, "farm": 0.42, "woodcut": 0.36, "fisher": 0.4, "quarry": 0.38, "manawell": 0.45,
 	"lantern": 0.6, "tower": 0.4, "barracks": 0.5, "sanctum": 0.36, "lorehall": 0.48,
-	"swordsman": 0.6, "paladin": 0.6, "archer": 0.6, "mage": 0.6, "cleric": 0.6, "warden": 0.6,
+	"swordsman": 0.6, "paladin": 0.6, "vanguard": 0.6, "arbalester": 0.6, "archer": 0.6, "mage": 0.6, "cleric": 0.6, "warden": 0.6,
 	"husk": 0.55, "skitter": 0.55, "brute": 0.55, "nest": 0.62, "bloater": 0.55, "thornback": 0.55, "behemoth": 0.55,
 }
 
 
 func _build(kind: String) -> void:
 	match kind:
-		"swordsman", "paladin", "archer", "mage", "warden":
+		"swordsman", "paladin", "archer", "mage", "warden", "vanguard", "arbalester":
 			soldier(Vector3.ZERO, 0, kind)
 		"cleric": cleric(Vector3.ZERO, 0)
 		"husk": gloam(1.0, 0.28)

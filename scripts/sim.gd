@@ -214,28 +214,27 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal", map_v :=
 	# the wilds teem with Gloam: lurkers just past the clearing, bigger packs and Brutes further out
 	var packs := 0
 	var tries := 0
-	while packs < int(400 * diff.packs) and tries < 30000:
+	while packs < int(Defs.WILD_PACKS * diff.packs) and tries < 30000:
 		tries += 1
 		var x := rng.randi_range(2, MW - 3)
 		var y := rng.randi_range(2, MH - 3)
 		var dist := Vector2(x - c.x, y - c.y).length()
 		if dist < 21 or map.blocked_t(x, y) or not map.reach[y * MW + x]:
 			continue
-		var n := rng.randi_range(3, 5) + mini(8, int(dist / 14.0)) + (rng.randi_range(2, 6) if dist > 34 else 0)
+		# the closer to the map edge, the harder: more packs, bigger packs and more of the strong
+		# types in them. A type itself is the same everywhere (same hp, same bite).
+		var far := far_out(dist)
+		if rng.randf() > 0.6 + 0.4 * far:
+			continue
+		var n := rng.randi_range(3, 5) + int(maxf(0.0, dist - 30.0) / 6.0) + (rng.randi_range(1, 4) if dist > 34 else 0)
 		for k in n:
-			var e := spawn_unit("skitter" if rng.randf() < 0.18 else "husk",
-				Vector2(x * T + 8 + rng.randi_range(-12, 12), y * T + 8 + rng.randi_range(-12, 12)))
-			e.state = STATE_IDLE
-			e.home = e.pos
-		if dist > 28 and rng.randf() < 0.35:
-			var b := spawn_unit("brute", Vector2(x * T + 8, y * T + 8))
-			b.state = STATE_IDLE
-			b.home = b.pos
-		if dist > 45 and rng.randf() < 0.3:
-			for k2 in rng.randi_range(1, 3):
-				var tb := spawn_unit("thornback" if rng.randf() < 0.7 else "bloater", Vector2(x * T + 8 + rng.randi_range(-14, 14), y * T + 8 + rng.randi_range(-14, 14)))
-				tb.state = STATE_IDLE
-				tb.home = tb.pos
+			_sleeper("skitter" if rng.randf() < 0.18 else "husk", x, y, 14)
+		if dist > 28 and rng.randf() < 0.15 + 0.8 * far:
+			for k in 1 + int(rng.randf() * 4.0 * far):
+				_sleeper("brute", x, y, 10)
+		if dist > 45 and rng.randf() < 0.1 + 0.85 * far:
+			for k in 1 + int(rng.randf() * 6.0 * far):
+				_sleeper("thornback" if rng.randf() < 0.7 else "bloater", x, y, 16)
 		packs += 1
 	_place_siege_ring()
 	_place_nests()
@@ -243,6 +242,17 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal", map_v :=
 	_update_active(0.0)
 	fog_vis.clear()
 	update_fog()
+
+
+## How far out in the wilds: 0 near the village, 1 at the map edge.
+static func far_out(dist_tiles: float) -> float:
+	return clampf((dist_tiles - 30.0) / (MW * 0.5 - 34.0), 0.0, 1.0)
+
+
+func _sleeper(type: String, x: int, y: int, spread: int) -> void:
+	var e := spawn_unit(type, Vector2(x * T + 8 + rng.randi_range(-spread, spread), y * T + 8 + rng.randi_range(-spread, spread)))
+	e.state = STATE_IDLE
+	e.home = e.pos
 
 
 ## The ring just beyond the clearing is crawling: dense packs a short walk from the hearth,
@@ -320,10 +330,11 @@ func _update_nest(n: Unit) -> void:
 	n.cd = n.d.rate
 	var dist := n.pos.distance_to(hearth.pos) / T
 	var count := 3 + int(dist / 40.0)
+	var far := far_out(dist)
 	for k in count:
 		var t := "husk"
-		if n.brood % 9 == 8 and dist > 60:
-			t = "brute"
+		if rng.randf() < 0.35 * far:   # nests near the map edge send out the strong types
+			t = ["brute", "thornback", "thornback"][rng.randi() % 3]
 		elif k % 3 == 2:
 			t = "skitter"
 		var e := spawn_unit(t, n.pos + Vector2(rng.randi_range(-18, 18), rng.randi_range(-18, 18)))
@@ -633,11 +644,38 @@ func can_place(type: String, tx: int, ty: int) -> bool:
 	for u in units:   # your own troops step aside; the Gloam don't
 		if u.team != PLAYER and r.has_point(u.pos):
 			return false
+	if d.get("ley", false) and map.has_ley() and ley_under(tx, ty, d.w, d.h) == 0:
+		return false   # Mana Wells only on a ley line
 	var c := Vector2(tx + d.w / 2.0, ty + d.h / 2.0)
 	for b in buildings:
 		if b.d.has("warm") and b.built() and Vector2(b.tx + b.d.w / 2.0, b.ty + b.d.h / 2.0).distance_to(c) <= b.d.warm:
 			return not seals_pocket(type, tx, ty)
 	return false
+
+
+func ley_under(tx: int, ty: int, w: int, h: int) -> int:
+	var n := 0
+	for y in range(ty, ty + h):
+		for x in range(tx, tx + w):
+			n += 1 if map.ley_at(x, y) else 0
+	return n
+
+
+## Mana a well draws: 2 per ley tile under it plus 1 per ley tile right beside it, up to 6.
+## (On old maps without ley lines a well keeps its flat amount.)
+func ley_yield(type: String, tx: int, ty: int) -> int:
+	var d: Dictionary = Defs.BUILDINGS[type]
+	if not map.has_ley():
+		return d.get("mana", 0)
+	var under := ley_under(tx, ty, d.w, d.h)
+	var ring := ley_under(tx - 1, ty - 1, d.w + 2, d.h + 2) - under
+	return mini(6, under * 2 + ring) if under > 0 else 0
+
+
+func mana_of(b: Building) -> int:
+	if b.d.get("ley", false):
+		return ley_yield(b.type, b.tx, b.ty)
+	return b.d.get("mana", 0)
 
 
 ## True if this building would close off a patch of ground: a pocket between buildings
@@ -720,7 +758,10 @@ func try_build(type: String, tx: int, ty: int) -> bool:
 		message.emit(why, AMBER); sound.emit("no")
 		return false
 	if not can_place(type, tx, ty):
-		if seals_pocket(type, tx, ty):
+		var dd: Dictionary = Defs.BUILDINGS[type]
+		if dd.get("ley", false) and map.has_ley() and ley_under(tx, ty, dd.w, dd.h) == 0:
+			message.emit("A Mana Well must stand on a ley line (the violet veins out in the wilds).", AMBER); sound.emit("no")
+		elif seals_pocket(type, tx, ty):
 			message.emit("That would close off a pocket of ground. Leave a way through.", AMBER); sound.emit("no")
 		return false
 	if Defs.BUILDINGS[type].has("gate"):
@@ -830,7 +871,7 @@ func dmg_of(u: Unit) -> float:
 
 
 func range_of(u: Unit) -> float:
-	if techs.has("longbow") and u.type == "archer":
+	if techs.has("longbow") and u.type in ["archer", "arbalester"]:
 		return u.d.range + 1.5 * T
 	return u.d.range
 
@@ -1503,7 +1544,8 @@ const HELP_RADIUS := 6.0 * Defs.T
 func damage(t, amt: float, src = null) -> void:
 	if t == null or not t.alive:
 		return
-	if t is Unit and t.d.has("armor"):
+	var pierce: bool = src is Unit and src.d.get("pierce", false)
+	if t is Unit and t.d.has("armor") and not pierce:
 		amt *= 1.0 - t.d.armor
 	elif t is Building and not t.built():
 		amt *= Defs.BUILD_DAMAGE_MULT
@@ -2016,7 +2058,7 @@ func _update_economy(dt: float) -> void:
 		if not b.built():
 			continue
 		res.gold += b.d.get("gold", 0)
-		res.mana += b.d.get("mana", 0)
+		res.mana += mana_of(b)
 		if b.d.has("gather") and b.d.res != "food":
 			res[b.d.res] += b.yield_amt
 	res.wood += 1  # the hearth crew always scavenges a little
@@ -2027,7 +2069,7 @@ func _update_training(dt: float) -> void:
 		if b.queue.is_empty():
 			continue
 		b.qt += dt
-		if b.qt >= Defs.TRAIN_TIME:
+		if b.qt >= Defs.train_time(b.queue[0]):
 			b.qt = 0.0
 			var t: String = b.queue.pop_front()
 			var u := spawn_unit(t, _exit_spot(b))
@@ -2141,8 +2183,13 @@ func _update_player(u: Unit, dt: float) -> void:
 			if u.cd <= 0:
 				u.cd = d.rate
 				if d.get("melee", false):
+					var at: Vector2 = u.target.pos
 					damage(u.target, dmg_of(u), u)
-					burst(u.target.pos + Vector2(0, -5), Color.WHITE, 3)
+					if d.has("cleave"):   # a wide blow: half damage to the Gloam around the target
+						for o in units_near(at, d.cleave):
+							if o.team == GLOAM and o.alive and o != u.target and o.pos.distance_to(at) < d.cleave:
+								damage(o, dmg_of(u) * 0.5, u)
+					burst(at + Vector2(0, -5), Color.WHITE, 3)
 					_sfx(d.get("sfx", "slash"))
 					wake_gloam(u.pos)
 				else:

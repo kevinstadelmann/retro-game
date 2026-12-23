@@ -78,6 +78,12 @@ void fragment() {
 	vec2 wob = vec2(fbm(tile * 0.9), fbm(tile * 0.9 + 17.3)) - 0.5;
 	vec4 t = texture(terrain_map, (tile + wob * 0.8) / map_tiles);
 	float trail = smoothstep(0.25, 0.6, texture(trail_map, (tile + wob * 0.7) / map_tiles).r);
+	// ley lines (G): a thin bright core in a soft violet haze, with a slow pulse running along it
+	float ley_f = texture(trail_map, (tile + wob * 0.35) / map_tiles).g;
+	float ley_halo = smoothstep(0.1, 0.8, ley_f);
+	// cracks of light: ridges of the noise, only where the vein runs
+	float ley_r = abs(fbm(tile * 1.5 + 41.0) - 0.5) + abs(fbm(tile * 0.8 + 7.0) - 0.5) * 0.35;
+	float ley_core = ley_halo * (1.0 - smoothstep(0.015, 0.075, ley_r));
 	float n = fbm(tile * 0.35);
 	float fine = fbm(tile * 3.1);
 
@@ -227,7 +233,11 @@ void fragment() {
 	col *= 0.9 + hgt * 0.22;
 
 	float fog = fog_at(wpos.xz / fog_world);
+	col = mix(col, col * vec3(0.62, 0.52, 0.9), ley_halo * 0.65);
 	ALBEDO = col * fog;
+	float pulse = 0.65 + 0.35 * sin(TIME * 1.8 - (tile.x + tile.y) * 0.45);
+	float sparks = smoothstep(0.6, 0.75, fbm(tile * 5.0 + vec2(TIME * 0.4, -TIME * 0.3)));
+	EMISSION = vec3(0.50, 0.28, 1.0) * (ley_core * (0.85 * pulse + sparks * 0.4) + ley_halo * 0.07 * pulse) * fog * fog;
 	ROUGHNESS = mix(0.95, 0.25, t.a);
 	SPECULAR = mix(0.1, 0.5, t.a) * fog;
 }

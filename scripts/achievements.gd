@@ -35,7 +35,7 @@ const LIST := [
 	{"id": "all_tech", "cat": "Colony", "name": "Loremaster", "desc": "Research every technology in one game.", "pts": 25},
 	{"id": "goals", "cat": "Colony", "name": "By the Book", "desc": "Complete every goal in one game.", "pts": 20},
 	# challenges (all need a win)
-	{"id": "steel_only", "cat": "Challenge", "name": "Steel Only", "desc": "Win training only Swordsmen and Paladins.", "pts": 40},
+	{"id": "steel_only", "cat": "Challenge", "name": "Steel Only", "desc": "Win training only Swordsmen, Paladins and Vanguards.", "pts": 40},
 	{"id": "no_magic", "cat": "Challenge", "name": "Faithless", "desc": "Win without training a Mage or Cleric.", "pts": 25},
 	{"id": "no_walls", "cat": "Challenge", "name": "Open Gates", "desc": "Win without building a single wall.", "pts": 40},
 	{"id": "no_towers", "cat": "Challenge", "name": "No Watch", "desc": "Win without building a Watchtower.", "pts": 25},
@@ -115,7 +115,7 @@ static func check(sim: Sim, world_id: String, records: Dictionary) -> Array:
 	e.call("goals", sim.objective >= Defs.OBJECTIVES.size())
 	var tt: Dictionary = sim.trained_types
 	var bt: Dictionary = sim.built_types
-	e.call("steel_only", won and tt.get("archer", 0) + tt.get("mage", 0) + tt.get("cleric", 0) == 0)
+	e.call("steel_only", won and tt.get("archer", 0) + tt.get("arbalester", 0) + tt.get("mage", 0) + tt.get("cleric", 0) == 0)
 	e.call("no_magic", won and tt.get("mage", 0) + tt.get("cleric", 0) == 0)
 	e.call("no_walls", won and bt.get("palisade", 0) + bt.get("stonewall", 0) == 0)
 	e.call("no_towers", won and bt.get("tower", 0) == 0)

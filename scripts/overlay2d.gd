@@ -80,6 +80,9 @@ func _draw() -> void:
 		var label := ""
 		if d.has("gather"):
 			label = "+%d %s" % [sim.gather_yield(main.placing, g.x, g.y), d.res]
+		elif d.get("ley", false):
+			var lm: int = sim.ley_yield(main.placing, g.x, g.y)
+			label = "+%d mana" % lm if lm > 0 else "Must stand on a ley line"
 		elif d.has("field"):
 			var n: int = sim.gather_yield(main.placing, g.x, g.y)
 			label = "+%d food" % n if n > 0 else "No fertile grass here: +0 food"
@@ -178,8 +181,8 @@ func _ground_line(a: Vector2, b: Vector2, col: Color, width := 1.6) -> void:
 func _flag(p: Vector2, col: Color) -> void:
 	var base = _screen(Vector3(p.x / T, 0.0, p.y / T))
 	var tip = _screen(Vector3(p.x / T, 1.1, p.y / T))
-	if base == null or tip == null:
-		return
+	if base == null or tip == null or not (base as Vector2).is_finite() or not (tip as Vector2).is_finite() or absf(tip.x) > 20000.0 or absf(tip.y) > 20000.0:
+		return   # behind or far off the screen
 	draw_arc(base, 7.0, 0, TAU, 20, Color(col, 0.8), 2.0, true)
 	draw_line(base, tip, Color("#2a2016"), 2.5, true)
 	var w: float = maxf(8.0, (base.y - tip.y) * 0.55)
@@ -214,7 +217,7 @@ func _work_bar(b, font: Font) -> void:
 		col = Color("#8fc4ff")
 	else:
 		label = Defs.UNITS[b.queue[0]].name + ((" +%d" % (b.queue.size() - 1)) if b.queue.size() > 1 else "")
-		f = b.qt / Defs.TRAIN_TIME
+		f = b.qt / Defs.train_time(b.queue[0])
 	var wd := clampf(b.d.w * 900.0 / main.cam_dist, 60, 140)
 	var fs := 13
 	var sz := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)

@@ -14,6 +14,9 @@ const MEADOW := Defs.Terrain.MEADOW
 ## Saves keep the version they were made with, since their terrain is rebuilt from the seed.
 const GEN_V := 2
 var gen_v := GEN_V
+## Ley lines: glowing veins of mana across open ground (1 = ley). Walkable, buildable; only
+## Mana Wells care. Maps from before version 2 have none (their wells draw a flat amount).
+var ley := PackedByteArray()
 
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
@@ -94,6 +97,10 @@ func generate(seed_value: int, world_id := "vale", version := GEN_V) -> void:
 		_trail(center, target + Vector2i(rng.randi_range(-40, 40) * int(target.x == center.x), rng.randi_range(-40, 40) * int(target.y == center.y)))
 	_meadows(seed_value, wd)
 	_compute_reach()
+	ley.resize(MW * MH)
+	ley.fill(0)
+	if version >= 2:
+		_ley_lines(seed_value)
 	_setup_astar()
 
 
@@ -153,6 +160,54 @@ func _meadows(seed_value: int, wd: Dictionary) -> void:
 		for x in range(-3, 4):
 			if terr[(center.y + y) * MW + center.x + x] == MEADOW:
 				terr[(center.y + y) * MW + center.x + x] = GRASS
+
+
+func has_ley() -> bool:
+	return gen_v >= 2
+
+
+func ley_at(x: int, y: int) -> bool:
+	return in_map(x, y) and ley[y * MW + x] == 1
+
+
+## Thin winding veins out in the wilds (never in the village clearing), from their own noise so
+## the rest of the map comes out the same. At least a couple of veins sit a fair walk out.
+func _ley_lines(seed_value: int) -> void:
+	var n := FastNoiseLite.new()
+	n.seed = seed_value + 9
+	n.frequency = 0.016
+	n.fractal_type = FastNoiseLite.FRACTAL_NONE   # smooth contours: long unbroken veins, not blots
+	var where := FastNoiseLite.new()   # only some regions of the map carry ley at all
+	where.seed = seed_value + 10
+	where.frequency = 0.02
+	where.fractal_type = FastNoiseLite.FRACTAL_NONE
+	var lrng := RandomNumberGenerator.new()
+	lrng.seed = seed_value + 9
+	var near := 0
+	for y in MH:
+		for x in MW:
+			var d := Vector2(x - center.x, y - center.y).length()
+			if d < 26 or blocked_t(x, y):
+				continue
+			if absf(n.get_noise_2d(x, y)) < 0.03 and where.get_noise_2d(x, y) > 0.15:
+				ley[y * MW + x] = 1
+				if d < 46 and reach[y * MW + x]:
+					near += 1
+	var tries := 0
+	while near < 14 and tries < 40:   # make sure there is something to find within reach
+		tries += 1
+		var a := lrng.randf() * TAU
+		var r := lrng.randf_range(30.0, 40.0)
+		var p := Vector2(center) + Vector2(cos(a), sin(a)) * r
+		var dir := Vector2(cos(a + PI / 2), sin(a + PI / 2))
+		for k in 12:
+			var q := p + dir * (k - 6) + Vector2(sin(k * 0.7), cos(k * 0.5)) * 0.8
+			var x := int(q.x)
+			var y := int(q.y)
+			if in_map(x, y) and not blocked_t(x, y) and ley[y * MW + x] == 0:
+				ley[y * MW + x] = 1
+				if reach[y * MW + x]:
+					near += 1
 
 
 func _compute_reach() -> void:

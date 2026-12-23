@@ -52,7 +52,7 @@ The preset in `export_presets.cfg` embeds the game data in a single .exe.
 - You can only build inside the **warm glow** of the Hearth and Lantern Posts.
 - **Cottages** add colonists (gold + workers) but eat food. **Farms** make food.
   **Woodcutters** and **Quarries** yield more the more trees or rocks surround them.
-  **Mana Wells** make mana for Paladins, Mages, Clerics and every Cleric heal.
+  **Mana Wells** only stand on **ley lines**, the violet veins out in the wilds, and make mana for Vanguards, Arbalesters, Mages, Clerics and every Cleric heal.
 - Fighting is noisy and wakes nearby Gloam packs.
 - The first six minutes are quiet. Then a horde marches every 3.5 minutes or so, from a side you are warned about. At 25:00 the Gloamtide comes from every side.
 - If a Cottage falls, its people rise as Gloam inside your walls.
@@ -62,6 +62,8 @@ The preset in `export_presets.cfg` embeds the game data in a single .exe.
 | Swordsman | Sturdy melee fighter |
 | Paladin | Tank: half damage taken, regenerates, pulls nearby Gloam onto himself |
 | Archer | Long-range single-target damage |
+| Vanguard | Elite melee (Age of Arcana): sweeping blows that ignore armour |
+| Arbalester | Elite marksman (Age of Arcana): slow, heavy bolts that ignore armour |
 | Mage | Fireballs with area damage |
 | Cleric | Heals the most wounded ally nearby (2 mana per heal) |
 

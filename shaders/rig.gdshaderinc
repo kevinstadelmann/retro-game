@@ -51,6 +51,10 @@ void rig(inout vec3 v, inout vec3 n, vec2 uv2, vec4 ic) {
 		} else if (style == 4.0) {   // Gloam: both claws rake
 			if (code == 3.0) a += -0.5 * aim - 1.3 * r;
 			if (code == 4.0) a += -0.5 * aim - 1.3 * (1.0 - r) * aim;
+		} else if (style == 5.0) {   // crossbow: shouldered with both hands, dips to be spanned
+			float dip5 = (r - 0.5) * 2.0;
+			if (code == 4.0) { a += (-1.5 - 0.7 * dip5) * aim; yw = -0.12 * aim; }
+			if (code == 3.0) { a += (-1.3 - 0.7 * dip5) * aim; yw = 0.75 * aim; }
 		}
 		float py = uv2.y;
 		v = swing(v, a, py, pz);

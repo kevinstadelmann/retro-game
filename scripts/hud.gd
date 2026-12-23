@@ -774,6 +774,8 @@ func _refresh_info() -> void:
 			html += "\nYield +%d %s / %ds" % [b.yield_amt, b.d.res, int(Defs.ECON_TICK)]
 		if b.d.has("field"):
 			html += "\nFeeds +%d food (from its fertile grass)" % b.yield_amt
+		if b.d.get("ley", false):
+			html += "\nDraws +%d mana from the ley line" % sim.mana_of(b)
 		if not b.built():
 			html += "\n[color=#9fd0ff]Under construction: %d%% · %ds left[/color]\nDoes nothing until it's finished, and takes extra damage." % [int(b.progress() * 100), ceili(b.build_left)]
 		elif b.d.has("trains"):
@@ -1109,8 +1111,8 @@ func _refresh_queue(b: Sim.Building) -> void:
 			queue_slots.add_child(slot)
 		queue_label.text = "Training queue  %d/%d" % [b.queue.size(), Defs.QUEUE_MAX] if b.queue.size() > 0 else "Training queue: empty. Pick a troop below."
 		_layout.call_deferred()
-	if queue_bar != null:
-		queue_bar.value = b.qt / Defs.TRAIN_TIME * 100.0
+	if queue_bar != null and not b.queue.is_empty():
+		queue_bar.value = b.qt / Defs.train_time(b.queue[0]) * 100.0
 
 
 func _refresh_minimap() -> void:

@@ -1214,7 +1214,7 @@ def hard_troop(kind):
     arms 3 (left, shield or bow) and 4 (right, weapon) at the shoulder."""
     import math
     from mathutils import Vector
-    s = {"paladin": 1.28, "warden": 1.42}.get(kind, 1.0)
+    s = {"paladin": 1.28, "vanguard": 1.32, "arbalester": 1.08, "warden": 1.42}.get(kind, 1.0)
     b = Body(0.6 * s, 0.0)
     gold = mat("gold", "metal", "#d8b46a")
     leather = mat("leather", "cloth", "#4a3a26")
@@ -1225,17 +1225,19 @@ def hard_troop(kind):
         "warden":    ("#b8873a", "#3a332c", "#8e2a22", "#4e1612"),
         "swordsman": ("#a8aeb6", "#4a4e56", "#2f56a8", "#1f3a78"),
         "paladin":   ("#c8c2b0", "#5a564c", "#2f56a8", "#1f3a78"),
+        "vanguard":  ("#5e6672", "#2c3038", "#28498e", "#182f62"),
+        "arbalester": ("#7c838c", "#3c4048", "#2f56a8", "#1f3a78"),
         "archer":    ("#6a5236", "#3a2e20", "#3e5230", "#2a3820"),
         "mage":      ("#4a3a7a", "#2a2046", "#3a2a62", "#221840"),
         "cleric":    ("#d8cfb8", "#8a806a", "#c9a868", "#a89f88"),
     }[kind]
-    plate = mat("hk_plate_" + kind, "metal" if kind in ("warden", "swordsman", "paladin") else "cloth", look[0])
-    dark = mat("hk_dark_" + kind, "metal" if kind in ("warden", "swordsman", "paladin") else "cloth", look[1])
+    plate = mat("hk_plate_" + kind, "metal" if kind in ("warden", "swordsman", "paladin", "vanguard", "arbalester") else "cloth", look[0])
+    dark = mat("hk_dark_" + kind, "metal" if kind in ("warden", "swordsman", "paladin", "vanguard", "arbalester") else "cloth", look[1])
     cloth = mat("hk_cloth_" + kind, "cloth", look[2])
     cloth_d = mat("hk_clothd_" + kind, "cloth", look[3])
     mail = mat("wk_mail", "metal", "#5a5650")
     robed = kind in ("mage", "cleric")
-    armored = kind in ("warden", "swordsman", "paladin")
+    armored = kind in ("warden", "swordsman", "paladin", "vanguard", "arbalester")
     hip, sh = 0.64, 1.12
     # ---- legs (pivot at the hip)
     for code, x in ((1, -0.12), (2, 0.12)):
@@ -1281,9 +1283,13 @@ def hard_troop(kind):
                     _tbox(b, (0.025, 0.025, 0.02), (sx * 0.08, 0.86 + k * 0.08, 0.115), gold, bevel=0)
             _tbox(b, (0.05, 0.5, 0.02), (0.0, 0.95, 0.12), leather, rot=(0, 0, 35), bevel=0.003)
         # tabard over the chest for the knights
-        if kind in ("swordsman", "paladin"):
+        if kind in ("swordsman", "paladin", "arbalester"):
             _tbox(b, (0.22, 0.34, 0.02), (0, 0.95, 0.125), cloth, taper=(1.15, 1))
             _tbox(b, (0.06, 0.06, 0.02), (0, 1.0, 0.137), gold, rot=(0, 0, 45), bevel=0)
+        if kind == "vanguard":      # gold-edged breastplate with a chevron
+            for sx in (-1, 1):
+                _tbox(b, (0.2, 0.035, 0.02), (sx * 0.075, 1.0, 0.135), gold, rot=(0, 0, sx * 35), bevel=0.003)
+                _tbox(b, (0.025, 0.36, 0.02), (sx * 0.19, 0.98, 0.1), gold, rot=(0, 0, -sx * 12), bevel=0.003)
         if kind == "warden":
             _tbox(b, (0.05, 0.05, 0.02), (0, 1.02, 0.135), ember, rot=(0, 0, 45), bevel=0)
             for sx in (-1, 1):
@@ -1294,14 +1300,16 @@ def hard_troop(kind):
         x = sx * 0.29
         parts = []
         if armored:
-            big = {"paladin": 1.15, "warden": 1.0}.get(kind, 0.85)
+            big = {"paladin": 1.15, "warden": 1.0, "vanguard": 1.25, "arbalester": 0.8}.get(kind, 0.85)
             parts += [
                 _tbox(b, (0.24 * big, 0.07, 0.24 * big), (sx * 0.3, 1.2, 0), plate, rot=(0, 0, -sx * 22), taper=(0.6, 0.8)),
                 _tbox(b, (0.22 * big, 0.05, 0.22 * big), (sx * 0.34, 1.12, 0), plate, rot=(0, 0, -sx * 32), taper=(0.9, 0.95)),
                 _tbox(b, (0.2 * big, 0.04, 0.2 * big), (sx * 0.37, 1.05, 0), dark, rot=(0, 0, -sx * 40), taper=(0.9, 0.95)),
             ]
-            if kind != "swordsman":
+            if kind not in ("swordsman", "arbalester"):
                 parts += [_tbox(b, (0.2 * big, 0.02, 0.21 * big), (sx * 0.38, 1.025, 0), gold, rot=(0, 0, -sx * 40), bevel=0.003)]
+            if kind == "vanguard":      # a standing ridge on each pauldron
+                parts += [_tbox(b, (0.035, 0.15, 0.2), (sx * 0.33, 1.27, 0), dark, rot=(0, 0, -sx * 18), taper=(0.4, 0.5))]
             parts += [_tbox(b, (0.1, 0.24, 0.1), (x, 0.92, 0.0), plate, taper=(1.1, 1.1)),
                       _tbox(b, (0.09, 0.09, 0.09), (x, 0.78, -0.02), dark, rot=(45, 0, 0)),
                       _tbox(b, (0.085, 0.2, 0.09), (x, 0.67, 0.02), plate, taper=(1.25, 1.2)),
@@ -1341,6 +1349,22 @@ def hard_troop(kind):
         _tbox(b, (0.025, 0.12, 0.02), (0, 1.36, 0.112), mat("slit", "plain", "#111111"), bevel=0)
         _tbox(b, (0.23, 0.03, 0.23), (0, 1.25, 0), gold, bevel=0.004)
         _tbox(b, (0.05, 0.2, 0.3), (0, 1.6, -0.04), mat("plume", "cloth", "#a8302a"), rot=(-15, 0, 0), taper=(0.6, 0.5))
+    elif kind == "vanguard":    # visored helm with swept-back wings
+        _tbox(b, (0.21, 0.25, 0.23), (0, 1.37, -0.01), plate, taper=(0.8, 0.8))
+        _tbox(b, (0.15, 0.17, 0.15), (0, 1.32, 0.07), dark, rot=(0, 45, 0), taper=(0.75, 0.75))
+        _tbox(b, (0.19, 0.02, 0.03), (0, 1.39, 0.115), mat("slit", "plain", "#111111"), bevel=0)
+        _tbox(b, (0.22, 0.03, 0.24), (0, 1.25, -0.01), gold, bevel=0.004)
+        _tbox(b, (0.03, 0.14, 0.24), (0, 1.52, -0.02), gold, taper=(0.5, 0.5), bevel=0.003)
+        for sx in (-1, 1):
+            for k in range(2):
+                _tbox(b, (0.035, 0.27 - k * 0.09, 0.12), (sx * 0.12, 1.49 - k * 0.07, -0.05 - k * 0.07), gold,
+                      rot=(-35 - k * 18, 0, -sx * 8), taper=(0.6, 0.3), bevel=0.003)
+    elif kind == "arbalester":  # open-faced kettle hat over a mail coif
+        _tbox(b, (0.2, 0.22, 0.2), (0, 1.3, -0.02), mail, taper=(0.9, 0.9))
+        face()
+        _tbox(b, (0.36, 0.035, 0.38), (0, 1.41, 0), plate, taper=(0.75, 0.75))
+        _tbox(b, (0.22, 0.13, 0.24), (0, 1.48, 0), plate, taper=(0.6, 0.6))
+        _tbox(b, (0.025, 0.05, 0.22), (0, 1.55, 0), dark, taper=(1, 0.5), bevel=0.003)
     elif kind == "archer":      # face under an angular hood with a long peak
         face()
         _tbox(b, (0.21, 0.22, 0.24), (0, 1.38, -0.03), cloth, taper=(0.55, 0.5))
@@ -1370,6 +1394,25 @@ def hard_troop(kind):
         held(42, (0.3, 0.52, 0.14), [((0.075, 1.0, 0.02), 0.62, blade, (1, 1), 0), ((0.075, 0.14, 0.02), 1.19, blade, (0.05, 1), 0),
                                     ((0.02, 1.0, 0.024), 0.62, ember, (1, 1), 0), ((0.36, 0.05, 0.06), 0.1, gold, (1, 1), 0),
                                     ((0.045, 0.2, 0.045), -0.02, leather, (1, 1), 0), ((0.07, 0.07, 0.07), -0.15, gold, (1, 1), 45)])
+    elif kind == "vanguard":    # a greatsword as long as he is tall
+        held(46, (0.3, 0.52, 0.14), [((0.14, 1.02, 0.026), 0.7, blade, (0.85, 1), 0), ((0.12, 0.17, 0.026), 1.295, blade, (0.05, 1), 0),
+                                    ((0.03, 0.85, 0.03), 0.62, dark, (1, 1), 0), ((0.42, 0.055, 0.07), 0.16, gold, (1, 1), 0),
+                                    ((0.045, 0.34, 0.045), -0.02, leather, (1, 1), 0), ((0.08, 0.08, 0.08), -0.22, gold, (1, 1), 45)])
+    elif kind == "arbalester":  # carried pointing down the arm, so raising the arm levels it
+        stock = mat("bowwood", "beam", "#5a3a20", axes=("z", "x+y"))
+        steel = mat("prod", "metal", "#4c525a")
+        parts = [_tbox(b, (0.06, 0.74, 0.085), (0.27, 0.4, 0.1), stock),
+                 _tbox(b, (0.075, 0.2, 0.11), (0.27, 0.72, 0.08), stock, taper=(1, 1.2)),
+                 _tbox(b, (0.085, 0.09, 0.1), (0.27, 0.12, 0.1), steel),
+                 _tbox(b, (0.02, 0.5, 0.02), (0.27, 0.3, 0.155), mat("arrowhead", "metal", "#9a9a9a"), bevel=0)]
+        for sx in (-1, 1):
+            parts += [_tbox(b, (0.27, 0.05, 0.04), (0.27 + sx * 0.14, 0.15, 0.13), steel, rot=(0, 0, sx * 18), bevel=0.004),
+                      _box(b, (0.29, 0.01, 0.01), (0.27 + sx * 0.135, 0.25, 0.145), mat("string", "plain", "#d8d0c0"), rot=(0, 0, -sx * 20), bevel=0)]
+        for ob in parts:
+            _rg(ob, b, 4, sh)
+        _tbox(b, (0.14, 0.24, 0.1), (-0.2, 0.62, -0.08), leather, rot=(0, 0, 8), taper=(1.15, 1.15))   # bolt case
+        for k in range(3):
+            _tbox(b, (0.02, 0.08, 0.03), (-0.24 + k * 0.035, 0.78, -0.08), mat("fletch", "plain", "#d8d0c0"), bevel=0)
     elif kind == "swordsman":
         held(50, (0.3, 0.52, 0.14), [((0.06, 0.66, 0.018), 0.43, blade, (1, 1), 0), ((0.06, 0.1, 0.018), 0.81, blade, (0.05, 1), 0),
                                     ((0.26, 0.04, 0.05), 0.08, gold, (1, 1), 0), ((0.04, 0.15, 0.04), -0.02, leather, (1, 1), 0)])
@@ -1412,7 +1455,7 @@ def hard_troop(kind):
         _rg(_sph(b, 0.07, (0.3, 1.74, 0.09), mat("holy", "glow", "#ffe08a", energy=2.2), sub=1), b, 4, sh)
 
 
-TROOPS = {k: (lambda k=k: hard_troop(k)) for k in ("swordsman", "archer", "paladin", "mage", "cleric", "warden")}
+TROOPS = {k: (lambda k=k: hard_troop(k)) for k in ("swordsman", "archer", "paladin", "vanguard", "arbalester", "mage", "cleric", "warden")}
 KINDS["warden_k"] = warden_knight
 SIZES["warden_k"] = 512
 for _v in ("a", "b", "c"):
