@@ -47,6 +47,7 @@ func _init() -> void:
 	test_ley_lines()
 	test_gloam_grow_towards_the_edge()
 	test_elite_troops()
+	test_storage()
 	test_save_load()
 	test_new_gloam()
 	test_campaign()
@@ -1131,3 +1132,27 @@ func test_elite_troops() -> void:
 	b.qt = Defs.train_time("vanguard")
 	sim._update_training(0.1)
 	check(b.queue.is_empty(), "and then step out")
+
+
+func test_storage() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	var c := sim.map.center
+	var cap := sim.storage()
+	check(cap.gold == Defs.STORE_HEARTH.gold, "the Hearth alone stores %d gold" % cap.gold)
+	sim.res.gold = cap.gold - 1
+	sim.econ_timer = Defs.ECON_TICK
+	sim._update_economy(0.0)
+	check(sim.res.gold == cap.gold, "income fills the stores to the limit and stops there")
+	sim.res.gold = 43357
+	sim.econ_timer = Defs.ECON_TICK
+	sim._update_economy(0.0)
+	check(sim.res.gold == 43357, "a hoard above the limit is kept, it just stops growing")
+	var w := sim.place_building("warehouse", c.x + 4, c.y - 1, true)
+	check(sim.storage().gold == cap.gold + Defs.STORE_WAREHOUSE.gold, "a Warehouse adds room")
+	sim.res.gold = cap.gold
+	sim.econ_timer = Defs.ECON_TICK
+	sim._update_economy(0.0)
+	check(sim.res.gold > cap.gold, "and income flows again")
+	w.build_left = 5.0
+	check(sim.storage().gold == cap.gold, "an unfinished Warehouse stores nothing")

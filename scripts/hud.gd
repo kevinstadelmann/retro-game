@@ -113,7 +113,7 @@ func _ready() -> void:
 	add_child(root)
 	root.add_child(vignette)
 
-	top = _rich(root, "top", 660)
+	top = _rich(root, "top", 760)
 	clock = _rich(root, "clock", 230)
 	goal = _rich(root, "goal", 300)
 	panels.goal.visible = false
@@ -675,8 +675,9 @@ func refresh() -> void:
 	var r := sim.res
 	var free_w: int = s.workers - s.used
 	var free_f: int = s.food - s.eat
-	top.text = "Gold [color=#ffcf6a]%d[/color]   Wood [color=#ffcf6a]%d[/color]   Stone [color=#ffcf6a]%d[/color]   Mana [color=#b98cff]%d[/color]   Colonists [color=#ffcf6a]%d[/color]   Workers [color=%s]%d/%d[/color]   Food [color=%s]%d/%d[/color]   Noise [color=%s]%d[/color]" % [
-		r.gold, r.wood, r.stone, int(r.mana), s.pop, "#ff6a5a" if free_w <= 0 else "#ffcf6a", free_w, s.workers,
+	var cap := sim.storage()
+	top.text = "Gold %s   Wood %s   Stone %s   Mana %s   Colonists [color=#ffcf6a]%d[/color]   Workers [color=%s]%d/%d[/color]   Food [color=%s]%d/%d[/color]   Noise [color=%s]%d[/color]" % [
+		_stock(r.gold, cap.gold), _stock(r.wood, cap.wood), _stock(r.stone, cap.stone), _stock(int(r.mana), cap.mana, "#b98cff"), s.pop, "#ff6a5a" if free_w <= 0 else "#ffcf6a", free_w, s.workers,
 		"#ff6a5a" if free_f <= 0 else "#ffcf6a", free_f, s.food, _noise_col(sim.colony_noise()), sim.colony_noise()]
 	var ct := "[right]%s · Day %d · %s%s\n" % [Defs.AGE_NAMES[sim.age], 1 + int(sim.game_time / 120), _fmt(sim.game_time), (" · x%d" % main.speed) if main.speed > 1 else ""]
 	if sim.wave_idx < Defs.WAVES.size():
@@ -780,6 +781,9 @@ func _refresh_info() -> void:
 			html += "\nYield +%d %s / %ds" % [b.yield_amt, b.d.res, int(Defs.ECON_TICK)]
 		if b.d.has("field"):
 			html += "\nFeeds +%d food (from its fertile grass)" % b.yield_amt
+		if b.type == "hearth" or b.d.get("store", false):
+			var st := sim.storage()
+			html += "\nThe colony can store %d gold, %d wood, %d stone, %d mana" % [st.gold, st.wood, st.stone, st.mana]
 		if b.d.get("ley", false):
 			html += "\nDraws +%d mana from the ley line" % sim.mana_of(b)
 		if not b.built():
@@ -1121,6 +1125,11 @@ func _refresh_queue(b: Sim.Building) -> void:
 		queue_bar.value = b.qt / Defs.train_time(b.queue[0]) * 100.0
 
 
+## A stock in the top bar with its limit behind it; red once the stores are full.
+func _stock(n: int, cap: int, col := "#ffcf6a") -> String:
+	return "[color=%s]%d[/color][font_size=12][color=#8f8370]/%d[/color][/font_size]" % ["#ff6a5a" if n >= cap else col, n, cap]
+
+
 func _refresh_minimap() -> void:
 	if mini_base == null:
 		return
@@ -1207,10 +1216,10 @@ func help_refresh() -> void:
 	var pan := ""
 	if Keybinds.key_of("pan_up") != KEY_NONE or Keybinds.key_of("pan_left") != KEY_NONE:
 		pan = " · " + k.call("pan_up") + k.call("pan_left") + k.call("pan_down") + k.call("pan_right")
-	help.text = "[color=#b9a888]Arrows/edges, or hold the wheel and drag: pan%s · wheel: zoom\nL-drag: select (shift adds) · double-click: all of a type\nR-click: move (or attack a Gloam) · %s then click: attack-move\nCtrl/Shift+R-click: add a waypoint\nCtrl+1–9: set group · 1–9: select · twice: jump\nBuild keys on each button · shift: keep building\n%s: all troops · %s: repair · %s: demolish · %s: cancel\n%s: pause · %s: speed · %s: music · %s: grid · %s: fps · F11: window/fullscreen\n%s: hero · %s / %s: hero abilities · %s: idle troops[/color]" % [
+	help.text = "[color=#b9a888]Arrows/edges, or hold the wheel and drag: pan%s · wheel: zoom\nL-drag: select (shift adds) · double-click: all of a type\nR-click: move (or attack a Gloam) · %s then click: attack-move\nCtrl/Shift+R-click: add a waypoint\nCtrl+1–9: set group · 1–9: select · twice: jump\nBuild keys on each button · shift: keep building\n%s: all troops · %s: repair · %s: demolish · %s: cancel\n%s: pause · %s: speed · %s: music · %s: grid · %s: fps · F11: window/fullscreen\n%s: hero · %s / %s: hero abilities · %s: idle troops\nHold Alt: enemy health bars (%s: always)[/color]" % [
 		pan, k.call("attack_move"), k.call("all_troops"), k.call("repair"), k.call("demolish"), k.call("cancel"), k.call("pause"),
 		k.call("speed"), k.call("music"), k.call("grid"), k.call("fps"),
-		k.call("hero"), k.call("hero_burst"), k.call("hero_rally"), k.call("idle")]
+		k.call("hero"), k.call("hero_burst"), k.call("hero_rally"), k.call("idle"), k.call("bars")]
 	if grid_check:
 		grid_check.text = "Always show the tile grid (%s)" % k.call("grid")
 var key_buttons := {}

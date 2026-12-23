@@ -1040,16 +1040,12 @@ func _sync_gloam() -> void:
 		var l: Array = lists[u.type]
 		l[0].append(_unit_xform(u, dt))
 		l[1].append(_walk_of(u))
-	if sim.sees_all() and sim.sleep_cells.size() == Sim.AW * Sim.AW:
+	if sim.sees_all():
 		# Admin and god mode see everything, sleepers parked in the quiet wilds included
-		var cs := float(Sim.ACT * T)
-		for cy in range(maxi(int(view.position.y / cs), 0), mini(int(view.end.y / cs) + 1, Sim.AW)):
-			for cx in range(maxi(int(view.position.x / cs), 0), mini(int(view.end.x / cs) + 1, Sim.AW)):
-				for u in sim.sleep_cells[cy * Sim.AW + cx]:
-					if u.alive and view.has_point(u.pos):
-						var l: Array = lists[u.type]
-						l[0].append(_unit_xform(u, dt))
-						l[1].append(_walk_of(u))
+		for u in sim.sleepers_in_rect(view):
+			var l: Array = lists[u.type]
+			l[0].append(_unit_xform(u, dt))
+			l[1].append(_walk_of(u))
 	_fill_walkers(gloam_mm, lists)
 
 

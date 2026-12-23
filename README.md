@@ -31,6 +31,7 @@ Buildings, walls, troops, Gloam and trees are modeled and textured in Blender by
 | Repair | R |
 | All troops | Q |
 | Demolish | Del (refunds half) |
+| Enemy health bars | Hold Alt, or F5 to keep them on |
 | Pause / speed / music | Space / F (1x, 2x, 3x) / M |
 | Tile grid | G, or Settings (top right): always show it, or only while building |
 | Admin: show the whole map | F4, or the Admin button next to Menu |
@@ -52,6 +53,7 @@ The preset in `export_presets.cfg` embeds the game data in a single .exe.
 
 - You can only build inside the **warm glow** of the Hearth and Lantern Posts.
 - **Cottages** add colonists (gold + workers) but eat food. **Farms** make food.
+  The Hearth can only store so much; every **Warehouse** adds room.
   **Woodcutters** and **Quarries** yield more the more trees or rocks surround them.
   **Mana Wells** only stand on **ley lines**, the violet veins out in the wilds, and make mana for Vanguards, Arbalesters, Mages, Clerics and every Cleric heal.
 - Fighting is noisy and wakes nearby Gloam packs.

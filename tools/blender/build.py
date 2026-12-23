@@ -1804,6 +1804,57 @@ def lorehall_b():
 
 
 # direction B is the game's look now (ke's pick): the base kinds build the reworked versions
+def warehouse():
+    """Storage: a long timber store on a stone plinth with wide barn doors, a hoist over the loft
+    hatch and goods stacked outside."""
+    m = M()
+    wall = mat("storewall", "planks", "#7a5c3a", axes=("z", "x+y"), plank_w=0.08, plank_len=4.0)
+    roof = mat("storeroof", "shingle", "#3a5a52", axes=("y", "z"), tile=(0.13, 0.08))
+    st = mat("bstone", "stone", "#6f6a60", brick=(0.24, 0.12))
+    dark = mat("belldark", "plain", "#1a1410")
+    doorm = mat("storedoor", "planks", "#4e3820", axes=("z", "x"), plank_w=0.06, plank_len=4.0)
+    sack = mat("sack", "cloth", "#a8936a")
+    gold = mat("gold", "metal", "#c9a868")
+    W, D, H = 1.3, 1.5, 0.78      # ridge runs front to back, so the gable faces the player
+    y0, z0 = 0.12, 0.26
+    box((W + 0.12, D + 0.12, z0), (0, y0, z0 / 2), st, bevel=0.015)
+    box((W, D, H), (0, y0, z0 + H / 2), wall, bevel=0.008)
+    zt = z0 + H
+    front = y0 - D / 2
+    for sx in (-1, 1):
+        for y in (front, y0, y0 + D / 2):
+            beam((sx * W / 2, y, z0), (sx * W / 2, y, zt), 0.09, m)
+        for y in (front + D / 4, y0 + D / 4):          # buttress props along the sides
+            beam((sx * (W / 2 + 0.16), y, 0.0), (sx * W / 2, y, zt - 0.15), 0.06, m)
+    RH = 0.66
+    for sy in (-1, 1):
+        gable_wall(W, RH, (0, y0 + sy * D / 2, zt), wall)
+        beam((-W / 2, y0 + sy * (D / 2 + 0.01), zt), (W / 2, y0 + sy * (D / 2 + 0.01), zt), 0.08, m)
+    gable_roof(D + 0.3, W + 0.34, RH + 0.14, (0, y0, zt - 0.08), roof, thick=0.06, rot=(0, 0, 90), sag=0.02)
+    # wide double doors, one standing open on the dark inside
+    box((0.6, 0.03, 0.62), (0, front - 0.012, z0 + 0.31), dark, bevel=0)
+    box((0.29, 0.04, 0.6), (-0.15, front - 0.035, z0 + 0.3), doorm, bevel=0.005)
+    box((0.29, 0.04, 0.6), (0.38, front - 0.13, z0 + 0.3), doorm, rot=(0, 0, -50), bevel=0.005)
+    beam((-0.28, front - 0.06, z0 + 0.04), (-0.02, front - 0.06, z0 + 0.56), 0.035, m)
+    box((0.62, 0.3, 0.05), (0, front - 0.16, z0 - 0.06), m["beam_x"], rot=(12, 0, 0), bevel=0.006)   # loading ramp
+    # loft hatch with a hoist and a sack on the rope
+    box((0.26, 0.03, 0.26), (0, front - 0.015, zt + 0.2), dark, bevel=0)
+    beam((0, front + 0.1, zt + 0.44), (0, front - 0.42, zt + 0.44), 0.07, m)
+    cyl(0.008, 0.008, 0.42, (0, front - 0.36, zt + 0.22), sack, seg=5, bevel=0)
+    sphere(0.1, (0, front - 0.36, zt - 0.03), sack, scale=(1, 1, 1.2), sub=1)
+    # goods outside: crates, barrels, sacks, a log pile and a strongbox
+    crate(-0.62, front - 0.12, 0.24, 12)
+    crate(-0.85, front + 0.14, 0.2, -8)
+    barrel(0.72, front - 0.08, 1.0)
+    barrel(0.86, front + 0.2, 1.0)
+    for x, y in ((0.86, 0.35), (0.84, 0.55), (0.9, 0.45)):
+        sphere(0.1, (x, y, 0.09), sack, scale=(1.1, 0.9, 0.8), sub=1)
+    log_pile(-0.86, 0.5, 3, 90)
+    box((0.2, 0.13, 0.12), (-0.36, front - 0.2, 0.06), m["beam_x"], bevel=0.01)
+    box((0.21, 0.14, 0.02), (-0.36, front - 0.2, 0.1), gold, bevel=0.003)
+
+
+KINDS["warehouse"] = warehouse
 KINDS.update({"barracks": barracks_b, "tower": tower_b, "sanctum": sanctum_b, "manawell": manawell_b, "lorehall": lorehall_b})
 KINDS.update({k: globals()[k] for k in ["barracks_a", "tower_a", "sanctum_a", "manawell_a", "lorehall_a",
                                        "barracks_b", "tower_b", "sanctum_b", "manawell_b", "lorehall_b"]})

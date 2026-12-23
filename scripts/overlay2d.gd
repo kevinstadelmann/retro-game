@@ -50,11 +50,15 @@ func _draw() -> void:
 			_circle(Vector3(b.tx + b.d.w / 2.0, 0.05, b.ty + b.d.h / 2.0), Defs.noise_radius(Defs.NOISE[b.type]), Color(1.0, 0.35, 0.25, 0.4))
 		if sel and b.d.has("range"):
 			_circle(Vector3(b.tx + b.d.w / 2.0, 0.05, b.ty + b.d.h / 2.0), sim.tower_range(b) / T, Color(1, 0.81, 0.42, 0.6))
-	for u in sim.units_in_rect(view):
+	var shown: Array = sim.units_in_rect(view)
+	if main.enemy_bars() and sim.sees_all():
+		shown = shown + sim.sleepers_in_rect(view)   # god mode draws them too
+	for u in shown:
 		if not u.alive:
 			continue
 		var sel: bool = main.is_selected(u)
-		if u.hp < u.max_hp or sel or u.rank > 0:
+		var show_all: bool = u.team != Defs.Team.PLAYER and main.enemy_bars()
+		if u.hp < u.max_hp or sel or u.rank > 0 or show_all:
 			if u.team != Defs.Team.PLAYER and not sim.visible_at(u.pos):
 				continue
 			var big: bool = u.type in ["brute", "nest", "behemoth", "thornback", "bloater"]
@@ -62,7 +66,7 @@ func _draw() -> void:
 			var ip: Vector2 = main.world.smooth[u.id][0] if main.world.smooth.has(u.id) else u.prev.lerp(u.pos, main.sim_alpha)
 			var sp = _screen(Vector3(ip.x / T, h, ip.y / T))
 			if sp != null:
-				if u.hp < u.max_hp or sel:
+				if u.hp < u.max_hp or sel or show_all:
 					_bar(sp, 16 if not big else (56 if u.type in ["nest", "behemoth"] else 30), u.hp / u.max_hp, u.team != Defs.Team.PLAYER)
 				for k in u.rank:   # gold chevrons for veteran ranks
 					var cx: float = sp.x + (k - (u.rank - 1) / 2.0) * 6

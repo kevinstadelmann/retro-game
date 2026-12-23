@@ -188,6 +188,7 @@ func new_game(seed_value: int, world_id := "vale", diff_id := "normal", map_v :=
 	for k in res:
 		res[k] = int(res[k] * diff.res)
 	_fog_all = false
+	_full_told.clear()
 	god = false; _seen_real = PackedByteArray()
 	objective = 0; trained = 0
 	hero = null; hero_lvl = 1; hero_xp = 0; hero_dead_t = 0.0; burst_cd = 0.0; rally_cd = 0.0
@@ -1258,6 +1259,20 @@ func target_dist(u: Unit, t) -> float:
 	return edge_dist(u.pos, t) if t is Building else u.pos.distance_to(t.pos)
 
 
+## Gloam asleep in parked cells inside a rectangle of the map (in pixels).
+func sleepers_in_rect(view: Rect2) -> Array:
+	var out := []
+	if sleep_cells.size() != AW * AW:
+		return out
+	var cs := float(ACT * T)
+	for cy in range(maxi(int(view.position.y / cs), 0), mini(int(view.end.y / cs) + 1, AW)):
+		for cx in range(maxi(int(view.position.x / cs), 0), mini(int(view.end.x / cs) + 1, AW)):
+			for u in sleep_cells[cy * AW + cx]:
+				if u.alive and view.has_point(u.pos):
+					out.append(u)
+	return out
+
+
 func visible_at(p: Vector2) -> bool:
 	return fog_vis[int(p.y / T) * MW + int(p.x / T)] > 0 if map.in_map(int(p.x / T), int(p.y / T)) else false
 
@@ -2055,14 +2070,37 @@ func _update_economy(dt: float) -> void:
 	_update_objectives()
 	_update_noise()
 	max_pop = maxi(max_pop, stats().pop)
+	var income := {"gold": 0, "wood": 0, "stone": 0, "mana": 0}
 	for b in buildings:
 		if not b.built():
 			continue
-		res.gold += b.d.get("gold", 0)
-		res.mana += mana_of(b)
+		income.gold += b.d.get("gold", 0)
+		income.mana += mana_of(b)
 		if b.d.has("gather") and b.d.res != "food":
-			res[b.d.res] += b.yield_amt
-	res.wood += 1  # the hearth crew always scavenges a little
+			income[b.d.res] += b.yield_amt
+	income.wood += 1  # the hearth crew always scavenges a little
+	var cap := storage()
+	for k in income:
+		var room: int = maxi(0, cap[k] - int(res[k]))
+		res[k] += mini(income[k], room)
+		if income[k] < room:
+			_full_told.erase(k)
+		elif income[k] > room and not _full_told.has(k):
+			_full_told[k] = true
+			message.emit("The stores are full of %s. Build a Warehouse to keep more." % k, AMBER)
+
+
+## What the colony can store of each resource: the Hearth's cellar plus every finished Warehouse.
+func storage() -> Dictionary:
+	var cap: Dictionary = Defs.STORE_HEARTH.duplicate()
+	for b in buildings:
+		if b.alive and b.built() and b.d.get("store", false):
+			for k in cap:
+				cap[k] += Defs.STORE_WAREHOUSE[k]
+	return cap
+
+
+var _full_told := {}   # resources the player was already told are full
 
 
 func _update_training(dt: float) -> void:

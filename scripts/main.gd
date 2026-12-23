@@ -166,7 +166,7 @@ func _screenshots(dir: String) -> void:
 	var c := sim.map.center
 	sim.res.gold = 4000; sim.res.wood = 4000; sim.res.stone = 1000; sim.res.mana = 600
 	sim.build_mult = 0.0   # the tour village stands at once
-	for t in ["fisher", "farm", "farm", "cottage", "cottage", "manawell", "barracks", "sanctum", "tower", "tower", "lantern", "woodcut", "quarry"]:
+	for t in ["fisher", "farm", "farm", "cottage", "cottage", "manawell", "barracks", "sanctum", "tower", "tower", "lantern", "woodcut", "quarry", "warehouse"]:
 		var done := false
 		for r in range(3, 12):
 			for y in range(c.y - r, c.y + r):
@@ -347,7 +347,7 @@ func _world_shots(dir: String) -> void:
 		_begin()
 		paused = true
 		var c := sim.map.center
-		for t in ["cottage", "cottage", "farm", "farm", "woodcut", "quarry", "lantern", "barracks", "lorehall", "manawell", "sanctum", "tower", "tower"]:
+		for t in ["cottage", "cottage", "farm", "farm", "woodcut", "quarry", "warehouse", "lantern", "barracks", "lorehall", "manawell", "sanctum", "tower", "tower"]:
 			var done := false
 			for r in range(4, 13):
 				for y in range(c.y - r, c.y + r):
@@ -566,6 +566,14 @@ func _open_menu() -> void:
 	if started and not sim.over:
 		paused = true
 		hud.show_pause()
+
+
+var always_bars := false
+
+
+## Health bars over every Gloam in view: while Alt is held, or switched on with the "bars" key.
+func enemy_bars() -> bool:
+	return always_bars or Input.is_key_pressed(KEY_ALT)
 
 
 ## The Admin button: lifts the fog off the whole map, and lays it back down.
@@ -1033,6 +1041,9 @@ func _on_key(e: InputEventKey) -> void:
 		"speed": speed = 1 if speed >= 3 else speed + 1
 		"music": hud.say("Music on" if audio.toggle_music() else "Music off")
 		"god": toggle_god()
+		"bars":
+			always_bars = not always_bars
+			hud.say("Enemy health bars: always shown" if always_bars else "Enemy health bars: only when hurt (hold Alt to see them all)")
 		"fps": show_fps = not show_fps
 		"grid":
 			_on_setting_changed("always_grid", not settings.always_grid)

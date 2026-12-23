@@ -5,12 +5,12 @@ extends RefCounted
 ## The number keys are reserved for control groups (Ctrl+1 sets, 1 selects, 1 twice jumps).
 
 const ORDER := ["attack_move", "pan_up", "pan_down", "pan_left", "pan_right", "pause", "speed", "all_troops", "hero", "hero_burst", "hero_rally", "idle", "repair", "demolish",
-	"cancel", "music", "grid", "fps", "god"]
+	"cancel", "music", "grid", "fps", "god", "bars"]
 const LABELS := {
 	"attack_move": "Attack-move (then click)", "pan_up": "Camera up", "pan_down": "Camera down", "pan_left": "Camera left", "pan_right": "Camera right",
 	"pause": "Pause", "speed": "Game speed", "all_troops": "Select all troops", "hero": "Select hero (twice: jump to)",
 	"hero_burst": "Hero: Emberburst", "hero_rally": "Hero: Rallying Cry", "idle": "Select idle troops", "repair": "Repair building", "demolish": "Demolish",
-	"cancel": "Cancel / deselect", "music": "Music on/off", "grid": "Tile grid", "fps": "FPS counter", "god": "Admin: show the whole map",
+	"cancel": "Cancel / deselect", "music": "Music on/off", "grid": "Tile grid", "fps": "FPS counter", "god": "Admin: show the whole map", "bars": "Enemy health bars on/off (or hold Alt)",
 }
 
 static var keys := {}
@@ -22,7 +22,7 @@ static func defaults() -> Dictionary:
 	var d := {
 		"attack_move": KEY_A, "pan_up": KEY_NONE, "pan_down": KEY_NONE, "pan_left": KEY_NONE, "pan_right": KEY_NONE,
 		"pause": KEY_SPACE, "speed": KEY_F, "all_troops": KEY_Q, "hero": KEY_H, "hero_burst": KEY_E, "hero_rally": KEY_C, "idle": KEY_I, "repair": KEY_R, "demolish": KEY_DELETE,
-		"cancel": KEY_ESCAPE, "music": KEY_M, "grid": KEY_F2, "fps": KEY_F3, "god": KEY_F4,
+		"cancel": KEY_ESCAPE, "music": KEY_M, "grid": KEY_F2, "fps": KEY_F3, "god": KEY_F4, "bars": KEY_F5,
 	}
 	for t in Defs.BUILD_ORDER:
 		d["build_" + t] = OS.find_keycode_from_string(Defs.BUILDINGS[t].key)

@@ -59,7 +59,7 @@ const RALLY := {"mana": 40, "cd": 45.0, "radius": 6 * T, "heal": 0.4, "buff": 8.
 
 ## Noise: busy buildings draw the Gloam. Each economy tick a building of noise n has an n x 10%
 ## chance to wake every sleeping Gloam within noise_radius(n) tiles, and they come to look.
-const NOISE := {"cottage": 1, "farm": 1, "fisher": 1, "woodcut": 3, "quarry": 4, "barracks": 3, "lorehall": 2,
+const NOISE := {"cottage": 1, "farm": 1, "fisher": 1, "woodcut": 3, "quarry": 4, "warehouse": 1, "barracks": 3, "lorehall": 2,
 	"tower": 2, "manawell": 2, "sanctum": 3}
 const NOISE_RAMP := 240.0   # seconds before a noisy colony draws the Gloam at full strength
 
@@ -70,6 +70,10 @@ const NEST_COUNT := 22           # nests scattered through the wilds
 const NEST_BROOD := 36           # most defenders one nest can spit out
 const NEST_LOOT := {"gold": 90, "wood": 60, "stone": 30, "mana": 25}   # base payout, grows with distance
 const START_RES := {"gold": 120, "wood": 60, "stone": 10, "mana": 20}
+## How much of each resource the Hearth can hold, and how much every Warehouse adds. Income stops
+## at the limit; loot, rewards and refunds may go over it, and nothing already stored is ever lost.
+const STORE_HEARTH := {"gold": 1000, "wood": 500, "stone": 400, "mana": 200}
+const STORE_WAREHOUSE := {"gold": 1000, "wood": 500, "stone": 400, "mana": 200}
 const RES_SHORT := {"gold": "g", "wood": "w", "stone": "s", "mana": "m"}
 
 const BUILDINGS := {
@@ -91,6 +95,9 @@ const BUILDINGS := {
 	"quarry": {"name": "Quarry", "key": "U", "w": 1, "h": 1, "hp": 150, "cost": {"wood": 20, "gold": 30},
 		"need_workers": 2, "gather": Terrain.ROCK, "res": "stone", "vision": 4,
 		"desc": "Breaks nearby rock (radius 3) for stone."},
+	"warehouse": {"name": "Warehouse", "key": "W", "w": 2, "h": 2, "hp": 320, "cost": {"wood": 50, "gold": 40},
+		"need_workers": 1, "store": true, "vision": 3,
+		"desc": "Room to store more: +1000 gold, +500 wood, +400 stone, +200 mana. Income stops when the stores are full. Needs 1 worker."},
 	"manawell": {"age": 3, "ley": true, "name": "Mana Well", "key": "N", "w": 2, "h": 2, "hp": 220, "cost": {"wood": 20, "stone": 5, "gold": 40},
 		"need_workers": 1, "mana": 3, "vision": 4, "desc": "Must stand on a ley line (the glowing violet veins out in the wilds). Draws up to +6 mana from the ley under and around it. Needs 1 worker."},
 	"lantern": {"name": "Lantern Post", "key": "L", "w": 1, "h": 1, "hp": 120, "cost": {"wood": 10, "gold": 15},
@@ -125,15 +132,15 @@ const BUILDINGS := {
 }
 ## Seconds to put each building up. Until it's done it does nothing, starts at a tenth of its
 ## health (growing as it goes up) and takes extra damage: no walls finished, no defence.
-const BUILD_TIME := {"cottage": 18.0, "farm": 14.0, "fisher": 14.0, "woodcut": 16.0, "quarry": 20.0, "lantern": 10.0,
+const BUILD_TIME := {"cottage": 18.0, "farm": 14.0, "fisher": 14.0, "woodcut": 16.0, "quarry": 20.0, "warehouse": 22.0, "lantern": 10.0,
 	"palisade": 4.0, "gate": 10.0, "gate_v": 10.0, "gate_small": 8.0, "stonewall": 8.0, "tower": 24.0,
 	"barracks": 32.0, "lorehall": 36.0, "manawell": 28.0, "sanctum": 42.0}
 const BUILD_HP_START := 0.1      # share of full health a fresh building site has
 const BUILD_DAMAGE_MULT := 1.5   # damage taken while under construction
-const BUILD_ORDER := ["cottage", "farm", "fisher", "woodcut", "quarry", "lantern", "palisade", "gate", "barracks", "lorehall", "stonewall", "tower", "manawell", "sanctum"]
+const BUILD_ORDER := ["cottage", "farm", "fisher", "woodcut", "quarry", "warehouse", "lantern", "palisade", "gate", "barracks", "lorehall", "stonewall", "tower", "manawell", "sanctum"]
 ## build menu tabs, in display order (the hotkeys work whichever tab is open)
 const BUILD_TABS := [
-	["Economy", ["cottage", "farm", "fisher", "woodcut", "quarry", "manawell", "lantern"]],
+	["Economy", ["cottage", "farm", "fisher", "woodcut", "quarry", "warehouse", "manawell", "lantern"]],
 	["Military", ["palisade", "gate", "stonewall", "tower", "barracks", "sanctum"]],
 	["Research", ["lorehall"]],
 ]
